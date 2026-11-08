@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Domain\TruckStatus;
+use App\Enums\Truck\TruckPlannedTaskType;
+use App\Enums\Truck\TruckStatus as TruckStatusEnum;
 use App\Models\MiningOrder;
 use App\Models\Truck;
 use App\Models\TruckTrip;
@@ -16,6 +18,7 @@ use App\Services\ServiceSchedulingService;
 use App\Services\ShiftPlanningService;
 use App\Exceptions\NoRouteAvailableException;
 use App\Domain\RouteBlockReason;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Log;
@@ -661,8 +664,8 @@ class DriverPanel extends Component
 
             // Определяем статус
             $newStatus = match($nextTask->task_type) {
-                TruckPlannedTask::TYPE_FUELING => 'fueling',
-                TruckPlannedTask::TYPE_MAINTENANCE => 'maintenance',
+                TruckPlannedTaskType::Fueling => TruckStatusEnum::Fueling,
+                TruckPlannedTaskType::Maintenance => TruckStatusEnum::Maintenance,
                 default => 'service',
             };
 
@@ -803,20 +806,20 @@ class DriverPanel extends Component
 
     public function requestTireInflation(): void
     {
-        $this->requestService(TruckPlannedTask::TYPE_TIRE_INFLATION);
+        $this->requestService(TruckPlannedTaskType::TireInflation);
     }
 
     public function requestWheelTightening(): void
     {
-        $this->requestService(TruckPlannedTask::TYPE_WHEEL_TIGHTENING);
+        $this->requestService(TruckPlannedTaskType::WheelTightening);
     }
 
     public function requestFueling(): void
     {
-        $this->requestService(TruckPlannedTask::TYPE_FUELING);
+        $this->requestService(TruckPlannedTaskType::Fueling);
     }
 
-    protected function requestService(string $taskType): void
+    protected function requestService(TruckPlannedTaskType $taskType): void
     {
         try {
             $service = app(ServiceSchedulingService::class);
@@ -932,8 +935,8 @@ class DriverPanel extends Component
 
             // Определяем статус
             $newStatus = match($nextTask->task_type) {
-                TruckPlannedTask::TYPE_FUELING => 'fueling',
-                TruckPlannedTask::TYPE_MAINTENANCE => 'maintenance',
+                TruckPlannedTaskType::Fueling => TruckStatusEnum::Fueling,
+                TruckPlannedTaskType::Maintenance => TruckStatusEnum::Maintenance,
                 default => 'service',
             };
 
@@ -1068,21 +1071,40 @@ class DriverPanel extends Component
 
             // Определяем сообщение по типу действия
             $action = $data['action'] ?? 'route_assigned';
+
+            // СИНХРОНИЗАЦИЯ с экскаваторщиком:
+            // - 'miner_planned_stop' приходит из MinerStatusService::notifyTrucksOnPlannedStop()
+            //   при плановой остановке забоя (maintenance / face_dismantling / access_setup / relocation).
+            //   Грузовик НЕ перенаправляется — он доезжает и погружается.
+            //   Водителю показываем info-сообщение с пояснением статуса забоя.
+            // - 'route_reassigned' / 'loading_cancelled' / 'route_cancelled' / 'continue_to_unload'
+            //   приходят из MinerStatusService::redirectTrucksOnBreakdown() при поломке забоя.
+            //   У каждого действия есть готовый текст в $data['message'] от сервиса — берём его.
             $message = match ($action) {
-                'route_assigned'  => 'Назначен новый маршрут!',
-                'route_reassigned'=> 'Маршрут изменён!',
-                'route_completed' => 'Рейс завершён!',
-                'zone_reassigned' => 'Зона изменена!',
-                'berm_assigned'   => $data['message'] ?? 'Назначен на обваловку зоны',
-                default           => 'Данные обновлены',
+                'route_assigned'      => 'Назначен новый маршрут!',
+                'route_reassigned'    => $data['message'] ?? 'Маршрут изменён!',
+                'route_completed'     => 'Рейс завершён!',
+                'zone_reassigned'     => 'Зона изменена!',
+                'berm_assigned'       => $data['message'] ?? 'Назначен на обваловку зоны',
+                'miner_planned_stop'  => $data['message'] ?? 'Забой на плановой остановке. Продолжайте движение.',
+                'continue_to_unload'  => $data['message'] ?? 'Следуйте на разгрузку.',
+                'loading_cancelled'  => $data['message'] ?? 'Погрузка отменена. Ожидайте нового назначения.',
+                'route_cancelled'     => $data['message'] ?? 'Маршрут отменён. Ожидайте нового назначения.',
+                'breakdown'           => $data['message'] ?? 'Поломка зарегистрирована. Маршрут сохранён.',
+                'planned_stop'        => $data['message'] ?? 'Плановая остановка самосвала.',
+                default               => $data['message'] ?? 'Данные обновлены',
             };
 
-            // Тип toast: для обваловки — warning (привлекает внимание),
-            // для завершения — success, иначе info
+            // Тип toast:
+            // - success: успешное завершение/назначение
+            // - warning: обваловка, плановая остановка забоя (привлекает внимание, но не блокирует)
+            // - error: поломка, отмена маршрута/погрузки
+            // - info: всё остальное
             $toastType = match ($action) {
-                'route_completed' => 'success',
-                'berm_assigned'    => 'warning',
-                default            => 'info',
+                'route_assigned', 'route_completed'   => 'success',
+                'berm_assigned', 'miner_planned_stop' => 'warning',
+                'loading_cancelled', 'route_cancelled', 'breakdown' => 'error',
+                default                                => 'info',
             };
 
             $this->dispatch('notify', [
@@ -1304,7 +1326,7 @@ class DriverPanel extends Component
         }
 
         // Прямой SQL-запрос, обходим Eloquent
-        \DB::table('trucks')->where('id', $this->truck->id)->update(['load_capacity' => $newCapacity]);
+        DB::table('trucks')->where('id', $this->truck->id)->update(['load_capacity' => $newCapacity]);
 
         // Обновляем модель в памяти Livewire
         $this->truck->refresh();

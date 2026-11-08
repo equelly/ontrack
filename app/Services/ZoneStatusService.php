@@ -7,11 +7,11 @@ use App\Models\Truck;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\Miner;
-use App\Models\TripPause;
 use App\Models\SystemSetting;
+use App\Enums\Truck\TruckStatus;
+use App\Enums\Trip\TripPauseType;
 use App\Events\DispatcherNotification;
 use App\Events\DriverRouteUpdated;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -46,9 +46,9 @@ class ZoneStatusService
     {
         // Грузовики, которые едут к зоне или на разгрузке
         $trucksToZone = Truck::whereIn('status', [
-            Truck::STATUS_TRANSPORTING,
-            Truck::STATUS_UNLOADING,
-            Truck::STATUS_WAITING_UNLOADING,
+            TruckStatus::Transporting->value,
+            TruckStatus::Unloading->value,
+            TruckStatus::WaitingUnloading->value,
         ])
             ->whereHas('trips', function ($q) use ($zone) {
                 $q->where('zone_id', $zone->id)
@@ -60,9 +60,9 @@ class ZoneStatusService
             }])
             ->get();
 
-        $waitingCount = $trucksToZone->where('status', Truck::STATUS_WAITING_UNLOADING)->count();
-        $unloadingCount = $trucksToZone->where('status', Truck::STATUS_UNLOADING)->count();
-        $transportingCount = $trucksToZone->where('status', Truck::STATUS_TRANSPORTING)->count();
+        $waitingCount = $trucksToZone->where('status', TruckStatus::WaitingUnloading)->count();
+        $unloadingCount = $trucksToZone->where('status', TruckStatus::Unloading)->count();
+        $transportingCount = $trucksToZone->where('status', TruckStatus::Transporting)->count();
 
         // Рассчитываем среднее время ожидания
         $avgWaitTime = $this->calculateAvgWaitTime($zone);
@@ -108,7 +108,7 @@ class ZoneStatusService
         $waitTimes = [];
         foreach ($trips as $trip) {
             $waitSeconds = $trip->pauses
-                ->where('type', TripPause::TYPE_WAITING_UNLOADING)
+                ->where('type', TripPauseType::WaitingUnloading)
                 ->sum('duration_seconds');
             if ($waitSeconds > 0) {
                 $waitTimes[] = $waitSeconds / 60;
@@ -271,7 +271,7 @@ class ZoneStatusService
      */
     protected function findTransportingTrucksToZone(Zone $zone)
     {
-        return Truck::where('status', Truck::STATUS_TRANSPORTING)
+        return Truck::where('status', TruckStatus::Transporting->value)
             ->whereHas('trips', function ($q) use ($zone) {
                 $q->where('zone_id', $zone->id)
                     ->whereNull('completed_at');
@@ -309,7 +309,7 @@ class ZoneStatusService
             ->whereHas('rocks', fn($q) => $q->where('rocks.id', $rock->id))
             ->withCount(['trips as waiting_count' => function ($q) {
                 $q->whereNull('completed_at')
-                    ->whereHas('truck', fn($q) => $q->where('status', Truck::STATUS_WAITING_UNLOADING));
+                    ->whereHas('truck', fn($q) => $q->where('status', TruckStatus::WaitingUnloading->value));
             }])
             ->orderBy('waiting_count', 'asc') // Сначала менее загруженные
             ->orderBy('volume', 'asc')
@@ -632,8 +632,8 @@ class ZoneStatusService
         // Находим грузовиков, которые можно перенаправить
         // (только тех, кто ещё не начал разгрузку)
         $trucks = Truck::whereIn('status', [
-            Truck::STATUS_TRANSPORTING,
-            Truck::STATUS_WAITING_UNLOADING,
+            TruckStatus::Transporting->value,
+            TruckStatus::WaitingUnloading->value,
         ])
             ->whereHas('trips', function ($q) use ($zone) {
                 $q->where('zone_id', $zone->id)
@@ -656,7 +656,7 @@ class ZoneStatusService
             }
 
             // Не перенаправляем если уже на разгрузке
-            if ($truck->status === Truck::STATUS_UNLOADING) {
+            if ($truck->status === TruckStatus::Unloading) {
                 continue;
             }
 
@@ -725,7 +725,7 @@ class ZoneStatusService
         // Если грузовик не загружен - отправляем к новому забою
         if ($trip->load_volume <= 0) {
             $truck->update([
-                'status' => Truck::STATUS_TO_MINER,
+                'status' => TruckStatus::ToMiner,
                 'route_version' => $truck->route_version + 1,
             ]);
 
@@ -742,7 +742,7 @@ class ZoneStatusService
         } else {
             // Грузовик загружен - отправляем на новую зону разгрузки
             $truck->update([
-                'status' => Truck::STATUS_TRANSPORTING,
+                'status' => TruckStatus::Transporting,
                 'route_version' => $truck->route_version + 1,
             ]);
 

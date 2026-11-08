@@ -8,6 +8,7 @@ use App\Models\Truck;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\Zone;
+use App\Enums\Truck\TruckStatus;
 use App\Events\DispatcherNotification;
 use App\Events\DriverRouteUpdated;
 use Illuminate\Support\Facades\Auth;
@@ -525,7 +526,7 @@ class MinerStatusService
 
         // Обновляем статус грузовика
         $truck->update([
-            'status' => Truck::STATUS_TO_MINER,
+            'status' => TruckStatus::ToMiner,
             'route_version' => $truck->route_version + 1,
         ]);
 

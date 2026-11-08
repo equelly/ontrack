@@ -19,6 +19,10 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // 1. Заполняем справочники enum-значений (truck_statuses, berm_request_statuses, etc.)
+        // ВАЖНО: должно быть ПЕРВЫМ — иначе FK на enum-колонки не сработает.
+        $this->call(ReferenceDataSeeder::class);
+
         // Породы
         $rocks = collect([
             Rock::create(['name_rock' => 'руда']),

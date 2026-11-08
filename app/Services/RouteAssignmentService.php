@@ -8,6 +8,7 @@ use App\Models\TruckTrip;
 use App\Models\Zone;
 use App\Models\Miner;
 use App\Models\MinerDumpDistance;
+use App\Enums\Truck\TruckStatus;
 use App\Events\DriverRouteUpdated;
 use App\Events\DispatcherNotification;
 use App\Events\ExcavatorNotification;
@@ -122,7 +123,7 @@ class RouteAssignmentService
             if ($assigned > 0) {
                 // Грузовик могли назначить на обваловку — проверим статус
                 $truck->refresh();
-                if (in_array($truck->status, [Truck::STATUS_TO_MINER, Truck::STATUS_LOADING])) {
+                if (in_array($truck->status, [TruckStatus::ToMiner, TruckStatus::Loading])) {
                     Log::info('assignForTruck: truck assigned to berm', ['truck_id' => $truck->id]);
                     return;
                 }
@@ -457,7 +458,7 @@ class RouteAssignmentService
      * @param Truck $truck Самосвал, которому назначается маршрут
      * @return array Выбранный маршрут с доп. полями: empty_run_km, miner_priority
      */
-    protected function selectByWeightedWRR(array $routes, Truck $truck): array
+    protected function selectByWeightedWRR(array $routes, Truck $truck): ?array
     {
         if (count($routes) === 0) {
             return null;
@@ -959,7 +960,7 @@ class RouteAssignmentService
             }
 
             // Обновляем статус грузовика
-            $truck->update(['status' => Truck::STATUS_TO_MINER]);
+            $truck->update(['status' => TruckStatus::ToMiner]);
 
             Log::info("Маршрут назначен: грузовик {$truck->id} → забой {$order->miner_id} → зона {$zone->id}");
 

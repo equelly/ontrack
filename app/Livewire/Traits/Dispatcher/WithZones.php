@@ -5,11 +5,11 @@ namespace App\Livewire\Traits\Dispatcher;
 use App\Models\Truck;
 use App\Models\Zone;
 use App\Models\TruckTrip;
-use App\Models\TripPause;
+use App\Enums\Truck\TruckStatus;
+use App\Enums\Trip\TripPauseType;
 use App\Events\DriverRouteUpdated;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
-
 
 trait WithZones
 {
@@ -73,13 +73,13 @@ trait WithZones
 
             // Меняем статус на "перевозка" (едет на отвал)
             $truck->update([
-                'status' => Truck::STATUS_TRANSPORTING,
+                'status' => TruckStatus::Transporting,
                 'route_version' => $truck->route_version + 1,
             ]);
 
             // Завершаем паузу ожидания, если есть
             $waitingPause = $trip->pauses()
-                ->where('type', TripPause::TYPE_WAITING_UNLOADING)
+                ->where('type', TripPauseType::WaitingUnloading->value)
                 ->whereNull('ended_at')
                 ->first();
 

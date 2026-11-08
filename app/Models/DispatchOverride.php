@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Enums\Dispatch\DispatchOverrideType;
 
 class DispatchOverride extends Model
 {
@@ -13,6 +14,16 @@ class DispatchOverride extends Model
         'active',
         'used_at',
         'created_by'
+    ];
+
+    protected $casts = [
+        // Тип переопределения — нативный PHP enum (DispatchOverrideType).
+        // В БД хранится как string ('hard' или 'one_time').
+        // В PHP — как DispatchOverrideType enum объект.
+        // Сравнение $this->type === 'hard' (string) — ВСЕГДА FALSE.
+        // Используйте: $this->type === DispatchOverrideType::Hard
+        //              или $this->type?->isPersistent()
+        'type' => DispatchOverrideType::class,
     ];
 
     // Грузовик

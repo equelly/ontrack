@@ -7,6 +7,7 @@ use App\Models\TruckTrip;
 use App\Models\TripPause;
 use App\Models\MiningOrder;
 use App\Models\Zone;
+use App\Enums\Trip\TripPauseType;
 use App\Events\DispatcherNotification;
 use App\Events\DriverRouteUpdated;
 use App\Events\TruckStartedLoading;
@@ -14,7 +15,6 @@ use App\Events\ZoneChanged;
 use App\Events\NoZoneAvailable;
 use App\Domain\TruckStatus;
 use DomainException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TruckStatusService
@@ -128,7 +128,7 @@ class TruckStatusService
     /**
      * Начать паузу рейса
      */
-    protected function startPause(TruckTrip $trip, string $type, ?string $reason = null): TripPause
+    protected function startPause(TruckTrip $trip, TripPauseType $type, ?string $reason = null): TripPause
     {
         // Проверяем, нет ли уже активной паузы
         $existingPause = $trip->pauses()->whereNull('ended_at')->first();
@@ -139,16 +139,16 @@ class TruckStatusService
 
         $pause = TripPause::create([
             'truck_trip_id' => $trip->id,
-            'truck_id' => $trip->truck_id,
-            'type' => $type,
-            'reason' => $reason,
-            'started_at' => now(),
+            'truck_id'      => $trip->truck_id,
+            'type'          => $type,
+            'reason'        => $reason,
+            'started_at'    => now(),
         ]);
 
         Log::info("Pause started for trip {$trip->id}", [
             'pause_id' => $pause->id,
-            'type' => $type,
-            'reason' => $reason,
+            'type'     => $type,
+            'reason'   => $reason,
         ]);
 
         return $pause;
@@ -295,7 +295,7 @@ class TruckStatusService
 
         // Начинаем паузу
         if ($trip) {
-            $this->startPause($trip, TripPause::TYPE_BREAKDOWN);
+            $this->startPause($trip, TripPauseType::Breakdown);
         }
 
         // Уведомляем водителя
@@ -841,16 +841,16 @@ class TruckStatusService
 
         // Маппинг причины из UI на тип паузы
         $reasonMap = [
-            'traffic' => TripPause::TYPE_TRAFFIC,
-            'road_works' => TripPause::TYPE_ROAD_WORKS,
-            'weather' => TripPause::TYPE_WEATHER,
-            'waiting_loading' => TripPause::TYPE_WAITING_LOADING,
-            'waiting_unloading' => TripPause::TYPE_WAITING_UNLOADING,
-            'technical' => TripPause::TYPE_OTHER,
-            'other' => TripPause::TYPE_OTHER,
+            'traffic'           => TripPauseType::Traffic,
+            'road_works'        => TripPauseType::RoadWorks,
+            'weather'           => TripPauseType::Weather,
+            'waiting_loading'   => TripPauseType::WaitingLoading,
+            'waiting_unloading' => TripPauseType::WaitingUnloading,
+            'technical'         => TripPauseType::Other,
+            'other'             => TripPauseType::Other,
         ];
 
-        $pauseType = $reasonMap[$context['reason'] ?? 'other'] ?? TripPause::TYPE_OTHER;
+        $pauseType = $reasonMap[$context['reason'] ?? 'other'] ?? TripPauseType::Other;
 
         Log::info("Truck {$truck->id} delayed in transit", [
             'context' => $context,

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use App\Enums\Truck\TruckStatus;
 use App\Services\MiningOrderSyncService;
 
 class Zone extends Model
@@ -105,9 +106,9 @@ class Zone extends Model
     public function getCurrentTrucksCount(): int
     {
         return Truck::whereIn('status', [
-            Truck::STATUS_TRANSPORTING,
-            Truck::STATUS_UNLOADING,
-            Truck::STATUS_WAITING_UNLOADING,
+            TruckStatus::Transporting->value,
+            TruckStatus::Unloading->value,
+            TruckStatus::WaitingUnloading->value,
         ])
             ->whereHas('trips', function ($q) {
                 $q->where('zone_id', $this->id)
@@ -121,7 +122,7 @@ class Zone extends Model
      */
     public function getWaitingTrucksCount(): int
     {
-        return Truck::where('status', Truck::STATUS_WAITING_UNLOADING)
+        return Truck::where('status', TruckStatus::WaitingUnloading->value)
             ->whereHas('trips', function ($q) {
                 $q->where('zone_id', $this->id)
                     ->whereNull('completed_at');
@@ -134,7 +135,7 @@ class Zone extends Model
      */
     public function getUnloadingTrucksCount(): int
     {
-        return Truck::where('status', Truck::STATUS_UNLOADING)
+        return Truck::where('status', TruckStatus::Unloading->value)
             ->whereHas('trips', function ($q) {
                 $q->where('zone_id', $this->id)
                     ->whereNull('completed_at');
@@ -147,7 +148,7 @@ class Zone extends Model
      */
     public function getTransportingTrucksCount(): int
     {
-        return Truck::where('status', Truck::STATUS_TRANSPORTING)
+        return Truck::where('status', TruckStatus::Transporting->value)
             ->whereHas('trips', function ($q) {
                 $q->where('zone_id', $this->id)
                     ->whereNull('completed_at');

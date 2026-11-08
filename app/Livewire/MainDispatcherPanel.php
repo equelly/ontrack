@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Enums\Truck\TruckStatus;
 use App\Models\Truck;
 use App\Models\Miner;
 use App\Models\Dump;
@@ -9,19 +10,13 @@ use App\Models\Zone;
 use App\Models\Rock;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
-use App\Models\TripPause;
 use App\Models\SystemSetting;
-use App\Models\ServicePost;
-use App\Models\TruckPlannedTask;
 use App\Events\DriverRouteUpdated;
 use App\Events\ExcavatorNotification;
 use App\Services\RouteAssignmentService;
 use App\Services\RouteOptimizerService;
-use App\Services\MinerStatusService;
 use App\Services\ZoneStatusService;
-use App\Services\ServiceSchedulingService;
 use App\Services\ShiftPlanningService;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -324,7 +319,7 @@ class MainDispatcherPanel extends Component
             ]);
 
             $truck->update([
-                'status' => Truck::STATUS_TO_MINER,
+                'status' => TruckStatus::ToMiner,
                 'route_version' => $truck->route_version + 1,
                 'current_load' => 0, // Сбрасываем загрузку
             ]);
@@ -566,7 +561,7 @@ class MainDispatcherPanel extends Component
                     'completed_at'  => now(),
                     'load_volume'   => 0,
                 ]);
-                $trip->truck->update(['status' => Truck::STATUS_COMPLETED]);
+                $trip->truck->update(['status' => TruckStatus::Completed]);
             }
 
             // 3. Переназначаем свободные самосвалы

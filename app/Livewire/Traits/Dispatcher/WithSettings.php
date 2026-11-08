@@ -6,6 +6,8 @@ use App\Models\Truck;
 use App\Models\SystemSetting;
 use App\Models\ServicePost;
 use App\Models\TruckPlannedTask;
+use App\Enums\Service\ServicePostType;
+use App\Enums\Truck\TruckPlannedTaskType;
 use App\Services\ServiceSchedulingService;
 use Illuminate\Support\Facades\Log;
 
@@ -141,7 +143,7 @@ trait WithSettings
         ];
 
         foreach ($posts as $post) {
-            $result[$post->type][] = [
+            $result[$post->type->value][] = [
                 'id' => $post->id,
                 'name' => $post->name,
                 'is_occupied' => $post->is_occupied,
@@ -171,11 +173,11 @@ trait WithSettings
         ];
 
         foreach ($tasks as $task) {
-            if (!isset($result[$task->task_type])) {
+            if (!isset($result[$task->task_type->value])) {
                 continue;
             }
 
-            $result[$task->task_type][] = [
+            $result[$task->task_type->value][] = [
                 'id' => $task->id,
                 'truck' => $task->truck?->number,
                 'position' => $task->queue_position,
@@ -244,9 +246,9 @@ trait WithSettings
     {
         // Убедимся что количество постов соответствует настройкам
         $types = [
-            'fueling' => ['type' => ServicePost::TYPE_FUELING, 'count' => $this->fuelingPostsCount],
-            'maintenance' => ['type' => ServicePost::TYPE_MAINTENANCE, 'count' => $this->maintenancePostsCount],
-            'tire_service' => ['type' => ServicePost::TYPE_TIRE_SERVICE, 'count' => $this->tireServicePostsCount],
+            'fueling' => ['type' => ServicePostType::Fueling, 'count' => $this->fuelingPostsCount],
+            'maintenance' => ['type' => ServicePostType::Maintenance, 'count' => $this->maintenancePostsCount],
+            'tire_service' => ['type' => ServicePostType::TireService, 'count' => $this->tireServicePostsCount],
         ];
 
         foreach ($types as $data) {
@@ -259,9 +261,9 @@ trait WithSettings
                     ServicePost::create([
                         'type' => $data['type'],
                         'name' => match($data['type']) {
-                            ServicePost::TYPE_FUELING => "Заправка {$i}",
-                            ServicePost::TYPE_MAINTENANCE => "ТО {$i}",
-                            ServicePost::TYPE_TIRE_SERVICE => "Шиномонтаж {$i}",
+                            ServicePostType::Fueling => "Заправка {$i}",
+                            ServicePostType::Maintenance => "ТО {$i}",
+                            ServicePostType::TireService => "Шиномонтаж {$i}",
                         },
                     ]);
                 }
@@ -281,10 +283,11 @@ trait WithSettings
         }
 
         $service = app(ServiceSchedulingService::class);
-        $task = $service->createTask($truck, $taskType, $toType);
+        $taskTypeEnum = TruckPlannedTaskType::from($taskType);
+        $task = $service->createTask($truck, $taskTypeEnum, $toType);
 
         // Если есть свободный пост - сразу начинаем
-        if ($service->hasFreePost($taskType)) {
+        if ($service->hasFreePost($taskTypeEnum)) {
             $service->startService($task);
         }
 
@@ -386,31 +389,31 @@ trait WithSettings
         return [
             'fueling' => [
                 'waiting' => TruckPlannedTask::pending()
-                    ->where('task_type', TruckPlannedTask::TYPE_FUELING)
+                    ->where('task_type', TruckPlannedTaskType::Fueling->value)
                     ->whereNull('started_at')
                     ->count(),
                 'in_progress' => TruckPlannedTask::pending()
-                    ->where('task_type', TruckPlannedTask::TYPE_FUELING)
+                    ->where('task_type', TruckPlannedTaskType::Fueling->value)
                     ->whereNotNull('started_at')
                     ->count(),
             ],
             'maintenance' => [
                 'waiting' => TruckPlannedTask::pending()
-                    ->where('task_type', TruckPlannedTask::TYPE_MAINTENANCE)
+                    ->where('task_type', TruckPlannedTaskType::Maintenance->value)
                     ->whereNull('started_at')
                     ->count(),
                 'in_progress' => TruckPlannedTask::pending()
-                    ->where('task_type', TruckPlannedTask::TYPE_MAINTENANCE)
+                    ->where('task_type', TruckPlannedTaskType::Maintenance->value)
                     ->whereNotNull('started_at')
                     ->count(),
             ],
             'tire_service' => [
                 'waiting' => TruckPlannedTask::pending()
-                    ->whereIn('task_type', [TruckPlannedTask::TYPE_TIRE_INFLATION, TruckPlannedTask::TYPE_WHEEL_TIGHTENING])
+                    ->whereIn('task_type', [TruckPlannedTaskType::TireInflation->value, TruckPlannedTaskType::WheelTightening->value])
                     ->whereNull('started_at')
                     ->count(),
                 'in_progress' => TruckPlannedTask::pending()
-                    ->whereIn('task_type', [TruckPlannedTask::TYPE_TIRE_INFLATION, TruckPlannedTask::TYPE_WHEEL_TIGHTENING])
+                    ->whereIn('task_type', [TruckPlannedTaskType::TireInflation->value, TruckPlannedTaskType::WheelTightening->value])
                     ->whereNotNull('started_at')
                     ->count(),
             ],

@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Enums\Berm\BermRequestStatus;  
 use App\Models\BermRequest;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
@@ -39,11 +40,11 @@ class BermProgress implements ShouldBroadcast
         $progressPercent = $request->progressPercent();
 
         $message = match($request->status) {
-            BermRequest::STATUS_PENDING     => "Зона «{$zone?->name_zone}»: ожидание самосвалов для обваловки (нужно {$request->trucks_needed})",
-            BermRequest::STATUS_IN_PROGRESS => "Зона «{$zone?->name_zone}»: обваловка в процессе — {$request->trucks_completed}/{$request->trucks_needed} самосвалов ({$progressPercent}%)",
-            BermRequest::STATUS_COMPLETED   => "✅ Зона «{$zone?->name_zone}»: обваловка завершена ({$request->trucks_completed} самосвалов)",
-            BermRequest::STATUS_CANCELLED   => "❌ Зона «{$zone?->name_zone}»: обваловка отменена мастером",
-            default                          => "Зона «{$zone?->name_zone}»: обваловка — {$request->status}",
+            BermRequestStatus::Pending      => "Зона «{$zone?->name_zone}»: ожидание самосвалов для обваловки (нужно {$request->trucks_needed})",
+            BermRequestStatus::InProgress => "Зона «{$zone?->name_zone}»: обваловка в процессе — {$request->trucks_completed}/{$request->trucks_needed} самосвалов ({$progressPercent}%)",
+            BermRequestStatus::Completed   => "✅ Зона «{$zone?->name_zone}»: обваловка завершена ({$request->trucks_completed} самосвалов)",
+            BermRequestStatus::Cancelled   => "❌ Зона «{$zone?->name_zone}»: обваловка отменена мастером",
+            default => "Зона «{$zone?->name_zone}»: обваловка — {$request->status?->value}",
         };
 
         $this->payload = [

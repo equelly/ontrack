@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\Berm\BermRequestStatus;
+use App\Enums\Truck\TruckStatus;
 use App\Models\BermRequest;
 use App\Models\Zone;
 use App\Models\Truck;
@@ -50,7 +52,7 @@ class BermService
                 'dump_id'        => $zone->dump_id,
                 'trucks_needed'  => $trucksNeeded,
                 'rock_id'        => $rockId,
-                'status'         => BermRequest::STATUS_PENDING,
+                'status'         => BermRequestStatus::Pending,
                 'created_by'     => $createdBy,
             ]);
 
@@ -83,7 +85,7 @@ class BermService
             }
 
             $req->update([
-                'status'       => BermRequest::STATUS_CANCELLED,
+                'status'       => BermRequestStatus::Cancelled,
                 'completed_at' => now(),
                 'completed_by' => $cancelledBy,
             ]);
@@ -355,12 +357,12 @@ class BermService
             }
 
             // Меняем статус самосвала
-            $truck->update(['status' => Truck::STATUS_TO_MINER]);
+            $truck->update(['status' => TruckStatus::ToMiner]);
 
             // Увеличиваем счётчик назначенных самосвалов
             $request->increment('trucks_assigned');
-            if ($request->status === BermRequest::STATUS_PENDING) {
-                $request->update(['status' => BermRequest::STATUS_IN_PROGRESS]);
+            if ($request->status === BermRequestStatus::Pending) {
+                $request->update(['status' => BermRequestStatus::InProgress]);
             }
             $request->refresh();
 
@@ -428,7 +430,7 @@ class BermService
     protected function completeRequest(BermRequest $request): void
     {
         $request->update([
-            'status'       => BermRequest::STATUS_COMPLETED,
+            'status'       => BermRequestStatus::Completed,
             'completed_at' => now(),
         ]);
 

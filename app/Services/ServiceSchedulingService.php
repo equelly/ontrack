@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Events\DispatcherNotification;
+use App\Enums\Truck\TruckPlannedTaskType;
+use App\Enums\Truck\TruckStatus;
+use App\Enums\Service\ServicePostType;
 use App\Models\ServicePost;
 use App\Models\Truck;
 use App\Models\TruckPlannedTask;
@@ -119,8 +122,8 @@ class ServiceSchedulingService
 
         // Очищаем старые незавершённые задачи ТО и заправки (не шины!)
         TruckPlannedTask::whereIn('task_type', [
-            TruckPlannedTask::TYPE_FUELING,
-            TruckPlannedTask::TYPE_MAINTENANCE,
+            TruckPlannedTaskType::Fueling->value,
+            TruckPlannedTaskType::Maintenance->value,
         ])
             ->where('completed', false)
             ->whereNull('started_at')
@@ -130,7 +133,7 @@ class ServiceSchedulingService
         $toPosition = 1;
         foreach ($toNeeded as $item) {
             $truck = $item['truck'];
-            $task = $this->createTask($truck, TruckPlannedTask::TYPE_MAINTENANCE, $this->getNextTOType($truck));
+            $task = $this->createTask($truck, TruckPlannedTaskType::Maintenance, $this->getNextTOType($truck));
             $task->update(['queue_position' => $toPosition++]);
             
             $results['to_planned']++;
@@ -146,7 +149,7 @@ class ServiceSchedulingService
         $fuelingPosition = 1;
         foreach ($fuelingNeeded as $item) {
             $truck = $item['truck'];
-            $task = $this->createTask($truck, TruckPlannedTask::TYPE_FUELING);
+            $task = $this->createTask($truck, TruckPlannedTaskType::Fueling);
             $task->update(['queue_position' => $fuelingPosition++]);
             
             $results['fueling_planned']++;
@@ -186,14 +189,14 @@ class ServiceSchedulingService
         }
 
         // Получаем задачи впереди в очереди
-        $tasksAhead = TruckPlannedTask::ofType($taskType)
+        $tasksAhead = TruckPlannedTask::ofType($taskType->value)
             ->inQueue()
             ->where('queue_position', '<', $position)
             ->orderBy('queue_position')
             ->get();
 
         // Получаем задачи в процессе на постах
-        $tasksInProgress = TruckPlannedTask::ofType($taskType)
+        $tasksInProgress = TruckPlannedTask::ofType($taskType->value)
             ->inProgress()
             ->with('servicePost')
             ->get();
@@ -358,9 +361,9 @@ class ServiceSchedulingService
             $task->start($freePost->id);
 
             $truck->update([
-                'status' => $task->task_type === TruckPlannedTask::TYPE_FUELING
-                    ? 'fueling'
-                    : 'maintenance',
+                'status' => $task->task_type === TruckPlannedTaskType::Fueling
+                    ? TruckStatus::Fueling
+                    : TruckStatus::Maintenance,
             ]);
 
             return [
@@ -477,21 +480,21 @@ class ServiceSchedulingService
     // УПРАВЛЕНИЕ ПОСТАМИ ОБСЛУЖИВАНИЯ
     // ==========================================
 
-    protected function getPostTypeByTaskType(string $taskType): string
+    protected function getPostTypeByTaskType(TruckPlannedTaskType $taskType): ServicePostType
     {
         return match($taskType) {
-            TruckPlannedTask::TYPE_FUELING => ServicePost::TYPE_FUELING,
-            TruckPlannedTask::TYPE_MAINTENANCE => ServicePost::TYPE_MAINTENANCE,
-            TruckPlannedTask::TYPE_TIRE_INFLATION,
-            TruckPlannedTask::TYPE_WHEEL_TIGHTENING => ServicePost::TYPE_TIRE_SERVICE,
-            default => ServicePost::TYPE_TIRE_SERVICE,
+            TruckPlannedTaskType::Fueling         => ServicePostType::Fueling,
+            TruckPlannedTaskType::Maintenance     => ServicePostType::Maintenance,
+            TruckPlannedTaskType::TireInflation,
+            TruckPlannedTaskType::WheelTightening => ServicePostType::TireService,
+            default                                => ServicePostType::TireService,
         };
     }
 
     /**
      * Получить свободные АКТИВНЫЕ посты для типа задачи
      */
-    public function getFreePosts(string $taskType): \Illuminate\Database\Eloquent\Collection
+    public function getFreePosts(TruckPlannedTaskType $taskType): \Illuminate\Database\Eloquent\Collection
     {
         $postType = $this->getPostTypeByTaskType($taskType);
 
@@ -501,7 +504,7 @@ class ServiceSchedulingService
             ->get();
     }
 
-    public function getOccupiedPosts(string $taskType): \Illuminate\Database\Eloquent\Collection
+    public function getOccupiedPosts(TruckPlannedTaskType $taskType): \Illuminate\Database\Eloquent\Collection
     {
         $postType = $this->getPostTypeByTaskType($taskType);
 
@@ -510,21 +513,21 @@ class ServiceSchedulingService
             ->get();
     }
 
-    public function hasFreePost(string $taskType): bool
+    public function hasFreePost(TruckPlannedTaskType $taskType): bool
     {
         return $this->getFreePosts($taskType)->count() > 0;
     }
 
-    public function getQueueLength(string $taskType): int
+    public function getQueueLength(TruckPlannedTaskType $taskType): int
     {
-        return TruckPlannedTask::ofType($taskType)
+        return TruckPlannedTask::ofType($taskType->value)
             ->inQueue()
             ->count();
     }
 
-    public function getQueuePosition(Truck $truck, string $taskType): ?int
+    public function getQueuePosition(Truck $truck, TruckPlannedTaskType $taskType): ?int
     {
-        $task = TruckPlannedTask::ofType($taskType)
+        $task = TruckPlannedTask::ofType($taskType->value)
             ->where('truck_id', $truck->id)
             ->inQueue()
             ->first();
@@ -536,7 +539,7 @@ class ServiceSchedulingService
     // СОЗДАНИЕ ЗАДАЧ ОБСЛУЖИВАНИЯ
     // ==========================================
 
-    public function createTask(Truck $truck, string $taskType, ?string $toType = null, ?int $durationMinutes = null): TruckPlannedTask
+    public function createTask(Truck $truck, TruckPlannedTaskType $taskType, ?string $toType = null, ?int $durationMinutes = null): TruckPlannedTask
     {
         $existingTask = TruckPlannedTask::where('truck_id', $truck->id)
             ->where('task_type', $taskType)
@@ -549,13 +552,13 @@ class ServiceSchedulingService
 
         if (!$durationMinutes) {
             $durationMinutes = match($taskType) {
-                TruckPlannedTask::TYPE_FUELING => TruckPlannedTask::DURATION_FUELING,
-                TruckPlannedTask::TYPE_MAINTENANCE => $toType === TruckPlannedTask::TO_2
+                TruckPlannedTaskType::Fueling         => TruckPlannedTask::DURATION_FUELING,
+                TruckPlannedTaskType::Maintenance     => $toType === TruckPlannedTask::TO_2
                     ? TruckPlannedTask::DURATION_TO_2
                     : TruckPlannedTask::DURATION_TO_1,
-                TruckPlannedTask::TYPE_TIRE_INFLATION => TruckPlannedTask::DURATION_TIRE_INFLATION,
-                TruckPlannedTask::TYPE_WHEEL_TIGHTENING => TruckPlannedTask::DURATION_WHEEL_TIGHTENING,
-                default => 30,
+                TruckPlannedTaskType::TireInflation   => TruckPlannedTask::DURATION_TIRE_INFLATION,
+                TruckPlannedTaskType::WheelTightening => TruckPlannedTask::DURATION_WHEEL_TIGHTENING,
+                default                               => 30,
             };
         }
 
@@ -575,23 +578,23 @@ class ServiceSchedulingService
 
     public function scheduleFueling(Truck $truck): TruckPlannedTask
     {
-        return $this->createTask($truck, TruckPlannedTask::TYPE_FUELING);
+        return $this->createTask($truck, TruckPlannedTaskType::Fueling);
     }
 
     public function scheduleMaintenance(Truck $truck): TruckPlannedTask
     {
         $toType = $this->getNextTOType($truck);
-        return $this->createTask($truck, TruckPlannedTask::TYPE_MAINTENANCE, $toType);
+        return $this->createTask($truck, TruckPlannedTaskType::Maintenance, $toType);
     }
 
     public function scheduleTireInflation(Truck $truck): TruckPlannedTask
     {
-        return $this->createTask($truck, TruckPlannedTask::TYPE_TIRE_INFLATION);
+        return $this->createTask($truck, TruckPlannedTaskType::TireInflation);
     }
 
     public function scheduleWheelTightening(Truck $truck): TruckPlannedTask
     {
-        return $this->createTask($truck, TruckPlannedTask::TYPE_WHEEL_TIGHTENING);
+        return $this->createTask($truck, TruckPlannedTaskType::WheelTightening);
     }
 
     // ==========================================
@@ -611,9 +614,9 @@ class ServiceSchedulingService
 
         $task->truck->update([
             'status' => match($task->task_type) {
-                TruckPlannedTask::TYPE_FUELING => Truck::STATUS_FUELING,
-                TruckPlannedTask::TYPE_MAINTENANCE => Truck::STATUS_MAINTENANCE,
-                default => 'service',
+                TruckPlannedTaskType::Fueling     => TruckStatus::Fueling,
+                TruckPlannedTaskType::Maintenance => TruckStatus::Maintenance,
+                default                           => 'service',
             },
         ]);
 
@@ -631,7 +634,7 @@ class ServiceSchedulingService
         $task->complete();
 
         // Меняем статус грузовика на «свободен»
-        $task->truck->update(['status' => Truck::STATUS_FREE]);
+        $task->truck->update(['status' => TruckStatus::Free]);
 
         // Обрабатываем очередь — запускаем следующую задачу этого типа
         $this->processQueue($task->task_type);
@@ -670,13 +673,13 @@ class ServiceSchedulingService
         }
     }
 
-    public function processQueue(string $taskType): void
+    public function processQueue(TruckPlannedTaskType $taskType): void
     {
         if (!$this->hasFreePost($taskType)) {
             return;
         }
 
-        $nextTask = TruckPlannedTask::ofType($taskType)
+        $nextTask = TruckPlannedTask::ofType($taskType->value)
             ->inQueue()
             ->orderBy('queue_position')
             ->first();
@@ -687,9 +690,9 @@ class ServiceSchedulingService
         }
     }
 
-    protected function recalculateQueuePositions(string $taskType): void
+    protected function recalculateQueuePositions(TruckPlannedTaskType $taskType): void
     {
-        $tasks = TruckPlannedTask::ofType($taskType)
+        $tasks = TruckPlannedTask::ofType($taskType->value)
             ->inQueue()
             ->orderBy('queue_position')
             ->get();
@@ -741,7 +744,7 @@ class ServiceSchedulingService
             ->get();
     }
 
-    public function handleDriverRequest(Truck $truck, string $taskType): array
+    public function handleDriverRequest(Truck $truck, TruckPlannedTaskType $taskType): array
     {
         $result = [
             'success' => false,
@@ -769,9 +772,9 @@ class ServiceSchedulingService
 
                 $truck->update([
                     'status' => match($taskType) {
-                        TruckPlannedTask::TYPE_FUELING => 'fueling',
-                        TruckPlannedTask::TYPE_MAINTENANCE => 'maintenance',
-                        default => 'service',
+                        TruckPlannedTaskType::Fueling     => TruckStatus::Fueling,
+                        TruckPlannedTaskType::Maintenance => TruckStatus::Maintenance,
+                        default                           => 'service',
                     },
                 ]);
 

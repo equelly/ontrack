@@ -3,10 +3,21 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Enums\Trip\TripPauseType;
 
 class TripPause extends Model
 {
-    // Типы пауз
+    // ==========================================================
+    // TYPE CONSTANTS — DEPRECATED, use App\Enums\Trip\TripPauseType
+    // ==========================================================
+    // Оставлены для backwards-compatibility. Будут удалены после
+    // полной миграции кода на PHP enum.
+    //
+    // ВАЖНО: после добавления cast 'type' => TripPauseType::class,
+    // $this->type — это TripPauseType enum, не string.
+    // Сравнение $this->type === self::TYPE_BREAKDOWN (string) — ВСЕГДА FALSE.
+    // Используйте: $this->type === TripPauseType::Breakdown
+    //              или $this->type?->value === self::TYPE_BREAKDOWN
     const TYPE_BREAKDOWN = 'breakdown';
     const TYPE_ROAD_WORKS = 'road_works';
     const TYPE_WAITING_LOADING = 'waiting_loading';
@@ -17,23 +28,29 @@ class TripPause extends Model
 
     public static function types(): array
     {
-        return [
-            self::TYPE_BREAKDOWN => 'Поломка',
-            self::TYPE_ROAD_WORKS => 'Дорожные работы',
-            self::TYPE_WAITING_LOADING => 'Ожидание погрузки',
-            self::TYPE_WAITING_UNLOADING => 'Ожидание назначения',
-            self::TYPE_WEATHER => 'Погодные условия',
-            self::TYPE_TRAFFIC => 'Пробки',
-            self::TYPE_OTHER => 'Другое',
-        ];
+        return array_combine(
+            array_column(TripPauseType::cases(), 'value'),
+            array_map(fn ($t) => $t->label(), TripPauseType::cases())
+        );
     }
 
-    public static function typeLabel(?string $type): string
+    /**
+     * Лейбл типа паузы. Принимает enum, string или null.
+     *
+     * @param TripPauseType|string|null $type
+     */
+    public static function typeLabel(TripPauseType|string|null $type): string
     {
         if ($type === null) {
             return 'Не указано';
         }
-        return self::types()[$type] ?? $type;
+        if (is_string($type)) {
+            $type = TripPauseType::tryFrom($type);
+            if ($type === null) {
+                return 'Не указано';
+            }
+        }
+        return $type->label();
     }
 
     protected $fillable = [
@@ -50,6 +67,10 @@ class TripPause extends Model
     protected $casts = [
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
+        // Тип паузы — нативный PHP enum (TripPauseType).
+        // В БД хранится как string (одно из case-значений).
+        // В PHP — как TripPauseType enum объект.
+        'type' => TripPauseType::class,
     ];
 
     public function trip()

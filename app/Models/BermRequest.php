@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\Berm\BermRequestStatus;
 
 /**
  * BermRequest — запрос на обваловку зоны.
@@ -28,6 +29,11 @@ class BermRequest extends Model
 {
     use HasFactory;
 
+    // ==========================================================
+    // STATUS CONSTANTS — DEPRECATED, use App\Enums\Berm\BermRequestStatus
+    // ==========================================================
+    // Оставлены для backwards-compatibility. Будут удалены после
+    // полной миграции кода на PHP enum.
     const STATUS_PENDING     = 'pending';
     const STATUS_IN_PROGRESS = 'in_progress';
     const STATUS_COMPLETED   = 'completed';
@@ -53,6 +59,9 @@ class BermRequest extends Model
         'trucks_assigned'   => 'integer',
         'trucks_completed'  => 'integer',
         'completed_at'      => 'datetime',
+        // Статус — PHP enum (BermRequestStatus).
+        // В БД хранится как string, в PHP — как enum объект.
+        'status'            => BermRequestStatus::class,
     ];
 
     // ==========================================
@@ -90,17 +99,17 @@ class BermRequest extends Model
 
     public function isActive(): bool
     {
-        return in_array($this->status, self::STATUSES_ACTIVE);
+        return $this->status !== null && $this->status->isActive();
     }
 
     public function isCompleted(): bool
     {
-        return $this->status === self::STATUS_COMPLETED;
+        return $this->status === BermRequestStatus::Completed;
     }
 
     public function isCancelled(): bool
     {
-        return $this->status === self::STATUS_CANCELLED;
+        return $this->status === BermRequestStatus::Cancelled;
     }
 
     /**
@@ -135,7 +144,7 @@ class BermRequest extends Model
      */
     public function scopeActive($query)
     {
-        return $query->whereIn('status', self::STATUSES_ACTIVE);
+        return $query->whereIn('status', array_column(BermRequestStatus::activeCases(), 'value'));
     }
 
     /**
@@ -143,6 +152,7 @@ class BermRequest extends Model
      */
     public function scopeActiveForZone($query, int $zoneId)
     {
-        return $query->where('zone_id', $zoneId)->whereIn('status', self::STATUSES_ACTIVE);
+        return $query->where('zone_id', $zoneId)
+            ->whereIn('status', array_column(BermRequestStatus::activeCases(), 'value'));
     }
 }

@@ -8,6 +8,7 @@ use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\TripPause;
 use App\Models\TruckPlannedTask;
+use App\Enums\Truck\TruckPlannedTaskType;
 
 trait WithAnalytics
 {
@@ -293,18 +294,20 @@ trait WithAnalytics
         $pauses = TripPause::where('started_at', '>=', $shiftStart)->get();
         $pauseByType = [];
         foreach ($pauses as $pause) {
-            $type = $pause->type;
+            $type = $pause->type; // TripPauseType enum (после cast)
             $seconds = $pause->getCurrentDuration();
-            if (!isset($pauseByType[$type])) {
-                $pauseByType[$type] = [
-                    'type'   => $type,
+            // ВАЖНО: enum нельзя как array key — используем ->value
+            $typeKey = $type?->value ?? 'unknown';
+            if (!isset($pauseByType[$typeKey])) {
+                $pauseByType[$typeKey] = [
+                    'type'   => $type?->value,
                     'label'  => TripPause::typeLabel($type),
                     'count'  => 0,
                     'seconds' => 0,
                 ];
             }
-            $pauseByType[$type]['count']++;
-            $pauseByType[$type]['seconds'] += $seconds;
+            $pauseByType[$typeKey]['count']++;
+            $pauseByType[$typeKey]['seconds'] += $seconds;
         }
 
         // Сортируем по убыванию секунд
@@ -704,15 +707,15 @@ trait WithAnalytics
     /**
      * Карта типов задач → читабельная метка.
      */
-    protected function getMaintenanceTaskTypeLabel(string $type): string
+    protected function getMaintenanceTaskTypeLabel(TruckPlannedTaskType $type): string
     {
         return match($type) {
-            TruckPlannedTask::TYPE_FUELING          => 'Заправка',
-            TruckPlannedTask::TYPE_MAINTENANCE      => 'ТО',
-            TruckPlannedTask::TYPE_TIRE_INFLATION   => 'Подкачка шин',
-            TruckPlannedTask::TYPE_WHEEL_TIGHTENING => 'Обтяжка колёс',
-            TruckPlannedTask::TYPE_INSPECTION      => 'Инспекция',
-            default                                 => $type,
+            TruckPlannedTaskType::Fueling         => 'Заправка',
+            TruckPlannedTaskType::Maintenance     => 'ТО',
+            TruckPlannedTaskType::TireInflation   => 'Подкачка шин',
+            TruckPlannedTaskType::WheelTightening => 'Обтяжка колёс',
+            TruckPlannedTaskType::Inspection      => 'Инспекция',
+            default                               => $type->value,
         };
     }
 

@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\Truck\TruckPlannedTaskType;
 
 class TruckPlannedTask extends Model
 {
-    // Константы типов задач
+    // ==========================================================
+    // TYPE CONSTANTS — DEPRECATED, use App\Enums\Truck\TruckPlannedTaskType
+    // ==========================================================
     const TYPE_FUELING = 'fueling';
     const TYPE_MAINTENANCE = 'maintenance';
     const TYPE_TIRE_INFLATION = 'tire_inflation';
@@ -44,6 +47,8 @@ class TruckPlannedTask extends Model
         'completed_at' => 'datetime',
         'started_at' => 'datetime',
         'completed' => 'boolean',
+        // Тип задачи — PHP enum.
+        'task_type' => TruckPlannedTaskType::class,
     ];
 
     // ==========================================

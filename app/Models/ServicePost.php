@@ -4,9 +4,21 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\Service\ServicePostType;
 
 class ServicePost extends Model
 {
+    // ==========================================================
+    // TYPE CONSTANTS — DEPRECATED, use App\Enums\Service\ServicePostType
+    // ==========================================================
+    // Оставлены для backwards-compatibility. Будут удалены после
+    // полной миграции кода на PHP enum.
+    //
+    // ВАЖНО: после добавления cast 'type' => ServicePostType::class,
+    // $this->type — это ServicePostType enum, не string.
+    // Сравнение $this->type === self::TYPE_FUELING (string) — ВСЕГДА FALSE.
+    // Используйте: $this->type === ServicePostType::Fueling
+    //              или $this->type?->value === self::TYPE_FUELING
     const TYPE_FUELING = 'fueling';
     const TYPE_MAINTENANCE = 'maintenance';
     const TYPE_TIRE_SERVICE = 'tire_service';
@@ -25,6 +37,10 @@ class ServicePost extends Model
         'is_active' => 'boolean',
         'is_occupied' => 'boolean',
         'occupied_at' => 'datetime',
+        // Тип сервисной точки — нативный PHP enum (ServicePostType).
+        // В БД хранится как string (одно из case-значений: fueling/maintenance/tire_service).
+        // В PHP — как ServicePostType enum объект.
+        'type' => ServicePostType::class,
     ];
 
     // ==========================================
@@ -45,9 +61,10 @@ class ServicePost extends Model
     // СКОПЫ
     // ==========================================
 
-    public function scopeOfType($query, string $type)
+    public function scopeOfType($query, ServicePostType|string $type)
     {
-        return $query->where('type', $type);
+        $value = $type instanceof ServicePostType ? $type->value : $type;
+        return $query->where('type', $value);
     }
 
     public function scopeOccupied($query)
@@ -103,12 +120,7 @@ class ServicePost extends Model
      */
     public function getTypeLabel(): string
     {
-        return match($this->type) {
-            self::TYPE_FUELING => 'Заправка',
-            self::TYPE_MAINTENANCE => 'ТО',
-            self::TYPE_TIRE_SERVICE => 'Шиномонтаж',
-            default => $this->type,
-        };
+        return $this->type?->label() ?? '—';
     }
 
     /**
@@ -128,14 +140,15 @@ class ServicePost extends Model
 
     /**
      * Получить все типы постов
+     *
+     * @return array<string, string> — [value => label]
      */
     public static function getAllTypes(): array
     {
-        return [
-            self::TYPE_FUELING => 'Заправка',
-            self::TYPE_MAINTENANCE => 'Техническое обслуживание',
-            self::TYPE_TIRE_SERVICE => 'Шиномонтаж',
-        ];
+        return array_combine(
+            array_column(ServicePostType::cases(), 'value'),
+            array_map(fn ($t) => $t->label(), ServicePostType::cases())
+        );
     }
 
     /**

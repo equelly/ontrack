@@ -6,6 +6,9 @@ use App\Models\Truck;
 use App\Models\ServicePost;
 use App\Models\TruckPlannedTask;
 use App\Models\SystemSetting;
+use App\Enums\Truck\TruckPlannedTaskType;
+use App\Enums\Truck\TruckStatus;
+use App\Enums\Service\ServicePostType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -59,7 +62,7 @@ class ShiftPlanningService
         $to2Interval = SystemSetting::getTO2Interval();
 
         // Получаем все активные грузовики (не в поломке)
-        $trucks = Truck::where('status', '!=', Truck::STATUS_BREAKDOWN)
+        $trucks = Truck::where('status', '!=', TruckStatus::Breakdown->value)
             ->with(['plannedTasks' => function ($q) {
                 $q->where('completed', false)->orderBy('queue_position');
             }])
@@ -103,7 +106,7 @@ class ShiftPlanningService
         $nextTO = $this->determineNextTO($motoHoursSinceTO, $lastTOType, $to1Interval, $to2Interval);
         if ($nextTO && ($nextTO['hours_until'] <= $toBufferHours)) {
             $needs[] = [
-                'type' => TruckPlannedTask::TYPE_MAINTENANCE,
+                'type' => TruckPlannedTaskType::Maintenance,
                 'to_type' => $nextTO['type'],
                 'priority' => self::PRIORITY_TO,
                 'urgent' => $nextTO['hours_until'] <= 0,
@@ -115,7 +118,7 @@ class ShiftPlanningService
         // Если топливо <= 10%, делаем ТО сначала, потом заправку
         if ($truck->fuel_level <= $fuelingBufferPercent) {
             $needs[] = [
-                'type' => TruckPlannedTask::TYPE_FUELING,
+                'type' => TruckPlannedTaskType::Fueling,
                 'priority' => self::PRIORITY_FUELING,
                 'urgent' => $truck->fuel_level <= 10,
                 'reason' => "Топливо: {$truck->fuel_level}%",
@@ -127,10 +130,10 @@ class ShiftPlanningService
         usort($needs, function ($a, $b) use ($truck) {
             // Особый случай: топливо <= 10%, ТО должно быть перед заправкой
             if ($truck->fuel_level <= 10) {
-                if ($a['type'] === TruckPlannedTask::TYPE_MAINTENANCE && $b['type'] === TruckPlannedTask::TYPE_FUELING) {
+                if ($a['type'] === TruckPlannedTaskType::Maintenance && $b['type'] === TruckPlannedTaskType::Fueling) {
                     return -1; // ТО раньше заправки
                 }
-                if ($a['type'] === TruckPlannedTask::TYPE_FUELING && $b['type'] === TruckPlannedTask::TYPE_MAINTENANCE) {
+                if ($a['type'] === TruckPlannedTaskType::Fueling && $b['type'] === TruckPlannedTaskType::Maintenance) {
                     return 1; // Заправка после ТО
                 }
             }
@@ -243,20 +246,20 @@ class ShiftPlanningService
             });
 
         // Разделяем по типам для отдельных очередей
-        $fuelingQueue = $pendingTasks->where('task_type', TruckPlannedTask::TYPE_FUELING);
-        $maintenanceQueue = $pendingTasks->where('task_type', TruckPlannedTask::TYPE_MAINTENANCE);
-        $wheelQueue = $pendingTasks->where('task_type', TruckPlannedTask::TYPE_TIRE_INFLATION)
-            ->merge($pendingTasks->where('task_type', TruckPlannedTask::TYPE_WHEEL_TIGHTENING));
+        $fuelingQueue = $pendingTasks->where('task_type', TruckPlannedTaskType::Fueling);
+        $maintenanceQueue = $pendingTasks->where('task_type', TruckPlannedTaskType::Maintenance);
+        $wheelQueue = $pendingTasks->where('task_type', TruckPlannedTaskType::TireInflation)
+            ->merge($pendingTasks->where('task_type', TruckPlannedTaskType::WheelTightening));
 
         // Назначаем позиции в очередях
-        $this->assignQueuePositions($fuelingQueue, ServicePost::TYPE_FUELING);
-        $this->assignQueuePositions($maintenanceQueue, ServicePost::TYPE_MAINTENANCE);
-        $this->assignQueuePositions($wheelQueue, ServicePost::TYPE_TIRE_SERVICE);
+        $this->assignQueuePositions($fuelingQueue, ServicePostType::Fueling);
+        $this->assignQueuePositions($maintenanceQueue, ServicePostType::Maintenance);
+        $this->assignQueuePositions($wheelQueue, ServicePostType::TireService);
 
         // Пытаемся начать обслуживание для доступных постов
-        $this->tryStartService(ServicePost::TYPE_FUELING, $fuelingQueue);
-        $this->tryStartService(ServicePost::TYPE_MAINTENANCE, $maintenanceQueue);
-        $this->tryStartService(ServicePost::TYPE_TIRE_SERVICE, $wheelQueue);
+        $this->tryStartService(ServicePostType::Fueling, $fuelingQueue);
+        $this->tryStartService(ServicePostType::Maintenance, $maintenanceQueue);
+        $this->tryStartService(ServicePostType::TireService, $wheelQueue);
     }
 
     /**
@@ -265,18 +268,18 @@ class ShiftPlanningService
     protected function getTaskPriority(TruckPlannedTask $task): int
     {
         return match($task->task_type) {
-            TruckPlannedTask::TYPE_TIRE_INFLATION,
-            TruckPlannedTask::TYPE_WHEEL_TIGHTENING => self::PRIORITY_WHEEL,
-            TruckPlannedTask::TYPE_MAINTENANCE => self::PRIORITY_TO,
-            TruckPlannedTask::TYPE_FUELING => self::PRIORITY_FUELING,
-            default => 0,
+            TruckPlannedTaskType::TireInflation,
+            TruckPlannedTaskType::WheelTightening => self::PRIORITY_WHEEL,
+            TruckPlannedTaskType::Maintenance     => self::PRIORITY_TO,
+            TruckPlannedTaskType::Fueling         => self::PRIORITY_FUELING,
+            default                               => 0,
         };
     }
 
     /**
      * Назначить позиции в очереди
      */
-    protected function assignQueuePositions($tasks, string $postType): void
+    protected function assignQueuePositions($tasks, ServicePostType $postType): void
     {
         $position = 1;
 
@@ -294,10 +297,10 @@ class ShiftPlanningService
     /**
      * Попытаться начать обслуживание на постах
      */
-    protected function tryStartService(string $postType, $queue): void
+    protected function tryStartService(ServicePostType $postType, $queue): void
     {
         // Получаем свободные активные посты
-        $freePosts = ServicePost::getFreeActivePosts($postType);
+        $freePosts = ServicePost::getFreeActivePosts($postType->value);
 
         if ($freePosts->isEmpty()) {
             return;
@@ -314,7 +317,7 @@ class ShiftPlanningService
 
             // Проверяем, что грузовик свободен
             $truck = $task->truck;
-            if (!in_array($truck->status, [Truck::STATUS_FREE, 'completed', 'breakdown'])) {
+            if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::Breakdown])) {
                 continue;
             }
 
@@ -341,9 +344,9 @@ class ShiftPlanningService
             // Обновляем статус грузовика
             $task->truck->update([
                 'status' => match($task->task_type) {
-                    TruckPlannedTask::TYPE_FUELING => Truck::STATUS_FUELING,
-                    TruckPlannedTask::TYPE_MAINTENANCE => Truck::STATUS_MAINTENANCE,
-                    default => Truck::STATUS_MAINTENANCE,
+                    TruckPlannedTaskType::Fueling     => TruckStatus::Fueling,
+                    TruckPlannedTaskType::Maintenance => TruckStatus::Maintenance,
+                    default                           => TruckStatus::Maintenance,
                 },
             ]);
         });
@@ -402,7 +405,7 @@ class ShiftPlanningService
         }
 
         $postType = $this->getPostTypeForTask($task);
-        $postsCount = ServicePost::getActivePostsCount($postType);
+        $postsCount = ServicePost::getActivePostsCount($postType->value);
 
         if ($postsCount <= 0) {
             return 'Нет доступных постов';
@@ -438,14 +441,14 @@ class ShiftPlanningService
     /**
      * Получить тип поста для задачи
      */
-    protected function getPostTypeForTask(TruckPlannedTask $task): string
+    protected function getPostTypeForTask(TruckPlannedTask $task): ServicePostType
     {
         return match($task->task_type) {
-            TruckPlannedTask::TYPE_FUELING => ServicePost::TYPE_FUELING,
-            TruckPlannedTask::TYPE_MAINTENANCE => ServicePost::TYPE_MAINTENANCE,
-            TruckPlannedTask::TYPE_TIRE_INFLATION,
-            TruckPlannedTask::TYPE_WHEEL_TIGHTENING => ServicePost::TYPE_TIRE_SERVICE,
-            default => ServicePost::TYPE_MAINTENANCE,
+            TruckPlannedTaskType::Fueling         => ServicePostType::Fueling,
+            TruckPlannedTaskType::Maintenance     => ServicePostType::Maintenance,
+            TruckPlannedTaskType::TireInflation,
+            TruckPlannedTaskType::WheelTightening => ServicePostType::TireService,
+            default                               => ServicePostType::Maintenance,
         };
     }
 

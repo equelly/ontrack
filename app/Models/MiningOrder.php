@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Enums\Mining\MiningOrderStatus;
+use App\Enums\Trip\TripPauseType;
 
 /**
  * MiningOrder - маршрут забой → отвал
@@ -60,6 +62,13 @@ class MiningOrder extends Model
         'wrr_cursor' => 'decimal:2',
         'last_assigned_at' => 'datetime',
         'metrics_updated_at' => 'datetime',
+        // Статус наряда — нативный PHP enum (MiningOrderStatus).
+        // В БД хранится как string (одно из case-значений: pending/loading/in_transit/unloading/completed/cancelled).
+        // В PHP — как MiningOrderStatus enum объект.
+        // Сравнение $this->status === 'pending' (string) — ВСЕГДА FALSE.
+        // Используйте: $this->status === MiningOrderStatus::Pending
+        //              или $this->status?->isActive()
+        'status' => MiningOrderStatus::class,
     ];
 
     protected $attributes = [
@@ -303,7 +312,7 @@ class MiningOrder extends Model
 
         foreach ($recentTrips as $trip) {
             $tripWaitTime = $trip->pauses
-                ->where('type', \App\Models\TripPause::TYPE_WAITING_UNLOADING)
+                ->where('type', TripPauseType::WaitingUnloading)
                 ->sum('duration_seconds');
 
             if ($tripWaitTime > 0) {

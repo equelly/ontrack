@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Log;
+use App\Enums\Truck\TruckStatus;
 
 class Truck extends Model
 {
@@ -21,29 +22,44 @@ class Truck extends Model
         // Жестко приводим ID к числам, чтобы Livewire не превращал модель в массив
         'id' => 'integer',
         'driver_id' => 'integer',
-        'truck_model_id' => 'integer',        
+        'truck_model_id' => 'integer',
         'load_capacity' => 'decimal:2',
         'current_load' => 'decimal:2',
         'fuel_level' => 'decimal:1',  // литры топлива
         'last_free_at' => 'datetime',
         'pause_started_at' => 'datetime',
+        // Статус — нативный PHP enum (TruckStatus).
+        // В БД хранится как string (одно из case-значений).
+        // В PHP — как TruckStatus enum объект.
+        'status' => TruckStatus::class,
     ];
 
     protected $appends = ['fuelLiters', 'fuelPercent', 'fuelCapacity', 'fuelConsumption', 'fullName'];
 
-    // Константы статусов
-    const STATUS_FREE = 'free';
-    const STATUS_TO_MINER = 'to_miner';
-    const STATUS_LOADING = 'loading';
-    const STATUS_TRANSPORTING = 'transporting';
-    const STATUS_UNLOADING = 'unloading';
-    const STATUS_BREAKDOWN = 'breakdown';
-    const STATUS_MAINTENANCE = 'maintenance';
-    const STATUS_FUELING = 'fueling';
-    const STATUS_WAITING_LOADING = 'waiting_loading';
+    // ==========================================================
+    // STATUS CONSTANTS — DEPRECATED, use App\Enums\Truck\TruckStatus
+    // ==========================================================
+    // Оставлены для backwards-compatibility. Будут удалены после
+    // полной миграции кода на PHP enum.
+    //
+    // ВАЖНО: после добавления cast 'status' => TruckStatus::class,
+    // $this->status — это TruckStatus enum, не string.
+    // Сравнение $this->status === self::STATUS_FREE (string) — ВСЕГДА FALSE.
+    // Используйте: $this->status === TruckStatus::Free
+    //              или $this->status?->is(TruckStatus::Free)
+    //              или $this->status?->value === self::STATUS_FREE
+    const STATUS_FREE              = 'free';
+    const STATUS_TO_MINER          = 'to_miner';
+    const STATUS_LOADING           = 'loading';
+    const STATUS_TRANSPORTING      = 'transporting';
+    const STATUS_UNLOADING         = 'unloading';
+    const STATUS_BREAKDOWN         = 'breakdown';
+    const STATUS_MAINTENANCE       = 'maintenance';
+    const STATUS_FUELING           = 'fueling';
+    const STATUS_WAITING_LOADING   = 'waiting_loading';
     const STATUS_WAITING_UNLOADING = 'waiting_unloading';
-    const STATUS_DELAYED = 'delayed';
-    const STATUS_COMPLETED = 'completed';
+    const STATUS_DELAYED           = 'delayed';
+    const STATUS_COMPLETED         = 'completed';
 
     public function truckModel()
     {
@@ -85,48 +101,26 @@ class Truck extends Model
 
     /**
      * Текущее местоположение самосвала (для расчёта холостого пробега).
-     *
-     * Логика:
-     *   - Если есть завершённый trip — возвращаем dump_id последнего (место разгрузки)
-     *   - Если самосвал в статусе free и нет истории — возвращаем null (в отстое)
-     *   - Если самосвал только что загрузился (status=to_miner, loading) —
-     *     возвращаем dump_id текущего trip (он же destination)
-     *
-     * @return int|null dump_id (отвал, где находится самосвал) или null если в отстое
      */
     public function getCurrentLocationDumpId(): ?int
     {
-        // Если самосвал в рейсе (to_miner, loading, transporting, unloading) —
-        // его "отправная точка" для следующего рейса будет = dump_id текущего trip
         $currentTrip = $this->currentTrip;
         if ($currentTrip && $currentTrip->dump_id) {
             return $currentTrip->dump_id;
         }
 
-        // Иначе берём последний завершённый trip — это место последней разгрузки
         $lastCompletedTrip = $this->trips()
             ->whereNotNull('completed_at')
             ->latest('completed_at')
             ->first();
 
-        // Если есть последний trip — возвращаем его dump_id
         if ($lastCompletedTrip?->dump_id) {
             return $lastCompletedTrip->dump_id;
         }
 
-        // Fallback: самосвал без истории (новый, после долгого простоя, после обслуживания) —
-        // считаем что он находится в сервисной точке (отстой/обслуживание/заправка).
-        // Сервисная точка — это Dump с флагом is_service_point=true, с записями
-        // в miner_dump_distances до каждого забоя.
-        // Если сервисной точки нет — возвращаем null (empty_run будет null = "нет данных").
         return \App\Models\Dump::getServicePointId();
     }
 
-    /**
-     * Проверить, находится ли самосвал в отстое (без истории рейсов).
-     *
-     * @return bool true если в отстое (нет истории), false если есть история
-     */
     public function isInParking(): bool
     {
         return $this->getCurrentLocationDumpId() === null;
@@ -138,25 +132,16 @@ class Truck extends Model
         return $this->truckModel?->fuel_capacity ?? 500;
     }
 
-    /**
-     * Расход топлива (л/мото-час)
-     */
     public function getFuelConsumptionAttribute()
     {
         return $this->truckModel?->fuel_consumption ?? 25;
     }
 
-    /**
-     * Топливо в литрах (fuel_level теперь хранит литры)
-     */
     public function getFuelLitersAttribute()
     {
         return round($this->fuel_level, 1);
     }
 
-    /**
-     * Топливо в процентах (вычисляемое)
-     */
     public function getFuelPercentAttribute()
     {
         $capacity = $this->fuel_capacity;
@@ -166,9 +151,6 @@ class Truck extends Model
         return round(($this->fuel_level / $capacity) * 100, 1);
     }
 
-    /**
-     * Мото-часы до пустого бака
-     */
     public function getMotoHoursUntilEmptyAttribute(): float
     {
         $consumption = $this->fuel_consumption;
@@ -183,7 +165,6 @@ class Truck extends Model
         return ($this->truckModel?->full_name ?? 'Неизвестная модель') . ' #' . $this->number;
     }
 
-    // Геттеры для пробега и мото-часов
     public function getMotoHoursAttribute(): float
     {
         return round($this->moto_minutes / 60, 1);
@@ -199,9 +180,6 @@ class Truck extends Model
         return number_format($this->mileage, 0, ',', ' ') . ' км';
     }
 
-    /**
-     * Получить мото-часы с момента последнего ТО
-     */
     public function getMotoHoursSinceLastTO(): float
     {
         return $this->moto_hours_since_to;
@@ -222,28 +200,92 @@ class Truck extends Model
         return $this->hasOne(MiningOrder::class, 'truck_id')->where('active', true);
     }
 
-    // Scope'ы
+    // ==========================================================
+    // SCOPES — используют enum values для whereIn
+    // ==========================================================
+
+    /**
+     * Свободные самосвалы (free или completed — ожидают назначения).
+     */
     public function scopeFree($query)
     {
-        return $query->whereIn('status', ['free', 'completed']);
+        return $query->whereIn('status', [
+            TruckStatus::Free->value,
+            TruckStatus::Completed->value,
+        ]);
     }
 
+    /**
+     * Доступные для назначения (free или в процессе погрузки).
+     */
     public function scopeAvailable($query)
     {
-        return $query->whereIn('status', ['free', 'loading']);
+        return $query->whereIn('status', [
+            TruckStatus::Free->value,
+            TruckStatus::Loading->value,
+        ]);
     }
 
+    /**
+     * Самосвалы в активной работе.
+     */
     public function scopeInProgress($query)
     {
-        return $query->whereIn('status', ['loading', 'transporting', 'unloading']);
+        return $query->whereIn('status', [
+            TruckStatus::Loading->value,
+            TruckStatus::Transporting->value,
+            TruckStatus::Unloading->value,
+        ]);
     }
 
-    // Методы состояния
+    /**
+     * Активные самосвалы (через TruckStatus::activeCases()).
+     */
+    public function scopeActive($query)
+    {
+        return $query->whereIn('status', array_column(TruckStatus::activeCases(), 'value'));
+    }
+
+    /**
+     * Самосвалы с проблемами (поломка, задержка).
+     */
+    public function scopeWithProblems($query)
+    {
+        return $query->whereIn('status', array_column(TruckStatus::problemCases(), 'value'));
+    }
+
+    // ==========================================================
+    // МЕТОДЫ СОСТОЯНИЯ — используют enum
+    // ==========================================================
+
+    /**
+     * Самосвал свободен (free или completed).
+     */
     public function isFree(): bool
     {
-        return $this->status === 'free';
+        return $this->status === TruckStatus::Free
+            || $this->status === TruckStatus::Completed;
     }
 
+    /**
+     * Самосвал сломан.
+     */
+    public function isBreakdown(): bool
+    {
+        return $this->status === TruckStatus::Breakdown;
+    }
+
+    /**
+     * Самосвал в активной работе.
+     */
+    public function isWorking(): bool
+    {
+        return $this->status !== null && $this->status->isActive();
+    }
+
+    /**
+     * Назначить драйвера.
+     */
     public function assignDriver(User $driver): self
     {
         $this->driver_id = $driver->id;
@@ -251,11 +293,18 @@ class Truck extends Model
         return $this;
     }
 
-    public function markAs($status): self
+    /**
+     * Изменить статус самосвала.
+     *
+     * @param TruckStatus|string $status — принимает enum или string value (backwards-compat)
+     */
+    public function markAs(TruckStatus|string $status): self
     {
-        $this->status = $status;
+        // Конвертация string → enum (для backwards compatibility)
+        $enumStatus = is_string($status) ? TruckStatus::from($status) : $status;
+        $this->status = $enumStatus;
 
-        if (in_array($status, ['free'])) {
+        if ($enumStatus === TruckStatus::Free) {
             $this->current_load = 0;
             $this->last_free_at = now();
         }
@@ -265,69 +314,51 @@ class Truck extends Model
     }
 
     /**
-     * Получить название статуса на русском
+     * Получить название статуса на русском.
      */
     public function getStatusLabel(): string
     {
-        return match($this->status) {
-            'free' => 'В отстое',
-            'completed' => 'Ожидает назначения',
-            'to_miner' => 'К забою',
-            'loading' => 'Погрузка',
-            'transporting' => 'Перевозка',
-            'unloading' => 'Разгрузка',
-            'breakdown' => 'Поломка',
-            'maintenance' => 'Обслуживание',
-            'fueling' => 'Заправка',
-            'waiting_loading' => 'Ожидание погрузки',
-            'waiting_unloading' => 'Ожидание назначения для разгрузки',
-            'delayed' => 'Задержка',
-            default => $this->status,
-        };
+        return $this->status?->label() ?? '—';
     }
 
     /**
-     * Получить CSS класс для статуса
+     * Получить CSS-класс для бейджа статуса.
      */
     public function getStatusClass(): string
     {
-        return match($this->status) {
-            'free' => 'secondary',
-            'completed' => 'success',
-            'to_miner' => 'info',
-            'loading' => 'warning',
-            'transporting' => 'primary',
-            'unloading' => 'secondary',
-            'breakdown' => 'danger',
-            'maintenance' => 'warning',
-            'fueling' => 'info',
-            'waiting_loading' => 'warning',
-            'waiting_unloading' => 'danger',
-            'delayed' => 'warning',
+        // Возвращаем как раньше ('success', 'warning', etc.) — для совместимости со старым CSS.
+        // TruckStatus::color() возвращает Tailwind классы — можно использовать в новом UI.
+        return match ($this->status) {
+            TruckStatus::Free               => 'secondary',
+            TruckStatus::Completed          => 'success',
+            TruckStatus::ToMiner            => 'info',
+            TruckStatus::Loading            => 'warning',
+            TruckStatus::Transporting       => 'primary',
+            TruckStatus::Unloading          => 'secondary',
+            TruckStatus::Breakdown          => 'danger',
+            TruckStatus::Maintenance        => 'warning',
+            TruckStatus::Fueling            => 'info',
+            TruckStatus::WaitingLoading     => 'warning',
+            TruckStatus::WaitingUnloading   => 'danger',
+            TruckStatus::Delayed            => 'warning',
+            TruckStatus::Service            => 'warning',
             default => 'secondary',
         };
     }
 
     /**
-     * Все статусы с названиями
+     * Все статусы с названиями (для UI dropdowns).
+     *
+     * @return array<string, string> — [value => label]
      */
     public static function getAllStatuses(): array
     {
-        return [
-            'free' => 'В отстое',
-            'completed' => 'Ожидает назначения',
-            'to_miner' => 'К забою',
-            'loading' => 'Погрузка',
-            'transporting' => 'Перевозка',
-            'unloading' => 'Разгрузка',
-            'breakdown' => 'Поломка',
-            'maintenance' => 'Обслуживание',
-            'fueling' => 'Заправка',
-            'waiting_loading' => 'Ожидание погрузки',
-            'waiting_unloading' => 'Ожидание назначения для разгрузки',
-            'delayed' => 'Задержка',
-        ];
+        return array_combine(
+            array_column(TruckStatus::cases(), 'value'),
+            array_map(fn ($s) => $s->label(), TruckStatus::cases())
+        );
     }
+
     // связь с таблицей mashines для заявок
     public function mashine()
     {

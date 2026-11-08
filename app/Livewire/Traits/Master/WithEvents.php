@@ -2,25 +2,7 @@
 
 namespace App\Livewire\Traits\Master;
 
-use Livewire\Component;
-use Livewire\Attributes\On;
-use App\Services\ShiftService;
-use App\Models\TruckTrip;
-use App\Models\Truck;
-use App\Models\Miner;
-use App\Models\Rock;
-use App\Models\Zone;
-use App\Models\Mashine;
-use App\Models\Dump;
-use App\Models\Order;
-use App\Models\Category;
-use App\Models\User;
-use App\Models\MiningOrder;
-use App\Models\TruckPlannedTask;
-use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
+use App\Enums\Berm\BermRequestStatus;
 
 trait WithEvents
 {
@@ -53,8 +35,8 @@ trait WithEvents
 
         // Тип уведомления по статусу
         $type = match($status) {
-            \App\Models\BermRequest::STATUS_COMPLETED => 'success',
-            \App\Models\BermRequest::STATUS_CANCELLED => 'info',
+            BermRequestStatus::Completed->value => 'success',
+            BermRequestStatus::Cancelled->value => 'info',
             default => 'info',
         };
 
