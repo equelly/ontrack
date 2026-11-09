@@ -1,4 +1,4 @@
-        <div x-show="tab === 'settingsTab'" x-cloak class="mt-4 space-y-4" id="settingsTab">
+     <div x-show="tab === 'settingsTab'" x-cloak class="mt-4 space-y-4" id="settingsTab">
             
             {{-- Аварийные действия — только в ручном режиме.
                  В авто-режиме система сама оптимизирует и генерирует пары.
@@ -14,19 +14,29 @@
                     Здесь — для ручного вмешательства, если что-то пошло не так.
                 </p>
                 <div class="flex flex-wrap gap-2">
-                    <button class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md text-xs font-semibold uppercase hover:bg-slate-300"
+                    <button class="relative px-4 py-2 bg-slate-200 text-slate-700 rounded-md text-xs font-semibold uppercase hover:bg-slate-300 whitespace-nowrap min-w-[110px] inline-flex items-center justify-center"
                             wire:click="generateAllPairs"
                             wire:loading.attr="disabled"
                             wire:confirm="Сгенерировать маршруты для всех пар забой-отвал?">
-                        <span wire:loading.remove><i class="fas fa-layer-group mr-1"></i> Сгенерировать все пары</span>
-                        <span wire:loading><i class="fas fa-spinner fa-spin mr-1"></i></span>
+                        <span wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-layer-group mr-1"></i> Сгенерировать все пары</span>
+                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-slate-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
                     </button>
-                    <button class="px-4 py-2 bg-amber-500 text-white rounded-md text-xs font-semibold uppercase hover:bg-amber-600"
+                    <button class="relative px-4 py-2 bg-amber-500 text-white rounded-md text-xs font-semibold uppercase hover:bg-amber-600 whitespace-nowrap min-w-[110px] inline-flex items-center justify-center"
                             wire:click="optimizeRoutes"
                             wire:loading.attr="disabled"
                             title="Принудительная оптимизация маршрутов">
-                        <span wire:loading.remove><i class="fas fa-magic mr-1"></i> Оптимизировать</span>
-                        <span wire:loading><i class="fas fa-spinner fa-spin mr-1"></i></span>
+                        <span wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-magic mr-1"></i> Оптимизировать</span>
+                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
                     </button>
                 </div>
             </div>
@@ -52,9 +62,14 @@
                     </div>
                 </div>
                 <div class="mt-4 flex justify-end">
-                    <button wire:click="saveThresholds" wire:loading.attr="disabled" class="px-4 py-2 bg-emerald-600 text-white rounded-md uppercase text-sm hover:bg-emerald-700">
-                        <span wire:loading.remove>Сохранить пороги</span>
-                        <span wire:loading>Сохранение...</span>
+                    <button wire:click="saveThresholds" wire:loading.attr="disabled" class="relative whitespace-nowrap px-4 py-2 bg-emerald-600 text-white rounded-md uppercase text-sm hover:bg-emerald-700 min-w-[110px] inline-flex items-center justify-center">
+                        <span wire:loading.class="invisible">Сохранить пороги</span>
+                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
                     </button>
                 </div>
             </div>
@@ -81,9 +96,14 @@
                     </div>
                 </div>
                 <div class="mt-4 flex justify-end">
-                    <button wire:click="saveAvgDistanceThreshold" wire:loading.attr="disabled" class="px-4 py-2 bg-cyan-600 text-white rounded-md uppercase text-sm hover:bg-cyan-700">
-                        <span wire:loading.remove>Сохранить порог</span>
-                        <span wire:loading>Сохранение...</span>
+                    <button wire:click="saveAvgDistanceThreshold" wire:loading.attr="disabled" class="relative whitespace-nowrap px-4 py-2 bg-cyan-600 text-white rounded-md uppercase text-sm hover:bg-cyan-700 min-w-[110px] inline-flex items-center justify-center">
+                        <span wire:loading.class="invisible">Сохранить порог</span>
+                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
                     </button>
                 </div>
             </div>

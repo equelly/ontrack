@@ -31,7 +31,9 @@
                             @endphp
                             @foreach($trucks as $truck)
                                 @php
-                                    $status = $statusLabels[$truck->status] ?? ['label' => $truck->status, 'color' => 'slate', 'icon' => 'fa-question'];
+                                    // Конвертируем enum → string value для array key
+                                    $statusValue = $truck->status instanceof \App\Enums\Truck\TruckStatus ? $truck->status->value : $truck->status;
+                                    $status = $statusLabels[$statusValue] ?? ['label' => $statusValue, 'color' => 'slate', 'icon' => 'fa-question'];
                                     $trip = $truck->trips->first();
                                     
                                     $truckRock = null;
@@ -57,7 +59,7 @@
                                         $activePause = $trip->pauses->first();
                                     }
                                 @endphp
-                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === 'breakdown' ? 'bg-red-50' : ($truck->status === 'delayed' ? 'bg-amber-50' : ($truck->status === 'waiting_unloading' ? 'bg-red-50' : '')) }}">
+                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}">
                                     <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
                                     <td class="p-3 text-gray-500">{{ $truck->load_capacity }}т</td>
                                     <td class="p-3">
@@ -168,7 +170,7 @@
                                     </td>
                                     <td class="p-3">
                                         @if($activePause)
-                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md {{ $truck->status === 'breakdown' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">
+                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">
                                                 {{ \App\Models\TripPause::typeLabel($activePause->type) }}
                                             </span>
                                         @else

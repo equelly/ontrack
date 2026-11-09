@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Truck;
+use App\Enums\Truck\TruckStatus;
 use App\Models\MiningOrder;
 use App\Events\DispatcherNotification;
 use App\Events\DriverRouteUpdated;
@@ -112,10 +113,10 @@ class DispatcherService
      */
     public function setBreakdown(Truck $truck, string $reason = ''): array
     {
-        if (in_array($truck->status, ['breakdown', 'maintenance', 'fueling'])) {
+        if (in_array($truck->status, [TruckStatus::Breakdown, TruckStatus::Maintenance, TruckStatus::Fueling])) {
             return [
                 'success' => false,
-                'message' => "Грузовик уже в статусе {$truck->status}",
+                'message' => "Грузовик уже в статусе {$truck->status?->value}",
             ];
         }
 
@@ -143,10 +144,10 @@ class DispatcherService
             ];
         }
 
-        if (!in_array($truck->status, ['free', 'breakdown'])) {
+        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Breakdown])) {
             return [
                 'success' => false,
-                'message' => "Нельзя назначить работы в статусе {$truck->status}",
+                'message' => "Нельзя назначить работы в статусе {$truck->status?->value}",
             ];
         }
 
@@ -167,10 +168,10 @@ class DispatcherService
      */
     public function setFree(Truck $truck): array
     {
-        if (!in_array($truck->status, ['breakdown', 'maintenance', 'fueling'])) {
+        if (!in_array($truck->status, [TruckStatus::Breakdown, TruckStatus::Maintenance, TruckStatus::Fueling])) {
             return [
                 'success' => false,
-                'message' => "Нельзя освободить из статуса {$truck->status}",
+                'message' => "Нельзя освободить из статуса {$truck->status?->value}",
             ];
         }
 

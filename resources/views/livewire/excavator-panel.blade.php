@@ -1,4 +1,5 @@
 <div class="min-h-screen flex flex-col bg-slate-50" x-data="{ tab: 'face' }">
+     <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     <!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ЭКСКАВАТОРА -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
         <div class="px-4 py-3 flex items-center justify-between">
@@ -12,9 +13,14 @@
                             <option value="{{ $m->id }}">{{ $m->name_miner }}</option>
                         @endforeach
                     </select>
-                <button wire:click="selectMiner" wire:loading.attr="disabled" class="inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap">
-                    <span wire:loading.remove>Выбрать</span>
-                    <span wire:loading class="animate-spin">⏳</span>
+                <button wire:click="selectMiner" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
+                    <span wire:loading.class="invisible">Выбрать</span>
+                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
                 </button>
                 <!-- Информация о пользователе (скрывается на малых экранах) -->
                 <div class="text-right text-sm hidden md:block">
@@ -144,78 +150,7 @@
                     @endif
                 </div>
             </div>
-            <!-- Таблица самосвалов -->
-            <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                <div class="p-4 border-b flex justify-between items-center">
-                    <h3 class="font-bold text-gray-800 uppercase tracking-wider text-sm sm:text-base">Самосвалы в направлении забоя</h3>
-                    <button wire:click="loadMinerData" class="text-gray-500 hover:text-emerald-600">
-                        <svg wire:loading.class="animate-spin" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                    </button>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead class="bg-slate-50 border-b">
-                            <tr>
-                                <th class="text-left p-3 font-semibold text-gray-600">Номер</th>
-                                <th class="text-left p-3 font-semibold text-gray-600">Действия</th>
-                                <th class="text-left p-3 font-semibold text-gray-600">Груз.</th>
-                                <th class="text-left p-3 font-semibold text-gray-600">Перегрузка / Зона</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($trucks as $truck)
-                                @php $trip = $truck->trips->first(); @endphp
-                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === 'loading' ? 'bg-amber-50' : '' }}">
-                                    <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
-                                    <td class="p-3">
-                                        @if($truck->status === 'loading')
-                                            <div class="flex items-center gap-2">
-                                                <input type="number" wire:model="volumes.{{ $truck->id }}" class="w-20 border-gray-300 rounded-md shadow-sm py-1 text-sm" min="0" step="0.1">
-                                                <span class="text-gray-500 text-xs">т</span>
-                                                <button wire:click="completeLoading({{ $truck->id }})" class="px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700">
-                                                    <span wire:loading.remove>Загружен</span>
-                                                    <span wire:loading class="animate-spin">⏳</span>
-                                                </button>
-                                            </div>
-                                        @elseif($truck->status === 'to_miner')
-                                            <button wire:click="confirmArrival({{ $truck->id }})" class="px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700 w-full sm:w-auto">
-                                                <span wire:loading.remove>Прибыл</span>
-                                                <span wire:loading class="animate-spin">⏳</span>
-                                            </button>
-                                        @elseif($truck->status === 'waiting_loading')
-                                            <button wire:click="confirmArrival({{ $truck->id }})" class="px-3 py-1 bg-amber-500 text-white rounded-md text-xs font-semibold uppercase hover:bg-amber-600 w-full sm:w-auto">
-                                                <span wire:loading.remove>Начать погрузку</span>
-                                                <span wire:loading class="animate-spin">⏳</span>
-                                            </button>
-                                        @else
-                                            <span class="text-gray-400">—</span>
-                                        @endif
-                                    </td>
-                                    <td class="p-3 text-gray-600">{{ $truck->load_capacity }} т</td>
-                                    <td class="p-3 text-gray-600">
-                                        @if($trip)
-                                            {{ $trip->dump?->name_dump ?? $trip->miningOrder?->dump?->name_dump ?? '-' }}
-                                            @if($trip->zone)
-                                                / <span class="text-emerald-600 font-semibold">{{ $trip->zone->name_zone }}</span>
-                                            @elseif($trip->miningOrder?->zone)
-                                                / <span class="text-emerald-600">{{ $trip->miningOrder->zone->name_zone }}</span>
-                                            @else
-                                                / <span class="text-amber-500">Не назначена</span>
-                                            @endif
-                                        @else
-                                            <span class="text-gray-400">—</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" class="p-8 text-center text-gray-500">Нет самосвалов в направлении забоя</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+
             <!-- Показатели производительности -->
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
                 <div class="bg-white p-4 rounded-xl border shadow-sm text-center">
@@ -258,7 +193,93 @@
                 </div>
             </div>
 
-
+            <!-- Таблица самосвалов -->
+            <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                <div class="p-4 border-b flex justify-between items-center">
+                    <h3 class="font-bold text-gray-800 uppercase tracking-wider text-sm sm:text-base">Самосвалы в направлении забоя</h3>
+                    <button wire:click="loadMinerData" class="text-gray-500 hover:text-emerald-600">
+                        <svg wire:loading.class="animate-spin" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 border-b">
+                            <tr>
+                                <th class="text-left p-3 font-semibold text-gray-600">Номер</th>
+                                <th class="text-left p-3 font-semibold text-gray-600">Действия</th>
+                                <th class="text-left p-3 font-semibold text-gray-600">Груз.</th>
+                                <th class="text-left p-3 font-semibold text-gray-600">Перегрузка / Зона</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($trucks as $truck)
+                                @php $trip = $truck->trips->first(); @endphp
+                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === TruckStatusEnum::Loading ? 'bg-amber-50' : '' }}">
+                                    <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
+                                    <td class="p-3">
+                                        @if($truck->status === TruckStatusEnum::Loading)
+                                            <div class="flex items-center gap-2">
+                                                <input type="number" wire:model="volumes.{{ $truck->id }}" class="w-20 border-gray-300 rounded-md shadow-sm py-1 text-sm" min="0" step="0.1">
+                                                <span class="text-gray-500 text-xs">т</span>
+                                                <button wire:click="completeLoading({{ $truck->id }})" class="relative px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
+                                                    <span wire:loading.class="invisible">Загружен</span>
+                                                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                        </svg>
+                                                    </div>
+                                                </button>
+                                            </div>
+                                        @elseif($truck->status === TruckStatusEnum::ToMiner)
+                                            <button wire:click="confirmArrival({{ $truck->id }})" class="relative px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700 w-full sm:w-auto whitespace-nowrap min-w-[110px]">
+                                                <span wire:loading.class="invisible">Прибыл</span>
+                                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                    <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                </div>
+                                            </button>
+                                        @elseif($truck->status === TruckStatusEnum::WaitingLoading)
+                                            <button wire:click="confirmArrival({{ $truck->id }})" class="relative px-3 py-1 bg-amber-500 text-white rounded-md text-xs font-semibold uppercase hover:bg-amber-600 w-full sm:w-auto whitespace-nowrap min-w-[110px]">
+                                                <span wire:loading.class="invisible">Начать погрузку</span>
+                                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                    <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                </div>
+                                            </button>
+                                        @else
+                                            <span class="text-gray-400">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="p-3 text-gray-600">{{ $truck->load_capacity }} т</td>
+                                    <td class="p-3 text-gray-600">
+                                        @if($trip)
+                                            {{ $trip->dump?->name_dump ?? $trip->miningOrder?->dump?->name_dump ?? '-' }}
+                                            @if($trip->zone)
+                                                / <span class="text-emerald-600 font-semibold">{{ $trip->zone->name_zone }}</span>
+                                            @elseif($trip->miningOrder?->zone)
+                                                / <span class="text-emerald-600">{{ $trip->miningOrder->zone->name_zone }}</span>
+                                            @else
+                                                / <span class="text-amber-500">Не назначена</span>
+                                            @endif
+                                        @else
+                                            <span class="text-gray-400">—</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4" class="p-8 text-center text-gray-500">Нет самосвалов в направлении забоя</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div> <!-- Конец вкладки Забой -->
 
         <!-- ВКЛАДКА: СТАТИСТИКА -->
@@ -574,9 +595,14 @@
                     <i class="fas fa-info-circle mr-1"></i> Заявка автоматически попадёт в категорию «текущие».
                 </div>
                 <div class="flex gap-2 pt-2">
-                    <button type="submit" wire:loading.attr="disabled" class="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white rounded-md font-medium transition">
-                        <span wire:loading.remove><i class="fas {{ $editingOrderId ? 'fa-save' : 'fa-paper-plane' }} mr-1"></i> {{ $editingOrderId ? 'Сохранить' : 'Создать заявку' }}</span>
-                        <span wire:loading><i class="fas fa-spinner fa-spin mr-1"></i> {{ $editingOrderId ? 'Сохранение...' : 'Создание...' }}</span>
+                    <button type="submit" wire:loading.attr="disabled" class="relative flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white rounded-md font-medium transition whitespace-nowrap min-w-[110px]">
+                        <span wire:loading.class="invisible"><i class="fas {{ $editingOrderId ? 'fa-save' : 'fa-paper-plane' }} mr-1"></i> {{ $editingOrderId ? 'Сохранить' : 'Создать заявку' }}</span>
+                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
                     </button>
                     <button type="button" wire:click="closeCreateOrderModal" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md font-medium transition">Отмена</button>
                 </div>

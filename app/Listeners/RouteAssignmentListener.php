@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Events\Contracts\TriggersRouteAssignment;
 use App\Models\Truck;
 use App\Services\RouteAssignmentService;
+use App\Enums\Truck\TruckStatus;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -79,8 +80,8 @@ class RouteAssignmentListener
                     continue;
                 }
 
-                if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
-                    Log::debug("Truck {$truck->id} статус {$truck->status} — не подходит для назначения, пропускаем");
+                if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
+                    Log::debug("Truck {$truck->id} статус {$truck->status?->value} — не подходит для назначения, пропускаем");
                     continue;
                 }
 

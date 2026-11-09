@@ -1,4 +1,5 @@
 <div class="min-h-screen flex flex-col bg-slate-50" x-data="{}">
+ <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     <!-- Dark Header -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
         <div class="px-4 py-3 flex items-center justify-between">
@@ -37,9 +38,14 @@
                             </div>
                             <button wire:click="acknowledgeAllAlerts"
                                     wire:loading.attr="disabled"
-                                    class="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
-                                <span wire:loading.remove>Подтвердить все</span>
-                                <span wire:loading>...</span>
+                                    class="relative inline-flex items-center justify-center text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50 whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">Подтвердить все</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-3 w-3 text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
                         </div>
 
@@ -173,7 +179,15 @@
     </header>
     <!-- Navigation Tabs -->
     <div class="bg-white border-b">
-        <div class="mx-auto  p-1">
+        <div class="mx-auto  p-1 relative">
+            {{-- Глобальный индикатор загрузки при переключении вкладок --}}
+            <div wire:loading.delay class="absolute top-0 right-0 mt-1 mr-2 text-emerald-600 text-xs font-semibold flex items-center gap-1">
+                <svg class="animate-spin h-3 w-3" viewBox="0 0 24 24" fill="none">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                </svg>
+                <span>Загрузка…</span>
+            </div>
             <button wire:click="setTab('dumps')"
                 class="px-4 py-2 rounded-md font-semibold uppercase @if($activeTab === 'dumps') bg-emerald-600 text-white @else text-gray-600 hover:bg-gray-100 @endif">
                 Перегрузки

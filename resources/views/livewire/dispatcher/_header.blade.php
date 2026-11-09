@@ -1,13 +1,3 @@
-    {{-- Глобальный CSS: предотвращает дёргание кнопок при Livewire-загрузке --}}
-    <style>
-        /* Все кнопки: nowrap — текст не переносится, кнопка не меняет размер при загрузке */
-        .dispatcher-panel-wrapper button { white-space: nowrap; }
-        /* Кнопки в состоянии disabled (идёт загрузка): фиксируем курсор */
-        .dispatcher-panel-wrapper button:disabled { cursor: not-allowed; }
-        /* Иконные кнопки с wire:loading: фиксированная ширина чтобы символ→спиннер не дёргал */
-        .dispatcher-panel-wrapper button:has(span[wire\:loading]) { min-width: 32px; }
-    </style>
-    
     <!-- Глобальный индикатор загрузки — тонкая полоска наверху при любом Livewire-запросе -->
     <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     
@@ -87,9 +77,14 @@
                         </div>
                         <button wire:click="acknowledgeAllAlerts"
                                 wire:loading.attr="disabled"
-                                class="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
-                            <span wire:loading.remove>Подтвердить все</span>
-                            <span wire:loading>...</span>
+                                class="relative inline-flex items-center justify-center text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50 whitespace-nowrap min-w-[110px]">
+                            <span wire:loading.class="invisible">Подтвердить все</span>
+                            <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                <svg class="animate-spin h-3 w-3 text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                            </div>
                         </button>
                     </div>
 
@@ -205,12 +200,17 @@
 
             <!-- ПРАВЫЙ БЛОК: Планировать смену, Обновить, Пользователь, Выход -->
             <div class="flex items-center gap-4">
-                <button wire:click="runShiftPlanning" wire:loading.attr="disabled" class="px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap">
-                    <span wire:loading.remove><i class="fas fa-calendar-check mr-1"></i> Планировать смену</span>
-                    <span wire:loading><i class="fas fa-spinner fa-spin mr-1"></i> Планирование...</span>
+                <button wire:click="runShiftPlanning" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
+                    <span wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-calendar-check mr-1"></i> Планировать смену</span>
+                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
                 </button>
                 <!-- Кнопка обновления данных (только для диспетчера, у остальных можно убрать) -->
-                <button wire:click="loadData" wire:loading.attr="disabled" class="text-gray-400 hover:text-white" title="Обновить данные">
+                <button wire:click="loadData" wire:loading.attr="disabled" class="whitespace-nowrap text-gray-400 hover:text-white" title="Обновить данные">
                     <i class="fas fa-sync-alt" wire:loading.class="fa-spin"></i>
                 </button>
 

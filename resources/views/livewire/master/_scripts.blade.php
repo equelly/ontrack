@@ -17,8 +17,18 @@
             return;
         }
 
-        // Канал мастера — для уведомлений о зонах и обваловке
+        // Канал мастера — для уведомлений о зонах, обваловке и обновлениях самосвалов
         window.Echo.channel('master')
+            // === ОБНОВЛЕНИЯ САМОСВАЛОВ (real-time) ===
+            // DispatcherNotification event → broadcastAs 'truck-updated'
+            // Когда водитель/экскаваторщик меняет статус — мастер видит обновление мгновенно.
+            .listen('.truck-updated', (data) => {
+                console.log('[Echo master] .truck-updated', data);
+                // Триггерим refresh-master-data — MasterPanel слушает через #[On('refresh-master-data')]
+                // → loadMasterData() → сброс getters cache → render() пересчитывает данные
+                Livewire.dispatch('refresh-master-data');
+            })
+            // === ПРЕДУПРЕЖДЕНИЯ О ЗОНАХ ===
             .listen('.zone.fill.warning', (data) => {
                 console.log('[Echo master] .zone.fill.warning', data);
 
@@ -32,12 +42,11 @@
                 }]);
 
                 // Триггерим обновление данных через стандартный механизм Livewire
-                // (можно диспатчить событие, которое слушает MasterPanel)
                 Livewire.dispatch('refresh-master-data');
             })
             .listen('.zone.needs.berm', (data) => {
                 console.log('[Echo master] .zone.needs.berm', data);
-                // Toast для критического случая — нативный listener может не сработать
+                // Toast для критического случая
                 Livewire.dispatch('notify', [{
                     type: 'error',
                     message: data?.message ?? `Зона «${data?.zone_name ?? '—'}» заполнена. Требуется обваловка!`,

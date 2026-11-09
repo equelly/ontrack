@@ -3,9 +3,26 @@
 namespace App\Livewire\Traits\Master;
 
 use App\Enums\Berm\BermRequestStatus;
+use Livewire\Attributes\On;
 
 trait WithEvents
 {
+    /**
+     * Слушать обновления статусов самосвалов в real-time.
+     *
+     * DispatcherNotification event broadcast на каналы 'dispatcher' и 'master'
+     * с alias 'truck-updated'. Когда водитель меняет статус (через TruckStatusService),
+     * событие прилетает сюда → обновляем данные мастера.
+     *
+     * Аналогично listener в диспетчере: WithTrucks.php:165
+     */
+    #[On('echo:master,.truck-updated')]
+    public function onTruckUpdated($event): void
+    {
+        // Сбрасываем кеш getters — при следующем render() данные пересчитаются
+        $this->loadMasterData();
+    }
+
     public function onZoneNeedsBerm($event): void
     {
         $zoneName = $event['zone_name'] ?? '—';

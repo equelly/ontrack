@@ -29,7 +29,7 @@
                                     $trucksWaitingUnloading = $trucks->filter(function($truck) use ($miner) {
                                         $trip = $truck->trips->first();
                                         return $trip && $trip->miner_id === $miner->id && 
-                                               $truck->status === 'waiting_unloading';
+                                               $truck->status === TruckStatusEnum::WaitingUnloading;
                                     });
                                     
                                     // Рекомендации по производительности
@@ -167,7 +167,7 @@
                                         @endif
                                     </td>
                                     <td class="p-3">
-                                        <button class="text-gray-400 hover:text-emerald-600" wire:click="openMinerStatusModal({{ $miner->id }})" wire:loading.attr="disabled" title="Изменить статус">
+                                        <button class="whitespace-nowrap text-gray-400 hover:text-emerald-600" wire:click="openMinerStatusModal({{ $miner->id }})" wire:loading.attr="disabled" title="Изменить статус">
                                             <i class="fas fa-edit"></i>
                                         </button>
                                     </td>

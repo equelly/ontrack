@@ -1,4 +1,5 @@
 <div class="min-h-screen flex flex-col bg-slate-50" x-data="{ tab: 'route' }">
+ <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
 <!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ГРУЗОВИКА (Адаптивная) -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
         <div class="px-4 py-3 flex items-center justify-between">
@@ -19,9 +20,14 @@
                         </option>
                     @endforeach
                 </select>
-                <button wire:click="selectTruck" wire:loading.attr="disabled" class="inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap">
-                    <span wire:loading.remove>Выбрать</span>
-                    <span wire:loading class="animate-spin">⏳</span>
+                <button wire:click="selectTruck" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
+                    <span wire:loading.class="invisible">Выбрать</span>
+                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
                 </button>
                 <!-- Информация о пользователе (скрывается на малых экранах) -->
                 <div class="text-right text-sm hidden md:block">
@@ -97,6 +103,7 @@
                         <p class="font-bold text-amber-800 text-sm sm:text-base">Рейс на обваловку зоны</p>
                         <p class="text-amber-700 text-xs sm:text-sm mt-0.5">
                             Зона «{{ $currentTrip->zone?->name_zone ?? '—' }}» требует отсыпки предохранительного вала.
+                            Выгружайте горную массу в указанную зону — это повышает безопасность ведения работ.
                         </p>
                     </div>
                 </div>
@@ -177,13 +184,13 @@
                         <p class="text-[10px] text-gray-400">{{ $emptyRunNote }}</p>
                     </div>
                     <div>
-                        <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Время рейса</p>
+                        <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Время в пути</p>
                         <p class="text-base sm:text-xl font-bold text-gray-800 timer-display" id="trip-time"
                            data-started="{{ $tripStartedAt ?? '' }}"
                            data-pause-started="{{ $pauseStartedAt ?? '' }}"
                            data-pause-type="{{ $pauseType ?? '' }}"
                            data-total-pause="{{ $totalPauseSeconds }}"
-                           data-truck-status="{{ $truck->status }}">-</p>
+                           data-truck-status="{{ $truck->status?->value }}">-</p>
                     </div>
                     <div>
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Объём</p>
@@ -198,7 +205,7 @@
             </div>
 
             <!-- Управление статусами -->
-            <div class="bg-white rounded-xl border shadow-sm p-4 sm:p-6" data-truck-status="{{ $truck->status }}">
+            <div class="bg-white rounded-xl border shadow-sm p-4 sm:p-6" data-truck-status="{{ $truck->status?->value }}">
                 @php $status = $truck->status; @endphp
 
                 {{-- Плашка автопоиска --}}
@@ -214,47 +221,72 @@
                     </div>
                 @endif
 
-                @if($status === 'free')
+                @if($status === TruckStatusEnum::Free)
                     <div wire:key="status-free" class="space-y-3">
                         @if(!$currentTrip)
-                            <button wire:click="assignRoute" wire:loading.attr="disabled" class="w-full inline-flex items-center justify-center px-4 sm:px-6 py-3 sm:py-4 bg-emerald-600 border border-transparent rounded-md font-semibold text-white uppercase tracking-widest hover:bg-emerald-700 transition text-sm sm:text-base">
-                                <span wire:loading.remove>Получить маршрут</span>
-                                <span wire:loading class="animate-spin">⏳</span>
+                            <button wire:click="assignRoute" wire:loading.attr="disabled" class="relative w-full inline-flex items-center justify-center px-4 sm:px-6 py-3 sm:py-4 bg-emerald-600 border border-transparent rounded-md font-semibold text-white uppercase tracking-widest hover:bg-emerald-700 transition text-sm sm:text-base whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">Получить маршрут</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
                         @endif
                         {{-- Кнопка запроса обслуживания (подкачка/обтяжка/заявка) --}}
                         <div class="flex flex-col sm:flex-row gap-3">
-                            <button wire:click="requestTireInflation" wire:loading.attr="disabled" class="w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition">
-                                <span wire:loading.remove>🔧 Подкачка шин</span>
-                                <span wire:loading class="animate-spin">⏳</span>
+                            <button wire:click="requestTireInflation" wire:loading.attr="disabled" class="relative w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">🔧 Подкачка шин</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4 text-amber-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
-                            <button wire:click="requestWheelTightening" wire:loading.attr="disabled" class="w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition">
-                                <span wire:loading.remove>🔩 Обтяжка колёс</span>
-                                <span wire:loading class="animate-spin">⏳</span>
+                            <button wire:click="requestWheelTightening" wire:loading.attr="disabled" class="relative w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">🔩 Обтяжка колёс</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4 text-amber-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
                         </div>
                     </div>
                 @endif
 
-                @if($status === 'completed')
+                @if($status === TruckStatusEnum::Completed)
                     <div wire:key="status-completed" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-green-50 border-l-4 border-green-500 text-green-700 rounded text-sm">Рейс завершён. Запросите новый маршрут, уйдите в отстой или запросите обслуживание.</div>
                         <button wire:click="assignRoute" class="w-full px-4 sm:px-6 py-3 bg-emerald-600 text-white rounded-md font-semibold uppercase hover:bg-emerald-700 text-sm sm:text-base">Запросить маршрут</button>
                         <div class="flex flex-col sm:flex-row gap-3">
                             <button wire:click="goToStandby" class="w-full sm:flex-1 px-4 py-2 bg-slate-200 text-slate-700 rounded-md font-semibold uppercase hover:bg-slate-300 text-sm">Отстой</button>
-                            <button wire:click="requestTireInflation" wire:loading.attr="disabled" class="w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition">
-                                <span wire:loading.remove>🔧 Подкачка</span>
-                                <span wire:loading class="animate-spin">⏳</span>
+                            <button wire:click="requestTireInflation" wire:loading.attr="disabled" class="relative w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">🔧 Подкачка</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4 text-amber-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
-                            <button wire:click="requestWheelTightening" wire:loading.attr="disabled" class="w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition">
-                                <span wire:loading.remove>🔩 Обтяжка</span>
-                                <span wire:loading class="animate-spin">⏳</span>
+                            <button wire:click="requestWheelTightening" wire:loading.attr="disabled" class="relative w-full sm:flex-1 px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-md font-semibold uppercase hover:bg-amber-200 text-sm transition whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">🔩 Обтяжка</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4 text-amber-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
                             </button>
                         </div>
                     </div>
                 @endif
 
-                @if($status === 'to_miner')
+                @if($status === TruckStatusEnum::ToMiner)
                     <div wire:key="status-to_miner" class="space-y-3">
                         <button wire:click="startLoading" class="w-full px-4 sm:px-6 py-3 bg-emerald-600 text-white rounded-md font-semibold uppercase hover:bg-emerald-700 text-sm sm:text-base">Прибыл на погрузку</button>
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -264,7 +296,7 @@
                     </div>
                 @endif
 
-                @if($status === 'loading')
+                @if($status === TruckStatusEnum::Loading)
                     <div wire:key="status-loading" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded text-center font-semibold text-sm">Ожидание завершения погрузки...</div>
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -274,14 +306,14 @@
                     </div>
                 @endif
 
-                @if($status === 'waiting_unloading')
+                @if($status === TruckStatusEnum::WaitingUnloading)
                     <div wire:key="status-waiting_unloading" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded text-center font-semibold text-sm">Ожидание назначения зоны разгрузки</div>
                         <button wire:click="reportBreakdown" wire:confirm="Сообщить о поломке?" class="w-full px-4 py-2 bg-red-100 text-red-700 border border-red-300 rounded-md font-semibold uppercase hover:bg-red-200 text-sm">Поломка</button>
                     </div>
                 @endif
 
-                @if($status === 'transporting')
+                @if($status === TruckStatusEnum::Transporting)
                     <div wire:key="status-transporting" class="space-y-3">
                         <button wire:click="startUnloading" class="w-full px-4 sm:px-6 py-3 bg-emerald-600 text-white rounded-md font-semibold uppercase hover:bg-emerald-700 text-sm sm:text-base">Прибыл на выгрузку</button>
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -291,14 +323,14 @@
                     </div>
                 @endif
 
-                @if($status === 'unloading')
+                @if($status === TruckStatusEnum::Unloading)
                     <div wire:key="status-unloading" class="space-y-3">
                         <button wire:click="completeTrip" class="w-full px-4 sm:px-6 py-3 bg-emerald-600 text-white rounded-md font-semibold uppercase hover:bg-emerald-700 text-sm sm:text-base">Завершить рейс</button>
                         <button wire:click="openZoneModal" class="w-full px-4 sm:px-6 py-3 bg-slate-200 text-slate-700 rounded-md font-semibold uppercase hover:bg-slate-300 text-sm sm:text-base">Сменить зону</button>
                     </div>
                 @endif
 
-                @if($status === 'delayed')
+                @if($status === TruckStatusEnum::Delayed)
                     <div wire:key="status-delayed" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded text-sm">Маршрут приостановлен: {{ \App\Models\TripPause::typeLabel($pauseType ?? 'other') }}</div>
                         <button wire:click="resumeFromDelay" class="w-full px-4 sm:px-6 py-3 bg-emerald-600 text-white rounded-md font-semibold uppercase hover:bg-emerald-700 text-sm sm:text-base">Задержка окончена</button>
@@ -306,7 +338,7 @@
                     </div>
                 @endif
 
-                @if($status === 'breakdown')
+                @if($status === TruckStatusEnum::Breakdown)
                     <div wire:key="status-breakdown" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-red-50 border-l-4 border-red-500 text-red-700 rounded text-sm">Поломка. После ремонта выберите действие.</div>
                         @if($currentTrip)
@@ -318,7 +350,7 @@
                     </div>
                 @endif
 
-                @if($status === 'service')
+                @if($status === TruckStatusEnum::Service)
                     <div wire:key="status-service" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded text-center text-sm">
                             <strong>{{ $currentServiceTask['type'] ?? 'Обслуживание' }}</strong>
@@ -330,7 +362,7 @@
                     </div>
                 @endif
 
-                @if($status === 'fueling')
+                @if($status === TruckStatusEnum::Fueling)
                     <div wire:key="status-fueling" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-blue-50 border-l-4 border-blue-500 text-blue-700 rounded text-center text-sm">
                             <strong>Заправка</strong>
@@ -342,7 +374,7 @@
                     </div>
                 @endif
 
-                @if($status === 'maintenance')
+                @if($status === TruckStatusEnum::Maintenance)
                     <div wire:key="status-maintenance" class="space-y-3">
                         <div class="p-3 sm:p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded text-center text-sm">
                             <strong>{{ $currentServiceTask['type'] ?? 'Техническое обслуживание' }}</strong>
@@ -410,11 +442,11 @@
                     </div>
                     <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold mb-1">Примерно рейсов</p>
-                        <p class="text-base sm:text-lg font-bold text-gray-800">{{ $this->fuelStats['estimated_trips'] ?? 0 }} <span class="text-sm font-normal text-gray-500">(ср. {{ isset($this->fuelStats['avg_distance']) ? round($this->fuelStats['avg_distance'], 1) : '-' }} км)</span></p>
+                        <p class="text-base sm:text-lg font-bold text-gray-800">{{ $this->fuelStats['estimated_trips'] ?? 0 }} <span class="text-sm font-normal text-gray-500">(ср. {{ $this->fuelStats['avg_distance'] ?? '-' }} км)</span></p>
                     </div>
                 </div>
 
-                @if($truck->status === 'fueling')
+                @if($truck->status === TruckStatusEnum::Fueling)
                     <div class="p-3 sm:p-4 bg-blue-50 border-l-4 border-blue-500 text-blue-700 rounded mb-4 text-sm">Обслуживание: Заправка</div>
                     <div class="flex flex-col sm:flex-row items-center gap-3">
                         <input type="number" wire:model.defer="addedFuel" placeholder="Литры" min="1" max="{{ $truck->truckModel->fuel_capacity - $truck->fuel_level }}" class="flex-1 w-full border-gray-300 rounded-md shadow-sm py-2">

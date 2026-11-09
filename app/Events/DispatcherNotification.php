@@ -28,8 +28,11 @@ class DispatcherNotification implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
+        // Broadcast и на dispatcher, и на master — чтобы обе панели
+        // получали обновления статусов самосвалов в real-time.
         return [
             new Channel('dispatcher'),
+            new Channel('master'),
         ];
     }
 

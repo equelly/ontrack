@@ -6,6 +6,7 @@ use App\Models\Miner;
 use App\Models\Rock;
 use App\Models\Truck;
 use App\Models\TruckTrip;
+use App\Enums\Truck\TruckStatus;
 use App\Events\LoadingCompleted;
 use App\Events\MinerProductivityUpdated;
 use App\Services\TruckStatusService;
@@ -381,7 +382,7 @@ class ExcavatorPanel extends Component
     {
         $truck = Truck::find($truckId);
 
-        if (!$truck || !in_array($truck->status, ['to_miner', 'waiting_loading'])) {
+        if (!$truck || !in_array($truck->status, [TruckStatus::ToMiner, TruckStatus::WaitingLoading])) {
             $this->dispatch('notify', [
                 'type' => 'error',
                 'message' => 'Самосвал не ожидает погрузки',
@@ -413,7 +414,7 @@ class ExcavatorPanel extends Component
     {
         $truck = Truck::find($truckId);
 
-        if (!$truck || $truck->status !== 'loading') {
+        if (!$truck || $truck->status !== TruckStatus::Loading) {
             $this->dispatch('notify', [
                 'type' => 'error',
                 'message' => 'Самосвал не на погрузке',

@@ -106,11 +106,11 @@ class RouteAssignmentService
      */
     public function assignForTruck(Truck $truck): void
     {
-        Log::info('assignForTruck START', ['truck_id' => $truck->id, 'status' => $truck->status]);
+        Log::info('assignForTruck START', ['truck_id' => $truck->id, 'status' => $truck->status?->value]);
 
         // Разрешаем назначение для статусов: free, completed, to_miner
-        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
-            throw new \RuntimeException("Грузовик занят (статус: {$truck->status})");
+        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
+            throw new \RuntimeException("Грузовик занят (статус: {$truck->status?->value})");
         }
 
         // ===== ПРИОРИТЕТ ОБВАЛОВКИ =====
@@ -142,12 +142,12 @@ class RouteAssignmentService
             }
 
             // Проверяем статус ПОСЛЕ блокировки — мог измениться параллельным вызовом
-            if (!in_array($lockedTruck->status, ['free', 'completed', 'to_miner'])) {
+            if (!in_array($lockedTruck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
                 Log::info('assignForTruck: грузовик уже назначен параллельным вызовом', [
                     'truck_id' => $truck->id,
-                    'status' => $lockedTruck->status,
+                    'status' => $lockedTruck->status?->value,
                 ]);
-                throw new \RuntimeException("Грузовик занят (статус: {$lockedTruck->status})");
+                throw new \RuntimeException("Грузовик занят (статус: {$lockedTruck->status?->value})");
             }
 
             // Проверяем, нет ли уже активного trip (защита от дублей)
@@ -242,7 +242,7 @@ class RouteAssignmentService
     public function diagnoseForTruck(Truck $truck): array
     {
         // Если грузовик занят — это и есть причина
-        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
+        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
             return [
                 'can_assign' => false,
                 'primary_reason' => RouteBlockReason::TRUCK_BUSY,
@@ -794,7 +794,7 @@ class RouteAssignmentService
             foreach ($freeTrucks as $truck) {
                 try {
                     $this->assignForTruck($truck);
-                    if ($truck->fresh()->status !== 'free') {
+                    if ($truck->fresh()->status !== TruckStatus::Free) {
                         $count++;
                     }
                 } catch (\Exception $e) {
@@ -818,8 +818,8 @@ class RouteAssignmentService
      */
     public function reassignTruck(Truck $truck, MiningOrder $newOrder): bool
     {
-        if (in_array($truck->status, ['loading', 'unloading'])) {
-            Log::warning("Нельзя переназначить грузовик {$truck->id} в статусе {$truck->status}");
+        if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::Unloading])) {
+            Log::warning("Нельзя переназначить грузовик {$truck->id} в статусе {$truck->status?->value}");
             return false;
         }
 
@@ -974,8 +974,8 @@ class RouteAssignmentService
      */
     public function reassignZone(Truck $truck, int $newZoneId): bool
     {
-        if (!in_array($truck->status, ['transporting', 'waiting_unloading'])) {
-            Log::warning("Нельзя переназначить зону в статусе {$truck->status}");
+        if (!in_array($truck->status, [TruckStatus::Transporting, TruckStatus::WaitingUnloading])) {
+            Log::warning("Нельзя переназначить зону в статусе {$truck->status?->value}");
             return false;
         }
 

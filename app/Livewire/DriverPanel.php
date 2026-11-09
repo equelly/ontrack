@@ -118,8 +118,8 @@ class DriverPanel extends Component
 
         $this->trucks = $allTrucks->map(function ($t) use ($driverId) {
             $isMine = $t->driver_id === $driverId;
-            $isBreakdown = $t->status === 'breakdown';
-            $isFree = in_array($t->status, ['free', 'completed', 'breakdown']) || !$t->driver_id;
+            $isBreakdown = $t->status === TruckStatusEnum::Breakdown;
+            $isFree = in_array($t->status, [TruckStatusEnum::Free, TruckStatusEnum::Completed, TruckStatusEnum::Breakdown]) || !$t->driver_id;
 
             return [
                 'id' => $t->id,
@@ -230,7 +230,7 @@ class DriverPanel extends Component
         // Данные для таймера
         $this->tripStartedAt = $this->currentTrip?->started_at?->toIso8601String();
         $this->pauseStartedAt = $this->activePause?->started_at?->toIso8601String();
-        $this->pauseType = $this->activePause?->type;
+        $this->pauseType = $this->activePause?->type?->value;
 
         // Считаем общее время пауз (завершённые + текущая)
         $this->totalPauseSeconds = $this->currentTrip?->getTotalPauseSeconds() ?? 0;
@@ -535,7 +535,7 @@ class DriverPanel extends Component
             // подтвердил прибытие через свою панель — для дублирования при плохой связи),
             // не вызываем changeStatus повторно, чтобы не получить "Переход loading → loading запрещён".
             // Просто обновляем UI и показываем информационный toast.
-            if ($this->truck->status === 'loading') {
+            if ($this->truck->status === TruckStatusEnum::Loading) {
                 $this->loadData();
                 $this->dispatch('notify', [
                     'type' => 'info',
@@ -1445,7 +1445,7 @@ class DriverPanel extends Component
 
     public function updateFuelLevel()
     {
-        if (!$this->truck || $this->truck->status !== 'fueling') {
+        if (!$this->truck || $this->truck->status !== TruckStatusEnum::Fueling) {
             return;
         }
 

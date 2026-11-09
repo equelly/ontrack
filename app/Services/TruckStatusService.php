@@ -14,7 +14,9 @@ use App\Events\TruckStartedLoading;
 use App\Events\ZoneChanged;
 use App\Events\NoZoneAvailable;
 use App\Domain\TruckStatus;
+use App\Enums\Truck\TruckStatus as TruckStatusEnum;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class TruckStatusService
@@ -31,28 +33,31 @@ class TruckStatusService
     /* =========================
        ОСНОВНОЙ МЕТОД: Смена статуса
        ========================= */
-    public function changeStatus(Truck $truck, string $to, array $context = []): void
+    public function changeStatus(Truck $truck, string|\App\Enums\Truck\TruckStatus $to, array $context = []): void
     {
-        $from = $truck->status;
+        // Конвертация enum → string value (для backwards compat)
+        $toValue   = $to instanceof \App\Enums\Truck\TruckStatus ? $to->value : $to;
+        $from      = $truck->status;  // enum (после cast) или string
+        $fromValue = $from instanceof \App\Enums\Truck\TruckStatus ? $from->value : $from;
 
         if (!$this->canTransition($from, $to)) {
-            throw new DomainException("Переход {$from} → {$to} запрещён");
+            throw new DomainException("Переход {$fromValue} → {$toValue} запрещён");
         }
 
         // Сохраняем предыдущий статус при поломке/задержке
-        if ($to === 'breakdown' || $to === 'delayed') {
+        if ($toValue === 'breakdown' || $toValue === 'delayed') {
             $truck->update([
                 'status' => $to,
-                'before_breakdown' => $from,
+                'before_breakdown' => $fromValue,
                 'pause_started_at' => now(),
             ]);
         } else {
             $truck->update(['status' => $to]);
         }
 
-        $this->notifyDispatcher($truck, $from, $to);
+        $this->notifyDispatcher($truck, $fromValue, $toValue);
 
-        switch ($to) {
+        switch ($toValue) {
             case 'breakdown':
                 $this->onBreakdown($truck);
                 break;
@@ -67,7 +72,7 @@ class TruckStatusService
 
             case 'maintenance':
             case 'fueling':
-                $this->onPlannedStop($truck, $to);
+                $this->onPlannedStop($truck, $toValue);
                 break;
 
             case 'waiting_loading':
@@ -96,8 +101,12 @@ class TruckStatusService
         }
     }
 
-    protected function canTransition(string $from, string $to): bool
+    protected function canTransition(string|\App\Enums\Truck\TruckStatus $from, string|\App\Enums\Truck\TruckStatus $to): bool
     {
+        // Конвертация enum → string value
+        $fromValue = $from instanceof \App\Enums\Truck\TruckStatus ? $from->value : $from;
+        $toValue   = $to instanceof \App\Enums\Truck\TruckStatus ? $to->value : $to;
+
         $map = [
             'free'              => ['to_miner', 'maintenance', 'fueling', 'service'],
             'completed'         => ['to_miner', 'free'], // Получить маршрут или в отстой
@@ -114,11 +123,11 @@ class TruckStatusService
             'service'           => ['free'],
         ];
 
-        if ($to === 'breakdown') {
+        if ($toValue === 'breakdown') {
             return true;
         }
 
-        return in_array($to, $map[$from] ?? [], true);
+        return in_array($toValue, $map[$fromValue] ?? [], true);
     }
 
     /* =========================
@@ -182,7 +191,7 @@ class TruckStatusService
      */
     public function resolveBreakdown(Truck $truck, bool $continueTrip = true): void
     {
-        if ($truck->status !== 'breakdown') {
+        if ($truck->status !== TruckStatusEnum::Breakdown) {
             throw new DomainException("Восстановление возможно только из статуса breakdown");
         }
 
@@ -252,7 +261,7 @@ class TruckStatusService
      */
     public function resumeFromDelay(Truck $truck): void
     {
-        if ($truck->status !== 'delayed') {
+        if ($truck->status !== TruckStatusEnum::Delayed) {
             throw new DomainException("Возобновление возможно только из статуса delayed");
         }
 
@@ -519,11 +528,11 @@ class TruckStatusService
             $this->recordTripMetrics($truck, $trip);
 
             // Логируем статистику пауз
-            $pauseStats = $trip->pauses()
+            $pauseStats = DB::table('trip_pauses')
+                ->where('truck_trip_id', $trip->id)
                 ->selectRaw('type, SUM(duration_seconds) as total_seconds')
                 ->groupBy('type')
-                ->get()
-                ->pluck('total_seconds', 'type')
+                ->pluck('total_seconds', 'type')   // plain string → OK
                 ->toArray();
 
             Log::info("Trip {$trip->id} completed", [

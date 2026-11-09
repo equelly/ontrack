@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Truck;
 use App\Models\MiningOrder;
+use App\Enums\Truck\TruckStatus;
 use App\Events\DispatcherNotification;
 use Illuminate\Support\Facades\DB;
 
@@ -16,7 +17,7 @@ class RebuildTruckRouteService
             /**
              * 1. Поломка грузовика
              */
-            if ($truck->status === 'breakdown') {
+            if ($truck->status === TruckStatus::Breakdown) {
                 broadcast(new DispatcherNotification(
                     truckId: $truck->id,
                     status: $truck->status,
@@ -32,7 +33,7 @@ class RebuildTruckRouteService
              * 2. Плановое обслуживание / заправка
              * Маршрут не пересобираем, ждём завершения текущего рейса
              */
-            if (in_array($truck->status, ['maintenance', 'fueling'], true)) {
+            if (in_array($truck->status, [TruckStatus::Maintenance, TruckStatus::Fueling], true)) {
                 broadcast(new DispatcherNotification(
                     truckId: $truck->id,
                     status: $truck->status,
@@ -61,7 +62,7 @@ class RebuildTruckRouteService
             /**
              * 4. Грузовик свободен — пересобираем маршрут
              */
-            if ($truck->status === 'free') {
+            if ($truck->status === TruckStatus::Free) {
 
                 $orders = MiningOrder::query()
                     ->where('truck_id', $truck->id)

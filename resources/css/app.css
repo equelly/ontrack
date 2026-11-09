@@ -2,6 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   ГЛОБАЛЬНАЯ СТАБИЛИЗАЦИЯ КНОПОК
+   ============================================================
+   Проблема: при wire:loading (spinner вместо текста) и morphdom
+   обновлениях — размеры кнопок "дёргаются" (изменяются).
+
+   Решение:
+   - white-space: nowrap — текст кнопки не переносится
+   - min-width: max-content — кнопка не сжимается меньше своего контента
+   - inline-flex — кнопка занимает стабильное место в layout
+
+   Применяется ко ВСЕМ кнопкам во ВСЕХ панелях (мастер, диспетчер,
+   водитель, экскаваторщик, maintenance).
+   ============================================================ */
+/* Базовые стили кнопки */
+button {
+    white-space: nowrap;
+    min-width: max-content;
+}
+button:disabled,
+button[disabled] {
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+/* Кнопки с wire:loading — сохраняют размер при переключении spinner/text */
+button[wire\:loading\.attr="disabled"],
+button:has(span[wire\:loading]) {
+    min-width: max-content;
+}
+
+
+
 .complect{
     padding: 8px 12px; 
     border-left: 4px solid #ea081e;

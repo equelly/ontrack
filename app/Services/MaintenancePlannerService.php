@@ -6,10 +6,6 @@ use App\Models\AiAlert;
 use App\Models\Miner;
 use App\Models\Order;
 use App\Models\ServicePost;
-use App\Models\Truck;
-use App\Models\TruckPlannedTask;
-use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -205,7 +201,7 @@ class MaintenancePlannerService
             'total'    => $posts->count(),
             'free'     => $free->count(),
             'occupied' => $occupied->count(),
-            'free_types' => $free->pluck('type')->unique()->values()->toArray(),
+            'free_types' => $free->pluck('type')->map(fn ($t) => $t instanceof \App\Enums\Service\ServicePostType ? $t->value : $t)->unique()->values()->toArray(),
         ];
     }
 

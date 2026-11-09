@@ -408,14 +408,14 @@ class MinerStatusService
             }
 
             // Если уже загружен - отправляем на разгрузку (НЕ трогаем!)
-            if (in_array($truck->status, ['loading', 'waiting_unloading', 'transporting']) && $trip->load_volume > 0) {
+            if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::WaitingUnloading, TruckStatus::Transporting]) && $trip->load_volume > 0) {
                 $this->sendLoadedTruckToUnloading($truck, $trip, $miner);
                 $redirectedCount++;
                 continue;
             }
 
             // Если на погрузке но не загружен
-            if (in_array($truck->status, ['loading', 'waiting_loading'])) {
+            if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::WaitingLoading])) {
                 if ($alternativeMiner) {
                     $this->reassignToAlternativeMiner($truck, $trip, $miner, $alternativeMiner);
                 } else {
@@ -426,7 +426,7 @@ class MinerStatusService
             }
 
             // Если едет к забою - перенаправляем на альтернативный
-            if ($truck->status === 'to_miner') {
+            if ($truck->status === TruckStatus::ToMiner) {
                 if ($alternativeMiner) {
                     $this->reassignToAlternativeMiner($truck, $trip, $miner, $alternativeMiner);
                 } else {
@@ -447,7 +447,7 @@ class MinerStatusService
     protected function sendLoadedTruckToUnloading(Truck $truck, TruckTrip $trip, Miner $miner): void
     {
         // Грузовик уже загружен - просто меняем статус на перевозку
-        if ($truck->status === 'loading') {
+        if ($truck->status === TruckStatus::Loading) {
             $truck->update(['status' => 'transporting']);
         }
 
@@ -639,7 +639,7 @@ class MinerStatusService
             // Грузовик уже загружен — он поедет на разгрузку, уведомление
             // не нужно (погрузка завершена, плановая остановка забоя его
             // больше не касается).
-            if ($trip->load_volume > 0 && in_array($truck->status, ['loading', 'transporting'])) {
+            if ($trip->load_volume > 0 && in_array($truck->status, [TruckStatus::Loading, TruckStatus::Transporting])) {
                 continue;
             }
 

@@ -6,6 +6,7 @@ use App\Models\Miner;
 use App\Models\Rock;
 use App\Models\Truck;
 use App\Models\TruckTrip;
+use App\Enums\Truck\TruckStatus;
 use App\Events\LoadingCompleted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -118,7 +119,7 @@ class ExcavatorController extends Controller
      */
     public function confirmArrival(Request $request, Truck $truck)
     {
-        if (!in_array($truck->status, ['to_miner', 'waiting_loading'])) {
+        if (!in_array($truck->status, [TruckStatus::ToMiner, TruckStatus::WaitingLoading])) {
             return response()->json([
                 'success' => false,
                 'message' => 'Самосвал не ожидает погрузки',
@@ -144,7 +145,7 @@ class ExcavatorController extends Controller
             'volume' => 'nullable|numeric|min:0',
         ]);
 
-        if ($truck->status !== 'loading') {
+        if ($truck->status !== TruckStatus::Loading) {
             return response()->json([
                 'success' => false,
                 'message' => 'Самосвал не на погрузке',
