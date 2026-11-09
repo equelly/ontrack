@@ -7,22 +7,15 @@ use App\Models\Truck;
 use App\Models\Miner;
 use App\Models\Dump;
 use App\Models\Zone;
-use App\Models\Rock;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
-use App\Models\TripPause;
 use App\Models\SystemSetting;
-use App\Models\ServicePost;
-use App\Models\TruckPlannedTask;
 use App\Events\DriverRouteUpdated;
 use App\Events\ExcavatorNotification;
 use App\Services\RouteAssignmentService;
 use App\Services\RouteOptimizerService;
-use App\Services\MinerStatusService;
 use App\Services\ZoneStatusService;
-use App\Services\ServiceSchedulingService;
 use App\Services\ShiftPlanningService;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -50,13 +43,18 @@ class MainDispatcherPanel extends Component
     protected ZoneStatusService $zoneStatusService;
     protected ShiftPlanningService $planningService;
 
-    public $trucks;
-    public $miners;
-    public $dumps;
-    public array $bermZoneIds = []; // ID зон под обваловкой — для отметки в таблице самосвалов
-    public $zones;
-    public $rocks;
-    public $orders;
+    // ⚠️ Тяжёлые коллекции УБРАНЫ из public свойств — теперь getters:
+    //   getTrucksProperty()     → в WithTrucks trait
+    //   getMinersProperty()     → в WithMiners trait
+    //   getDumpsProperty()      → в WithZones trait (Cache::remember 5мин)
+    //   getZonesProperty()      → в WithZones trait
+    //   getRocksProperty()      → в WithSettings trait (Cache::remember 1час)
+    //   getOrdersProperty()     → в WithRoutes trait
+    //   getBermZoneIdsProperty() → в WithTrucks trait
+    //
+    // Раньше loadData() делал ~26 SQL и сериализовал 6 коллекций в Livewire payload.
+    // Теперь getters вычисляются ЛЕНИВО — только при обращении из render().
+
     public string $activeTab = 'trucksTab';
     public string $statsPeriod = 'shift';      // shift / today / week / month / year
     public string $statsShift = 'all';          // all / day / night
@@ -150,39 +148,28 @@ class MainDispatcherPanel extends Component
         ]);
     }
 
+    /**
+     * Сброс кеша getters — БЕЗ SQL запросов!
+     *
+     * Раньше loadData() делал ~26 SQL и сериализовал 6 коллекций в Livewire payload.
+     * Теперь — просто сбрасываем кеш getters. Данные вычисляются ЛЕНИВО
+     * при первом обращении из render() (только для активной вкладки).
+     *
+     * Вызывается из:
+     *   - mount() — при загрузке компонента
+     *   - onRefreshData() — при получении broadcasting события
+     */
     public function loadData(): void
     {
-        $this->trucks = Truck::with(['truckModel', 'driver', 'trips' => function ($q) {
-            $q->whereNull('completed_at')
-                ->with([
-                    'rock',
-                    'zone',
-                    'zone.rocks',
-                    'miner.rocks',
-                    'miner.currentRock',
-                    'dump',
-                    'miningOrder.rock',
-                    'pauses' => function ($q) {
-                        $q->whereNull('ended_at');
-                    },
-                ])
-                ->latest();
-        }])->get();
-
-        // ID зон, которые сейчас под обваловкой — для отметки в таблице самосвалов
-        $this->bermZoneIds = \App\Models\BermRequest::active()->pluck('zone_id')->toArray();
-
-        $this->miners = Miner::with(['rocks', 'currentRock'])->get();
-
-        $this->dumps = Dump::with(['zones.rocks'])->get();
-
-        $this->zones = Zone::with(['dump', 'rocks'])->get();
-
-        $this->rocks = Rock::all();
-
-        $this->orders = MiningOrder::with(['miner.rocks', 'dump', 'zone.rocks', 'rock'])
-            ->where('active', true)
-            ->get();
+        // Сброс Livewire getter cache — без SQL!
+        // Getters пересчитаются при следующем обращении из render()
+        unset($this->trucks);
+        unset($this->miners);
+        unset($this->dumps);
+        unset($this->zones);
+        unset($this->rocks);
+        unset($this->orders);
+        unset($this->bermZoneIds);
     }
 
     public function updatedSelectedMinerId(?int $value): void
@@ -664,8 +651,33 @@ class MainDispatcherPanel extends Component
         }
     }
 
+    /**
+     * Ленивый рендер.
+     *
+     * ВНИМАНИЕ: диспетчер использует Alpine x-show для вкладок (все вкладки
+     * в HTML одновременно). Поэтому передаём все данные.
+     *
+     * Getters — ЛЕНИВЫЕ: SQL только при обращении. Если вкладка скрыта
+     * через x-show — её данные всё равно вычисляются (потому что HTML рендерится).
+     *
+     * TODO: перевести вкладки на @if($activeTab === 'xxx') + wire:click="setActiveTab"
+     * (как у мастера) — тогда можно будет передавать только данные для активной вкладки.
+     *
+     * Даже так — это быстрее старого loadData():
+     *   - loadData() делал 26 SQL ВСЕГДА (на каждый refresh)
+     *   - Теперь getters кешируются Livewire + Cache::remember для rocks/dumps
+     *   - Public свойства НЕ сериализуются (getters не в payload)
+     */
     public function render()
     {
-        return view('livewire.main-dispatcher-panel');
+        return view('livewire.main-dispatcher-panel', [
+            'trucks'      => $this->trucks,
+            'miners'      => $this->miners,
+            'dumps'       => $this->dumps,
+            'zones'       => $this->zones,
+            'rocks'       => $this->rocks,
+            'orders'      => $this->orders,
+            'bermZoneIds' => $this->bermZoneIds,
+        ]);
     }
 }

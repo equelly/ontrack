@@ -9,11 +9,23 @@ use App\Models\MiningOrder;
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Log;
 
+
 trait WithRoutes
 {
     // =========================================
     // УПРАВЛЕНИЕ МАРШРУТАМИ (mining_orders)
     // =========================================
+
+    /**
+     * Активные маршруты (MiningOrder) с забоями, отвалами, зонами и породами.
+     * Ленивый getter — вычисляется при первом обращении $this->orders.
+     */
+    public function getOrdersProperty()
+    {
+        return MiningOrder::with(['miner.rocks', 'dump', 'zone.rocks', 'rock'])
+            ->where('active', true)
+            ->get();
+    }
 
     public function openEditOrder(int $orderId): void
     {

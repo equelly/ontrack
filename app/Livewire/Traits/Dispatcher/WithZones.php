@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Models\Truck;
+use App\Models\Dump;
 use App\Models\Zone;
 use App\Models\TruckTrip;
 use App\Enums\Truck\TruckStatus;
@@ -11,8 +12,29 @@ use App\Events\DriverRouteUpdated;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 
+
 trait WithZones
 {
+    /**
+     * Перегрузки с зонами и породами.
+     * Кешируется на 5 минут (редко меняется).
+     */
+    public function getDumpsProperty()
+    {
+        return \Illuminate\Support\Facades\Cache::remember('dispatcher.dumps', 300, function () {
+            return Dump::with(['zones.rocks'])->get();
+        });
+    }
+
+    /**
+     * Зоны с отвалами и породами.
+     * Ленивый getter — вычисляется при первом обращении $this->zones.
+     */
+    public function getZonesProperty()
+    {
+        return Zone::with(['dump', 'rocks'])->get();
+    }
+
     /**
      * Назначить зону разгрузки уже загруженному грузовику
      */

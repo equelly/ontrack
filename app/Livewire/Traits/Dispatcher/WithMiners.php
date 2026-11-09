@@ -11,6 +11,15 @@ use Livewire\Attributes\On;
 
 trait WithMiners
 {
+    /**
+     * Забои с породами и текущей породой.
+     * Ленивый getter — вычисляется при первом обращении $this->miners.
+     */
+    public function getMinersProperty()
+    {
+        return Miner::with(['rocks', 'currentRock'])->get();
+    }
+
     public function getActiveMinersCountProperty(): int
     {
         return $this->miners->where('status', 'active')->count();

@@ -8,6 +8,41 @@ use Livewire\Attributes\On;
 
 trait WithTrucks
 {
+    /**
+     * Парк самосвалов с моделями, драйверами и активными рейсами.
+     *
+     * Ленивый getter — вычисляется при первом обращении $this->trucks.
+     * Кешируется на время HTTP-запроса (Livewire getter cache).
+     * Сброс cache — через unset($this->trucks) в loadData().
+     */
+    public function getTrucksProperty()
+    {
+        return Truck::with(['truckModel', 'driver', 'trips' => function ($q) {
+            $q->whereNull('completed_at')
+                ->with([
+                    'rock',
+                    'zone',
+                    'zone.rocks',
+                    'miner.rocks',
+                    'miner.currentRock',
+                    'dump',
+                    'miningOrder.rock',
+                    'pauses' => function ($q) {
+                        $q->whereNull('ended_at');
+                    },
+                ])
+                ->latest();
+        }])->get();
+    }
+
+    /**
+     * ID зон, которые сейчас под обваловкой — для отметки в таблице самосвалов.
+     */
+    public function getBermZoneIdsProperty(): array
+    {
+        return \App\Models\BermRequest::active()->pluck('zone_id')->toArray();
+    }
+
     public function getFreeTrucksCountProperty(): int
     {
         // Доступны для назначения = все кроме breakdown

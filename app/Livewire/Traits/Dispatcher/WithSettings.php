@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Models\Truck;
+use App\Models\Rock;
 use App\Models\SystemSetting;
 use App\Models\ServicePost;
 use App\Models\TruckPlannedTask;
@@ -13,6 +14,16 @@ use Illuminate\Support\Facades\Log;
 
 trait WithSettings
 {
+    /**
+     * Справочник пород — кешируется на 1 час (почти не меняется).
+     */
+    public function getRocksProperty()
+    {
+        return \Illuminate\Support\Facades\Cache::remember('dispatcher.rocks', 3600, function () {
+            return Rock::all();
+        });
+    }
+
     public function loadThresholds(): void
     {
         $thresholds = SystemSetting::getOverloadThresholds();
