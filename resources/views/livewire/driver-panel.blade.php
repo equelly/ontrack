@@ -1,5 +1,4 @@
 <div class="min-h-screen flex flex-col bg-slate-50" x-data="{ tab: 'route' }">
- <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
 <!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ГРУЗОВИКА (Адаптивная) -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
         <div class="px-4 py-3 flex items-center justify-between">
@@ -50,7 +49,7 @@
             </div>
         </div>
     </header>
-
+<div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     @if($truck)
     <!-- Навигация (Tabs) - Только иконки на мобильных -->
     <nav class="bg-white border-b shadow-sm sticky top-0 z-10">
@@ -149,8 +148,11 @@
                     <div class="text-center p-2 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex-1 min-w-[80px] sm:min-w-[120px]">
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold mb-1">Порода</p>
                         @php
-                            $isLoaded = in_array($truck->status, ['transporting', 'unloading', 'waiting_unloading']);
-                            $rock = $isLoaded && $currentTrip->rock_id ? $currentTrip->rock : $currentTrip->miningOrder?->rock;
+                            // Порода берётся из trip (rock_id устанавливается ВСЕГДА —
+                            // и при обычном маршруте, и при обваловке).
+                            // Раньше была проверка $isLoaded которая ломалась после enum cast
+                            // (in_array с enum всегда false) → порода не показывалась при обваловке.
+                            $rock = $currentTrip->rock_id ? $currentTrip->rock : $currentTrip->miningOrder?->rock;
                         @endphp
                         <p class="text-sm sm:text-lg font-bold text-gray-800 truncate">{{ $rock?->name_rock ?? '-' }}</p>
                     </div>
@@ -159,7 +161,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-4 border-t">
                     <div>
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Расстояние (гружёное)</p>
-                        <p class="text-base sm:text-xl font-bold text-gray-800">{{ $currentTrip->miningOrder->distance_km ?? '-' }} км</p>
+                        <p class="text-base sm:text-xl font-bold text-gray-800">{{ $currentTrip->miningOrder?->distance_km ?? $currentTrip->distance_km ?? '-' }} км</p>
                     </div>
                     <div>
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Холостой пробег</p>
@@ -184,7 +186,7 @@
                         <p class="text-[10px] text-gray-400">{{ $emptyRunNote }}</p>
                     </div>
                     <div>
-                        <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Время в пути</p>
+                        <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold">Время рейса</p>
                         <p class="text-base sm:text-xl font-bold text-gray-800 timer-display" id="trip-time"
                            data-started="{{ $tripStartedAt ?? '' }}"
                            data-pause-started="{{ $pauseStartedAt ?? '' }}"
@@ -442,7 +444,7 @@
                     </div>
                     <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
                         <p class="text-[10px] sm:text-xs text-gray-500 uppercase font-semibold mb-1">Примерно рейсов</p>
-                        <p class="text-base sm:text-lg font-bold text-gray-800">{{ $this->fuelStats['estimated_trips'] ?? 0 }} <span class="text-sm font-normal text-gray-500">(ср. {{ $this->fuelStats['avg_distance'] ?? '-' }} км)</span></p>
+                        <p class="text-base sm:text-lg font-bold text-gray-800">{{ $this->fuelStats['estimated_trips'] ?? 0 }} <span class="text-sm font-normal text-gray-500">(ср. {{ isset($this->fuelStats['avg_distance']) ? round($this->fuelStats['avg_distance'], 1) : '-' }} км)</span></p>
                     </div>
                 </div>
 

@@ -103,13 +103,25 @@ class TruckPlannedTask extends Model
      */
     public function getTypeLabel(): string
     {
+        // После enum cast — $this->task_type это TruckPlannedTaskType enum.
+        // Используем enum метод label() напрямую.
+        if ($this->task_type instanceof \App\Enums\Truck\TruckPlannedTaskType) {
+            $label = $this->task_type->label();
+            // Для ТО — добавляем тип (ТО-1 / ТО-2)
+            if ($this->task_type === \App\Enums\Truck\TruckPlannedTaskType::Maintenance && $this->to_type) {
+                $label = 'ТО (' . $this->to_type . ')';
+            }
+            return $label;
+        }
+
+        // Backwards compat — если task_type string (старые данные)
         return match($this->task_type) {
             self::TYPE_FUELING => 'Заправка',
             self::TYPE_MAINTENANCE => 'ТО (' . ($this->to_type ?? 'ТО') . ')',
             self::TYPE_TIRE_INFLATION => 'Подкачка шин',
             self::TYPE_WHEEL_TIGHTENING => 'Обтяжка колёс',
             self::TYPE_INSPECTION => 'Инспекция',
-            default => $this->task_type,
+            default => (string) $this->task_type,
         };
     }
 
@@ -122,6 +134,19 @@ class TruckPlannedTask extends Model
             return $this->duration_minutes;
         }
 
+        // После enum cast — используем enum cases для match
+        if ($this->task_type instanceof \App\Enums\Truck\TruckPlannedTaskType) {
+            return match($this->task_type) {
+                \App\Enums\Truck\TruckPlannedTaskType::Fueling => self::DURATION_FUELING,
+                \App\Enums\Truck\TruckPlannedTaskType::Maintenance => $this->to_type === self::TO_2 ? self::DURATION_TO_2 : self::DURATION_TO_1,
+                \App\Enums\Truck\TruckPlannedTaskType::TireInflation => self::DURATION_TIRE_INFLATION,
+                \App\Enums\Truck\TruckPlannedTaskType::WheelTightening => self::DURATION_WHEEL_TIGHTENING,
+                \App\Enums\Truck\TruckPlannedTaskType::Inspection => 30,
+                default => 30,
+            };
+        }
+
+        // Backwards compat — string
         return match($this->task_type) {
             self::TYPE_FUELING => self::DURATION_FUELING,
             self::TYPE_MAINTENANCE => $this->to_type === self::TO_2 ? self::DURATION_TO_2 : self::DURATION_TO_1,
@@ -169,15 +194,25 @@ class TruckPlannedTask extends Model
     {
         $truck = $this->truck;
 
-        switch ($this->task_type) {
-            case self::TYPE_FUELING:
-                $truck->mileage_since_fuel = 0;
-                break;
+        // После enum cast — $this->task_type это TruckPlannedTaskType enum
+        if ($this->task_type instanceof \App\Enums\Truck\TruckPlannedTaskType) {
+            match($this->task_type) {
+                \App\Enums\Truck\TruckPlannedTaskType::Fueling => $truck->mileage_since_fuel = 0,
+                \App\Enums\Truck\TruckPlannedTaskType::Maintenance => ($truck->moto_minutes_since_to = 0) && ($truck->last_to_type = $this->to_type),
+                default => null,
+            };
+        } else {
+            // Backwards compat — string
+            switch ($this->task_type) {
+                case self::TYPE_FUELING:
+                    $truck->mileage_since_fuel = 0;
+                    break;
 
-            case self::TYPE_MAINTENANCE:
-                $truck->moto_minutes_since_to = 0;
-                $truck->last_to_type = $this->to_type;
-                break;
+                case self::TYPE_MAINTENANCE:
+                    $truck->moto_minutes_since_to = 0;
+                    $truck->last_to_type = $this->to_type;
+                    break;
+            }
         }
 
         $truck->save();

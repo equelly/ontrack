@@ -240,12 +240,25 @@ class BermService
             // Есть активный маршрут — используем его
             $miner = $order->miner;
             $currentRock = $miner?->currentRock;
-            $loadedDistance = (float) ($order->distance_km ?? 0);
             $miningOrderId = $order->id;
 
+            // ВАЖНО: distance_km берём из miner_dump_distances (надёжный источник),
+            // НЕ из mining_orders.distance_km (может быть 0 или null).
+            // mining_orders.distance_km — кэшированное значение, может устареть.
+            $loadedDistance = (float) \App\Models\MinerDumpDistance::where('miner_id', $miner->id)
+                ->where('dump_id', $request->dump_id)
+                ->value('distance_km');
+
+            // Fallback на mining_orders если в miner_dump_distances нет записи
+            if ($loadedDistance <= 0) {
+                $loadedDistance = (float) ($order->distance_km ?? 0);
+            }
+
             Log::info('assignTruckToBerm: найден активный маршрут', [
-                'order_id'  => $order->id,
-                'miner_id'   => $order->miner_id,
+                'order_id'     => $order->id,
+                'miner_id'      => $order->miner_id,
+                'distance_km'   => $loadedDistance,
+                'source'        => $loadedDistance > 0 ? 'miner_dump_distances' : 'mining_orders',
             ]);
         }
 
@@ -280,12 +293,14 @@ class BermService
             // Сортировка по расстоянию до отвала обваловки — ближайший первый.
             // Если расстояние не задано (нет записи в miner_dump_distances) —
             // ставим в конец (COALESCE → 999999).
+            //
+            // ВАЖНО: miners.active колонка УДАЛЕНА (миграция 2026_10_30_064751).
+            // Используем miners.status = 'active' вместо active = true.
             $miner = Miner::select('miners.*', 'mdd.distance_km as route_distance')
                 ->leftJoin('miner_dump_distances as mdd', function ($join) use ($request) {
                     $join->on('mdd.miner_id', '=', 'miners.id')
                          ->where('mdd.dump_id', '=', $request->dump_id);
                 })
-                ->where('miners.active', true)
                 ->where('miners.status', Miner::STATUS_ACTIVE)
                 ->whereIn('miners.current_rock_id', $targetRockIds)
                 ->orderByRaw('COALESCE(mdd.distance_km, 999999) ASC')
