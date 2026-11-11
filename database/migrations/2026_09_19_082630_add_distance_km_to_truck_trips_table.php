@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Добавить поле distance_km в truck_trips.
@@ -22,13 +23,26 @@ return new class extends Migration
             $table->decimal('distance_km', 8, 2)->default(0)->after('mining_order_id');
         });
 
-        // Заполняем distance_km для существующих trip из mining_orders
-        \Illuminate\Support\Facades\DB::statement('
-            UPDATE truck_trips
-            INNER JOIN mining_orders ON mining_orders.id = truck_trips.mining_order_id
-            SET truck_trips.distance_km = COALESCE(mining_orders.distance_km, 0)
-            WHERE truck_trips.distance_km = 0
-        ');
+        // Заполняем distance_km для существующих trip из mining_orders.
+        // MySQL и PostgreSQL имеют разный синтаксис для UPDATE с JOIN.
+        if (DB::getDriverName() === 'pgsql') {
+            // PostgreSQL: UPDATE ... FROM ... WHERE ...
+            DB::statement('
+                UPDATE truck_trips
+                SET distance_km = COALESCE(mining_orders.distance_km, 0)
+                FROM mining_orders
+                WHERE mining_orders.id = truck_trips.mining_order_id
+                  AND truck_trips.distance_km = 0
+            ');
+        } else {
+            // MySQL: UPDATE ... INNER JOIN ... SET ...
+            DB::statement('
+                UPDATE truck_trips
+                INNER JOIN mining_orders ON mining_orders.id = truck_trips.mining_order_id
+                SET truck_trips.distance_km = COALESCE(mining_orders.distance_km, 0)
+                WHERE truck_trips.distance_km = 0
+            ');
+        }
     }
 
     public function down(): void

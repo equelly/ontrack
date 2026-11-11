@@ -33,6 +33,11 @@ class AppServiceProvider extends ServiceProvider
             // Говорим Doctrine воспринимать enum как обычную строку
             $platform->registerDoctrineTypeMapping('enum', 'string');
         }
+        // Doctrine DBAL — убрано. На PostgreSQL getDoctrineSchemaManager()
+        // падает с "could not find driver". Laravel 10+ не требует Doctrine
+        // для enum columns (используется native schema operations).
+        // if (class_exists(\Doctrine\DBAL\Connection::class)) { ... } — убрано.
+
                 // Установка московского часового пояса
         date_default_timezone_set('Europe/Moscow');
 

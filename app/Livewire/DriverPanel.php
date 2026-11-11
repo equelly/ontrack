@@ -119,7 +119,7 @@ class DriverPanel extends Component
         $this->trucks = $allTrucks->map(function ($t) use ($driverId) {
             $isMine = $t->driver_id === $driverId;
             $isBreakdown = $t->status === TruckStatusEnum::Breakdown;
-            $isFree = in_array($t->status, [TruckStatusEnum::Free, TruckStatusEnum::Completed, TruckStatusEnum::Breakdown]) || !$t->driver_id;
+            $isFree = in_array($t->status, ['free', 'completed', 'breakdown']) || !$t->driver_id;
 
             return [
                 'id' => $t->id,
@@ -1393,9 +1393,31 @@ class DriverPanel extends Component
         $fuel_percent = $fuelCapacity > 0 ? ($fuelLevel / $fuelCapacity) * 100 : 0;
 
         // Среднее расстояние рейса (по активным маршрутам)
+        // Среднее расстояние рейса — multiple fallback sources:
+        // 1. Активные MiningOrder с distance_km
+        // 2. Завершённые truck_trips (this truck)
+        // 3. miner_dump_distances (забой → отвал)
+        // 4. Default 5 км (если нет никаких данных)
         $avg_distance = MiningOrder::where('active', true)
             ->whereNotNull('distance_km')
+            ->where('distance_km', '>', 0)
             ->average('distance_km') ?? 0;
+
+
+        if (!$avg_distance || $avg_distance <= 0) {
+            // Fallback 1: среднее из завершённых рейсов этого самосвала
+            $avg_distance = TruckTrip::where('truck_id', $this->truck->id)
+                ->whereNotNull('completed_at')
+                ->where('distance_km', '>', 0)
+                ->average('distance_km');
+        }
+
+        if (!$avg_distance || $avg_distance <= 0) {
+            // Fallback 2: среднее из miner_dump_distances
+            $avg_distance = \App\Models\MinerDumpDistance::average('distance_km');
+        }
+
+        $avg_distance = $avg_distance && $avg_distance > 0 ? round((float) $avg_distance, 1) : 5.0;
 
         // Общее расстояние с учетом холостого хода (× 1.5)
         $total_trip_distance = $avg_distance * 1.5;
@@ -1403,6 +1425,12 @@ class DriverPanel extends Component
         // Расчёт количества рейсов, которые можно сделать на текущем топливе
         $estimated_trips = 0;
         $fuelConsumption = (float) ($this->truck->truckModel->fuel_consumption ?? 0);
+
+        // Fallback для расхода топлива — если не задан в truckModel
+        if ($fuelConsumption <= 0) {
+            $fuelConsumption = 25.0; // default 25 л/100км (БелАЗ)
+        }
+
         if ($avg_distance > 0 && $fuelConsumption > 0) {
             $trip_fuel_consumption = ($total_trip_distance / 100) * $fuelConsumption;
             $estimated_trips = $trip_fuel_consumption > 0
