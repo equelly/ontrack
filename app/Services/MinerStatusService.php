@@ -233,7 +233,7 @@ class MinerStatusService
         }
 
         // Для плановых остановок — проверяем возможность
-        if (in_array($newStatus, Miner::STATUSES_PLANNED_DELAY) && !$force) {
+        if (in_array($newStatus, Miner::plannedDelayStatuses()) && !$force) {
             $safetyCheck = $this->canSafelyStop($miner);
 
             if (!$safetyCheck['safe']) {
@@ -258,11 +258,11 @@ class MinerStatusService
 
         DB::transaction(function () use ($miner, $newStatus, $oldStatus, $changedBy) {
             // Управляем записями пауз
-            if ($oldStatus === Miner::STATUS_ACTIVE && in_array($newStatus, Miner::STATUSES_DELAYED)) {
+            if ($oldStatus === Miner::STATUS_ACTIVE && in_array($newStatus, Miner::delayedStatuses())) {
                 $this->startPause($miner, $newStatus, $changedBy);
-            } elseif (in_array($oldStatus, Miner::STATUSES_DELAYED) && $newStatus === Miner::STATUS_ACTIVE) {
+            } elseif (in_array($oldStatus, Miner::delayedStatuses()) && $newStatus === Miner::STATUS_ACTIVE) {
                 $this->endPause($miner, $changedBy);
-            } elseif (in_array($oldStatus, Miner::STATUSES_DELAYED) && in_array($newStatus, Miner::STATUSES_DELAYED)) {
+            } elseif (in_array($oldStatus, Miner::delayedStatuses()) && in_array($newStatus, Miner::delayedStatuses())) {
                 $this->endPause($miner, $changedBy);
                 $this->startPause($miner, $newStatus, $changedBy);
             }
@@ -281,7 +281,7 @@ class MinerStatusService
             }
 
             // Деактивируем маршруты забоя при любой остановке
-            if (in_array($newStatus, Miner::STATUSES_DELAYED)) {
+            if (in_array($newStatus, Miner::delayedStatuses())) {
                 $this->deactivateRoutes($miner);
 
                 // Запускаем полную оптимизацию маршрутов
@@ -302,7 +302,7 @@ class MinerStatusService
             // При поломке водителей уведомляет redirectTrucksOnBreakdown()
             // отдельными событиями (route_reassigned / loading_cancelled /
             // route_cancelled / continue_to_unload) — там логика другая.
-            if (in_array($newStatus, Miner::STATUSES_PLANNED_DELAY)) {
+            if (in_array($newStatus, Miner::plannedDelayStatuses())) {
                 $this->notifyTrucksOnPlannedStop($miner, $newStatus);
             }
 
@@ -408,14 +408,14 @@ class MinerStatusService
             }
 
             // Если уже загружен - отправляем на разгрузку (НЕ трогаем!)
-            if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::WaitingUnloading, TruckStatus::Transporting]) && $trip->load_volume > 0) {
+            if (in_array($truck->status, ['loading', 'waiting_unloading', 'transporting']) && $trip->load_volume > 0) {
                 $this->sendLoadedTruckToUnloading($truck, $trip, $miner);
                 $redirectedCount++;
                 continue;
             }
 
             // Если на погрузке но не загружен
-            if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::WaitingLoading])) {
+            if (in_array($truck->status, ['loading', 'waiting_loading'])) {
                 if ($alternativeMiner) {
                     $this->reassignToAlternativeMiner($truck, $trip, $miner, $alternativeMiner);
                 } else {
@@ -639,7 +639,7 @@ class MinerStatusService
             // Грузовик уже загружен — он поедет на разгрузку, уведомление
             // не нужно (погрузка завершена, плановая остановка забоя его
             // больше не касается).
-            if ($trip->load_volume > 0 && in_array($truck->status, [TruckStatus::Loading, TruckStatus::Transporting])) {
+            if ($trip->load_volume > 0 && in_array($truck->status, ['loading', 'transporting'])) {
                 continue;
             }
 
@@ -709,7 +709,7 @@ class MinerStatusService
      */
     protected function notifyDispatcher(Miner $miner, string $oldStatus, string $newStatus): void
     {
-        $event = in_array($newStatus, Miner::STATUSES_DELAYED) ? 'miner_delayed' : 'miner_resumed';
+        $event = in_array($newStatus, Miner::delayedStatuses()) ? 'miner_delayed' : 'miner_resumed';
 
         event(new DispatcherNotification(
             0,

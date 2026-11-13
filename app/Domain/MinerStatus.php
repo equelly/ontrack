@@ -2,153 +2,242 @@
 
 namespace App\Domain;
 
+use App\Models\MinerStatus as MinerStatusModel;
+
+/**
+ * MinerStatus — статический фасад над reference-таблицей miner_statuses.
+ *
+ * Все читающие методы (label/color/all/...) кешируют содержимое таблицы на запрос,
+ * чтобы десятки вызовов в цикле по забоям не били в БД. После CRUD-операций в
+ * админке кеш сбрасывается через forgetCache().
+ *
+ * Поведение системы ключится по `category` (active/breakdown/planned_delay), а не
+ * по конкретным кодам — поэтому новые статусы, добавленные администратором,
+ * наследуют поведение своей категории без правки сервисов.
+ *
+ * Сохранён публичный API прежней константной версии (label/color/all/isActive/
+ * isProblematic/unavailableStatuses/getAllowedTransitions + const ACTIVE),
+ * чтобы существующие вызовы (Miner, MinerStatusService, blades) не менять.
+ */
 class MinerStatus
 {
-    // Константы статусов
+    /** Стабильный код активного статуса (используется в blades и сервисах). */
     public const ACTIVE = 'active';
-    public const BREAKDOWN = 'breakdown';
-    public const MAINTENANCE = 'maintenance';
-    public const FACE_DISMANTLING = 'face_dismantling';
-    public const ACCESS_SETUP = 'access_setup';
-    public const RELOCATION = 'relocation';
+
+    /** @var \Illuminate\Support\Collection<string,MinerStatusModel>|null */
+    private static ?\Illuminate\Support\Collection $cache = null;
 
     /**
-     * Все возможные статусы
+     * Загрузить все строки таблицы, keyed by code (с кешем на запрос).
+     *
+     * Устойчив к отсутствию таблицы: если miner_statuses ещё не создана
+     * (миграция не выполнена) или пуста — работает на встроенных дефолтах,
+     * чтобы приложение не падало на каждом MinerStatus::label().
+     */
+    protected static function map(): \Illuminate\Support\Collection
+    {
+        if (self::$cache === null) {
+            try {
+                $rows = MinerStatusModel::orderBy('sort_order')->orderBy('id')->get();
+            } catch (\Throwable $e) {
+                // Таблица miner_statuses не существует — fallback на дефолты.
+                $rows = collect();
+            }
+
+            if ($rows->isEmpty()) {
+                $rows = MinerStatusModel::defaultRows();
+            }
+
+            self::$cache = $rows->keyBy('code');
+        }
+        return self::$cache;
+    }
+
+    /**
+     * Сбросить кеш (вызывать после add/edit/deactivate из админки).
+     */
+    public static function forgetCache(): void
+    {
+        self::$cache = null;
+    }
+
+    /**
+     * Конкретная строка статуса по коду.
+     */
+    public static function find(string $code): ?MinerStatusModel
+    {
+        return self::map()->get($code);
+    }
+
+    /**
+     * Все коды статусов (включая неактивные — для отображения истории).
      */
     public static function all(): array
     {
-        return [
-            self::ACTIVE,
-            self::BREAKDOWN,
-            self::MAINTENANCE,
-            self::FACE_DISMANTLING,
-            self::ACCESS_SETUP,
-            self::RELOCATION,
-        ];
+        return self::map()->keys()->all();
     }
 
     /**
-     * Метка статуса на русском
+     * Коды активных статусов — для выбора в dropdown'ах и переходах.
+     */
+    public static function selectable(): array
+    {
+        return self::map()->filter(fn ($m) => $m->is_active)->keys()->all();
+    }
+
+    /**
+     * Метка на русском.
      */
     public static function label(string $status): string
     {
-        return match ($status) {
-            self::ACTIVE          => 'В работе',
-            self::BREAKDOWN       => 'Поломка',
-            self::MAINTENANCE     => 'Обслуживание',
-            self::FACE_DISMANTLING => 'Разбор забоя',
-            self::ACCESS_SETUP    => 'Устройство подъезда',
-            self::RELOCATION      => 'Переезд',
-            default               => $status,
-        };
+        return self::map()->get($status)?->label ?? $status;
     }
 
     /**
-     * Цвет для Bootstrap badge
+     * Bootstrap badge-цвет (success/danger/warning/info/primary/secondary).
      */
     public static function color(string $status): string
     {
-        return match ($status) {
-            self::ACTIVE          => 'success',
-            self::BREAKDOWN       => 'danger',
-            self::MAINTENANCE     => 'warning',
-            self::FACE_DISMANTLING => 'info',
-            self::ACCESS_SETUP    => 'secondary',
-            self::RELOCATION      => 'primary',
-            default               => 'secondary',
-        };
+        return self::map()->get($status)?->badge_color ?? 'secondary';
     }
 
     /**
-     * CSS класс для строки таблицы
+     * Tailwind bg-класс (bg-emerald-500 и т.д.) — для blades на Tailwind.
+     */
+    public static function tailwindBg(string $status): string
+    {
+        return self::map()->get($status)?->tailwind_bg ?? 'bg-slate-500';
+    }
+
+    /**
+     * Tailwind класс цвета текста для кнопки/бейджа на tailwindBg:
+     * светлые фоны (amber/cyan) → тёмный текст, остальные → белый.
+     */
+    public static function tailwindText(string $status): string
+    {
+        $badge = self::color($status);
+        return in_array($badge, ['warning', 'info'], true) ? 'text-gray-800' : 'text-white';
+    }
+
+    /**
+     * CSS-класс строки таблицы (table-danger и т.д.).
      */
     public static function rowClass(string $status): string
     {
-        return match ($status) {
-            self::ACTIVE          => '',
-            self::BREAKDOWN       => 'table-danger',
-            self::MAINTENANCE     => 'table-warning',
-            self::FACE_DISMANTLING => 'table-info',
-            self::ACCESS_SETUP    => 'table-secondary',
-            self::RELOCATION      => 'table-primary',
-            default               => '',
-        };
+        return self::map()->get($status)?->row_class ?? '';
     }
 
     /**
-     * Иконка Font Awesome
+     * Иконка Font Awesome.
      */
     public static function icon(string $status): string
     {
-        return match ($status) {
-            self::ACTIVE          => 'fa-check-circle',
-            self::BREAKDOWN       => 'fa-wrench',
-            self::MAINTENANCE     => 'fa-tools',
-            self::FACE_DISMANTLING => 'fa-hammer',
-            self::ACCESS_SETUP    => 'fa-road',
-            self::RELOCATION      => 'fa-truck-moving',
-            default               => 'fa-question',
-        };
+        return self::map()->get($status)?->icon ?? 'fa-question';
     }
 
     /**
-     * Является ли статус активным (забой работает)
+     * Работает ли забой (категория active).
      */
     public static function isActive(string $status): bool
     {
-        return $status === self::ACTIVE;
+        return self::map()->get($status)?->category === MinerStatusModel::CATEGORY_ACTIVE;
     }
 
     /**
-     * Является ли статус проблемным (требует внимания)
+     * Требует ли статус внимания (is_problem).
      */
     public static function isProblematic(string $status): bool
     {
-        return in_array($status, [self::BREAKDOWN, self::MAINTENANCE]);
+        return (bool) self::map()->get($status)?->is_problem;
     }
 
     /**
-     * Статусы, при которых забой недоступен для назначения
+     * Категория статуса (active/breakdown/planned_delay).
+     */
+    public static function category(string $status): ?string
+    {
+        return self::map()->get($status)?->category;
+    }
+
+    /**
+     * Коды статусов плановой остановки (category=planned_delay, активные).
+     * Заменяет прежнюю константу Miner::STATUSES_PLANNED_DELAY.
+     */
+    public static function plannedDelayStatuses(): array
+    {
+        return self::map()
+            ->filter(fn ($m) => $m->is_active && $m->category === MinerStatusModel::CATEGORY_PLANNED_DELAY)
+            ->keys()->all();
+    }
+
+    /**
+     * Коды статусов поломки (category=breakdown, активные).
+     */
+    public static function breakdownStatuses(): array
+    {
+        return self::map()
+            ->filter(fn ($m) => $m->is_active && $m->category === MinerStatusModel::CATEGORY_BREAKDOWN)
+            ->keys()->all();
+    }
+
+    /**
+     * Коды всех «задержанных» статусов (всё, что не active).
+     * Заменяет прежнюю константу Miner::STATUSES_DELAYED.
+     */
+    public static function delayedStatuses(): array
+    {
+        return self::map()
+            ->filter(fn ($m) => $m->category !== MinerStatusModel::CATEGORY_ACTIVE)
+            ->keys()->all();
+    }
+
+    /**
+     * Статусы, при которых забой недоступен для назначения новых самосвалов.
+     * Эквивалент: все, у кого is_assignable=false.
      */
     public static function unavailableStatuses(): array
     {
-        return [self::BREAKDOWN, self::MAINTENANCE, self::FACE_DISMANTLING, self::ACCESS_SETUP, self::RELOCATION];
+        return self::map()
+            ->filter(fn ($m) => !$m->is_assignable)
+            ->keys()->all();
     }
 
     /**
-     * Возможные переходы из статуса
+     * Возможные переходы из статуса — выводятся по категории, поэтому новый
+     * статус из админки автоматически получает корректный набор кнопок:
+     *   active        → любой не-active активный статус
+     *   breakdown     → active + плановые остановки
+     *   planned_delay → active + breakdown + другие плановые остановки
      */
     public static function getAllowedTransitions(string $status): array
     {
-        $transitions = [
-            self::ACTIVE => [
-                ['to' => self::BREAKDOWN, 'label' => 'Поломка'],
-                ['to' => self::MAINTENANCE, 'label' => 'На обслуживание'],
-                ['to' => self::FACE_DISMANTLING, 'label' => 'Разбор забоя'],
-                ['to' => self::RELOCATION, 'label' => 'Переезд'],
-            ],
-            self::BREAKDOWN => [
-                ['to' => self::ACTIVE, 'label' => 'В работу'],
-                ['to' => self::MAINTENANCE, 'label' => 'На обслуживание'],
-            ],
-            self::MAINTENANCE => [
-                ['to' => self::ACTIVE, 'label' => 'В работу'],
-                ['to' => self::BREAKDOWN, 'label' => 'Обнаружена поломка'],
-            ],
-            self::FACE_DISMANTLING => [
-                ['to' => self::ACCESS_SETUP, 'label' => 'Устройство подъезда'],
-                ['to' => self::RELOCATION, 'label' => 'Переезд'],
-            ],
-            self::ACCESS_SETUP => [
-                ['to' => self::ACTIVE, 'label' => 'В работу'],
-                ['to' => self::RELOCATION, 'label' => 'Переезд'],
-            ],
-            self::RELOCATION => [
-                ['to' => self::ACTIVE, 'label' => 'В работу'],
-                ['to' => self::ACCESS_SETUP, 'label' => 'Устройство подъезда'],
-            ],
-        ];
+        $row = self::map()->get($status);
+        if (!$row) {
+            return [];
+        }
 
-        return $transitions[$status] ?? [];
+        $selectable = self::map()->filter(fn ($m) => $m->is_active);
+
+        switch ($row->category) {
+            case MinerStatusModel::CATEGORY_ACTIVE:
+                $targets = $selectable->filter(fn ($m) => $m->category !== MinerStatusModel::CATEGORY_ACTIVE);
+                break;
+            case MinerStatusModel::CATEGORY_BREAKDOWN:
+                $targets = $selectable->filter(
+                    fn ($m) => $m->category === MinerStatusModel::CATEGORY_ACTIVE
+                        || $m->category === MinerStatusModel::CATEGORY_PLANNED_DELAY
+                );
+                break;
+            case MinerStatusModel::CATEGORY_PLANNED_DELAY:
+            default:
+                $targets = $selectable->filter(
+                    fn ($m) => $m->category !== MinerStatusModel::CATEGORY_PLANNED_DELAY
+                        || $m->code !== $status
+                );
+                break;
+        }
+
+        return $targets->map(fn ($m) => ['to' => $m->code, 'label' => $m->label])
+            ->values()->all();
     }
 }

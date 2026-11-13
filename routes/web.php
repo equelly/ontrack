@@ -33,6 +33,10 @@ Route::middleware(['auth', 'roles:driver'])->group(function () {
 // Панель мастера (Livewire)
 Route::get('/master', \App\Livewire\MasterPanel::class)->name('master.panel')->middleware(['auth', 'roles:master,admin']);
 
+// Панель администратора (Livewire)
+Route::get('/admin-panel', \App\Livewire\AdminPanel::class)->name('admin.panel')->middleware(['auth', 'roles:admin']);
+
+
 Route::resource('drivers', DriverController::class)->parameters(['drivers' => 'truck']);
 /*
 |--------------------------------------------------------------------------

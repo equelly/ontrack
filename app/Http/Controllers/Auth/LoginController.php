@@ -33,10 +33,14 @@ class LoginController extends Controller
         $user = auth()->user();
 
         return match($user->position) {
+            'admin'              => '/admin-panel',
             'driver'             => '/driver',
             'dispatcher'         => '/dispatcher',
             'excavator_operator' => '/excavator',
             'master'             => '/master',
+            'mechanic'            => '/maintenance',
+            'electric'            => '/maintenance',
+            'maintenance_dispatcher' => '/maintenance',
             default              => '/home'
         };
     }
