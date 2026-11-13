@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Traits\Master;
 
-
 use App\Models\Dump;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
@@ -69,38 +68,6 @@ trait WithDumps
         $this->invalidateCache(['dumps']);
         $this->invalidateLivewireCache(['activeRoutes']);
         $this->dispatch('notify', ['type' => 'info', 'message' => 'Перегрузка удалена']);
-    }
-
-    public function toggleServicePoint(int $dumpId): void
-    {
-        $dump = \App\Models\Dump::find($dumpId);
-        if (!$dump) {
-            $this->dispatch('notify', ['type' => 'error', 'message' => 'Перегрузка не найдена']);
-            return;
-        }
-
-        if ($dump->is_service_point) {
-            // Снимаем статус
-            $dump->is_service_point = false;
-            $dump->save();
-            $this->dispatch('notify', [
-                'type' => 'info',
-                'message' => "«{$dump->name_dump}» больше не сервисная точка",
-            ]);
-        } else {
-            // Назначаем сервисной (снимает флаг с других)
-            $dump->markAsServicePoint();
-            $this->dispatch('notify', [
-                'type' => 'success',
-                'message' => "«{$dump->name_dump}» — теперь сервисная точка. Будет использоваться как стартовая для самосвалов без истории.",
-            ]);
-        }
-
-        // Сброс кеша перегрузок — сервисная точка изменилась
-        $this->invalidateCache(['dumps']);
-        if (isset($this->dumps)) {
-            unset($this->dumps);
-        }
     }
 
     public function toggleAddZone($dumpId)

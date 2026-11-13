@@ -3,7 +3,7 @@
     {{-- Sidebar — фиксированный на всю высоту экрана --}}
     <aside class="w-64 bg-slate-900 text-white fixed top-0 left-0 h-screen z-50 flex flex-col overflow-hidden">
         <div class="p-4 border-b border-slate-700">
-            <h1 class="text-lg font-bold uppercase tracking-wider">Админ</h1>
+            <h1 class="text-lg font-bold uppercase tracking-wider">Администрирование</h1>
             <p class="text-xs text-slate-400 mt-1">OnTrack — управление системой</p>
         </div>
 
@@ -422,10 +422,122 @@
         {{-- === ВКЛАДКА: НАСТРОЙКИ === --}}
         @if($activeTab === 'settings')
             <div class="space-y-6">
-                <h2 class="text-2xl font-bold text-gray-800">Системные настройки</h2>
-                <div class="bg-white rounded-xl border shadow-sm p-8 text-center text-gray-500">
-                    <p class="text-base">Будет реализовано в следующей итерации</p>
-                    <p class="text-sm mt-2">Пороги ожидания, коэффициенты, количество постов</p>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-2xl font-bold text-gray-800">Системные настройки</h2>
+                    <button wire:click="saveSettings" wire:loading.attr="disabled"
+                        class="inline-flex items-center px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-semibold text-sm uppercase tracking-wider transition">
+                        <span wire:target="saveSettings" wire:loading.remove>Сохранить настройки</span>
+                        <span wire:target="saveSettings" wire:loading>Сохранение…</span>
+                    </button>
+                </div>
+
+                {{-- Маршрутизация --}}
+                <section class="bg-white rounded-xl border shadow-sm p-6">
+                    <h3 class="text-lg font-semibold text-gray-800">Маршрутизация</h3>
+                    <p class="text-sm text-gray-500 mb-4">Режим активации маршрутов и параметры оптимизации WRR.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Режим активации маршрутов</span>
+                            <select wire:model="settings.route_activation_mode" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                                <option value="auto">Автоматический</option>
+                                <option value="manual">Ручной</option>
+                            </select>
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Раундов оптимизации (1–5)</span>
+                            <input type="number" wire:model="settings.rounds_count" min="1" max="5" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Порог разделения зон, % (0–100)</span>
+                            <input type="number" wire:model="settings.zone_sharing_threshold" min="0" max="100" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                    </div>
+                </section>
+
+                {{-- Перегрузка --}}
+                <section class="bg-white rounded-xl border shadow-sm p-6">
+                    <h3 class="text-lg font-semibold text-gray-800">Пороги перегруженности</h3>
+                    <p class="text-sm text-gray-500 mb-4">Сколько самосвалов в ожидании считается перегрузкой забоя/зоны.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">На забое (waiting_loading), самосвалов</span>
+                            <input type="number" wire:model="settings.miner_overload_threshold" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">На зоне разгрузки (waiting_unloading), самосвалов</span>
+                            <input type="number" wire:model="settings.zone_overload_threshold" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                    </div>
+                </section>
+
+                {{-- Сервисные посты и ТО --}}
+                <section class="bg-white rounded-xl border shadow-sm p-6">
+                    <h3 class="text-lg font-semibold text-gray-800">Сервисные посты и ТО</h3>
+                    <p class="text-sm text-gray-500 mb-4">Количество постов и интервалы техобслуживания.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Постов заправки</span>
+                            <input type="number" wire:model="settings.fueling_posts_count" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Постов ТО</span>
+                            <input type="number" wire:model="settings.maintenance_posts_count" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Постов шиномонтажа</span>
+                            <input type="number" wire:model="settings.tire_service_posts_count" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Интервал ТО-1, мото-часы</span>
+                            <input type="number" wire:model="settings.to1_interval_hours" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Интервал ТО-2, мото-часы</span>
+                            <input type="number" wire:model="settings.to2_interval_hours" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Коэффициент пустых пробегов</span>
+                            <input type="number" step="0.1" wire:model="settings.empty_run_coefficient" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                    </div>
+                </section>
+
+                {{-- Буферы обслуживания --}}
+                <section class="bg-white rounded-xl border shadow-sm p-6">
+                    <h3 class="text-lg font-semibold text-gray-800">Буферы обслуживания</h3>
+                    <p class="text-sm text-gray-500 mb-4">Когда отправлять самосвал на обслуживание заранее.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Буфер ТО, мото-часы до наступления срока</span>
+                            <input type="number" wire:model="settings.service_to_buffer_hours" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Буфер заправки, % остатка топлива</span>
+                            <input type="number" wire:model="settings.service_fueling_buffer_percent" min="0" max="100" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                    </div>
+                </section>
+
+                {{-- Аналитика --}}
+                <section class="bg-white rounded-xl border shadow-sm p-6">
+                    <h3 class="text-lg font-semibold text-gray-800">Аналитика</h3>
+                    <p class="text-sm text-gray-500 mb-4">Порог срабатывания алерта по среднему расстоянию перевозки за смену.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Среднее расстояние за смену, км (1–50)</span>
+                            <input type="number" step="0.1" wire:model="settings.avg_distance_threshold" min="1" max="50" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                        </label>
+                    </div>
+                </section>
+
+                {{-- Нижняя панель сохранения — кнопка под рукой после прокрутки всех настроек --}}
+                <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-3 bg-white rounded-xl border shadow-sm p-4 sticky bottom-2">
+                    <span class="text-xs text-gray-400">Применяется при следующем расчёте маршрутов; открытые панели диспетчера обновятся после перезагрузки страницы.</span>
+                    <button wire:click="saveSettings" wire:loading.attr="disabled"
+                        class="inline-flex items-center px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-semibold text-sm uppercase tracking-wider shadow-sm transition whitespace-nowrap">
+                        <span wire:target="saveSettings" wire:loading.remove>Сохранить и применить</span>
+                        <span wire:target="saveSettings" wire:loading>Сохранение…</span>
+                    </button>
                 </div>
             </div>
         @endif
@@ -434,10 +546,122 @@
         @if($activeTab === 'references')
             <div class="space-y-6">
                 <h2 class="text-2xl font-bold text-gray-800">Справочники</h2>
-                <div class="bg-white rounded-xl border shadow-sm p-8 text-center text-gray-500">
-                    <p class="text-base">Будет реализовано в следующей итерации</p>
-                    <p class="text-sm mt-2">Породы, категории заявок, типы обслуживания</p>
+
+                {{-- Сводные счётчики по каталогам --}}
+                <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                    @foreach([
+                        ['rocks','Породы'],
+                        ['categories','Категории'],
+                        ['dumps','Отвалы'],
+                        ['truckModels','Модели самосвалов'],
+                        ['miners','Забои'],
+                        ['trucks','Самосвалы'],
+                        ['servicePosts','Сервисные посты'],
+                    ] as [$ckey,$clabel])
+                        <div class="bg-white rounded-xl border shadow-sm p-4 text-center">
+                            <div class="text-2xl font-bold text-emerald-600">{{ $refCounts[$ckey] ?? 0 }}</div>
+                            <div class="text-xs text-gray-500 mt-1">{{ $clabel }}</div>
+                        </div>
+                    @endforeach
                 </div>
+
+                {{-- Породы --}}
+                <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="font-semibold text-gray-800">Породы <span class="text-xs font-normal text-gray-500">· {{ $refCounts['rocks'] ?? 0 }}</span></h3>
+                        <div class="flex items-center gap-2">
+                            <input type="text" wire:model="newRockName" placeholder="Новая порода" class="border-gray-300 rounded-md shadow-sm py-1.5 text-sm w-48 @error('newRockName') border-red-500 @enderror">
+                            <button wire:click="addRock" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold uppercase">Добавить</button>
+                        </div>
+                    </div>
+                    @error('newRockName') <p class="px-5 py-1 text-red-500 text-xs">{{ $message }}</p> @enderror
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-100 text-gray-600 text-left">
+                            <tr><th class="px-5 py-2 w-20">ID</th><th class="px-5 py-2">Название</th><th class="px-5 py-2 w-24 text-center">Действия</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($rocks as $rock)
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-5 py-2 text-gray-500">{{ $rock->id }}</td>
+                                    <td class="px-5 py-2"><input type="text" wire:change="updateRock({{ $rock->id }}, $event.target.value)" value="{{ $rock->name_rock }}" class="w-full border-transparent hover:border-gray-300 focus:border-emerald-500 rounded-md py-1 text-sm font-medium text-gray-800"></td>
+                                    <td class="px-5 py-2 text-center">
+                                        <button wire:click="deleteRock({{ $rock->id }})" wire:confirm="Удалить породу?" class="text-red-400 hover:text-red-600" title="Удалить"><i class="fas fa-trash-alt"></i></button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет записей</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+
+                {{-- Категории заявок --}}
+                <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="font-semibold text-gray-800">Категории заявок <span class="text-xs font-normal text-gray-500">· {{ $refCounts['categories'] ?? 0 }}</span></h3>
+                        <div class="flex items-center gap-2">
+                            <input type="text" wire:model="newCategoryTitle" placeholder="Новая категория" class="border-gray-300 rounded-md shadow-sm py-1.5 text-sm w-48 @error('newCategoryTitle') border-red-500 @enderror">
+                            <button wire:click="addCategory" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold uppercase">Добавить</button>
+                        </div>
+                    </div>
+                    @error('newCategoryTitle') <p class="px-5 py-1 text-red-500 text-xs">{{ $message }}</p> @enderror
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-100 text-gray-600 text-left">
+                            <tr><th class="px-5 py-2 w-20">ID</th><th class="px-5 py-2">Название</th><th class="px-5 py-2 w-24 text-center">Действия</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($categories as $category)
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-5 py-2 text-gray-500">{{ $category->id }}</td>
+                                    <td class="px-5 py-2"><input type="text" wire:change="updateCategory({{ $category->id }}, $event.target.value)" value="{{ $category->title }}" class="w-full border-transparent hover:border-gray-300 focus:border-emerald-500 rounded-md py-1 text-sm font-medium text-gray-800"></td>
+                                    <td class="px-5 py-2 text-center">
+                                        <button wire:click="deleteCategory({{ $category->id }})" wire:confirm="Удалить категорию?" class="text-red-400 hover:text-red-600" title="Удалить"><i class="fas fa-trash-alt"></i></button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет записей</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+
+                {{-- Отвалы --}}
+                <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-slate-50 flex items-center justify-between">
+                        <h3 class="font-semibold text-gray-800">Отвалы <span class="text-xs font-normal text-gray-500">· {{ $refCounts['dumps'] ?? 0 }}</span></h3>
+                        <span class="text-xs text-gray-400">Сервисная точка — стартовая для самосвалов без истории рейсов</span>
+                    </div>
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-100 text-gray-600 text-left">
+                            <tr>
+                                <th class="px-5 py-2 w-20">ID</th>
+                                <th class="px-5 py-2">Название</th>
+                                <th class="px-5 py-2 text-center">Сервисная точка</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($dumps as $dump)
+                                <tr class="hover:bg-slate-50 {{ $dump->is_service_point ? 'bg-amber-50' : '' }}">
+                                    <td class="px-5 py-2 text-gray-500">{{ $dump->id }}</td>
+                                    <td class="px-5 py-2 font-medium text-gray-800">{{ $dump->name_dump }}</td>
+                                    <td class="px-5 py-2 text-center">
+                                        <button wire:click="toggleDumpServicePoint({{ $dump->id }})" wire:loading.attr="disabled"
+                                            class="text-xs px-2.5 py-1 rounded font-semibold transition {{ $dump->is_service_point ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-slate-200 text-slate-700 hover:bg-slate-300' }}"
+                                            title="{{ $dump->is_service_point ? 'Снять статус сервисной точки' : 'Назначить сервисной точкой' }}">
+                                            {{ $dump->is_service_point ? 'Сервисная' : 'Сделать сервисной' }}
+                                        </button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет записей</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+
+                <p class="text-xs text-gray-400">
+                    Породы и категории редактируются прямо в таблицах — изменение сохраняется при потере фокуса поля. Сервисная точка назначается одному отвалу и используется как стартовая для самосвалов без истории рейсов. Создание и удаление отвалов с зонами — в панели мастера.
+                </p>
             </div>
         @endif
 

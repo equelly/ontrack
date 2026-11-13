@@ -1,4 +1,4 @@
-        <div wire:key="tab-dumps" class="mt-4 space-y-4">
+<div wire:key="tab-dumps" class="mt-4 space-y-4">
             <div class="bg-white p-4 rounded-xl border shadow-sm flex gap-2">
                 <input type="text" wire:model="newDumpName" placeholder="Название новой перегрузки" class="flex-1 border-gray-300 rounded-md shadow-sm py-2">
                 @error('newDumpName')
@@ -8,15 +8,10 @@
             </div>
 
             @foreach($dumps as $dump)
-                <div wire:key="dump-{{ $loop->iteration }}" class="bg-white rounded-xl border shadow-sm overflow-hidden {{ $dump->is_service_point ? 'border-amber-400 border-2' : '' }}">
+                <div wire:key="dump-{{ $loop->iteration }}" class="bg-white rounded-xl border shadow-sm overflow-hidden">
                     <div class="p-4 border-b bg-slate-50 flex justify-between items-center gap-2">
                         <div class="flex items-center gap-2 flex-1 min-w-0">
                             <h3 class="font-bold text-gray-800 uppercase text-sm truncate">{{ $dump->name_dump }}</h3>
-                            @if($dump->is_service_point)
-                                <span class="px-2 py-0.5 bg-amber-100 text-amber-800 text-xs font-bold rounded-full border border-amber-300 whitespace-nowrap" title="Сервисная точка (отстой / обслуживание / заправка). Используется как стартовая точка для новых самосвалов без истории рейсов.">
-                                    <i class="fas fa-tools"></i> Сервисная
-                                </span>
-                            @endif
                             {{-- Бейдж обваловки — компактный, в заголовке --}}
                             @if($this->activeBermRequests->isNotEmpty() && $this->activeBermRequests->contains('dump_id', $dump->id))
                                 @foreach($this->activeBermRequests->where('dump_id', $dump->id) as $berm)
@@ -30,13 +25,6 @@
                             @endif
                         </div>
                         <div class="flex gap-2 items-center">
-                            <button wire:click="toggleServicePoint({{ $dump->id }})"
-                                    wire:loading.attr="disabled"
-                                    class="text-xs px-2 py-1 rounded font-semibold transition {{ $dump->is_service_point ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-slate-200 text-slate-700 hover:bg-slate-300' }}"
-                                    title="{{ $dump->is_service_point ? 'Снять статус сервисной точки' : 'Сделать сервисной точкой (отстой / обслуживание)' }}">
-                                <i class="fas fa-tools mr-1"></i>
-                                {{ $dump->is_service_point ? 'Сервисная' : 'Сделать сервисной' }}
-                            </button>
                             <button wire:click="toggleAddZone({{ $dump->id }})" class="text-blue-500 hover:text-blue-700 text-xs font-semibold uppercase">
                                 + Добавить зону
                             </button>
