@@ -35,35 +35,46 @@ class RouteAssignmentService
      * Каждая зона принимает только ОДНУ породу (смешивание запрещено).
      *
      * Правило «в худшее можно добавить лучшее»:
-     *   - Зона, принимающая руда_S (худшее качество), примет и руда (лучшее).
-     *   - Зона, принимающая руда_Sera (самое худшее), примет руда и руда_S.
-     *   - Обратное НЕВЕРНО: в зону под руда (лучшее) нельзя выгружать руда_S.
+     *   - Зона, принимающая худшее качество, примет и лучшее.
+     *   - Обратное НЕВЕРНО: в зону под лучшее нельзя выгружать худшее.
      *
-     * Цепочки по убыванию качества:
-     *   руда_ЦПТ (лучшее) → руда → руда_S → руда_Sera (худшее)
+     * Цепочки по убыванию качества (пример дефолта):
+     *   руда_ЦПТ (лучшее) → руда → руда_S (худшее)
+     *
+     * Цепочки хранятся в БД (таблица rock_fallback_chains) и управляются
+     * в админ-панели. Чтение в рантайме — через App\Domain\RockFallbackChain
+     * (кеш на запрос). Дефолтные цепочки — в
+     * App\Models\RockFallbackChain::defaultRows().
      *
      * ВАЖНО: используются НАЗВАНИЯ пород (name_rock), а не ID —
      * это устойчиво к изменению ID при пересоздании таблицы rocks.
-     *
-     * Формат: ['исходная_порода' => ['приоритетный_список_допустимых_пород']]
      */
-    const ROCK_FALLBACK_CHAIN = [
-        // Лучшее качество → может выгружаться в зоны любого худшего качества
-        'руда_ЦПТ' => ['руда_ЦПТ', 'руда', 'руда_S', 'руда_Sera'],
-        // Среднее качество → может выгружаться в зоны своего или худшего качества
-        'руда'      => ['руда', 'руда_S', 'руда_Sera'],
-    ];
 
     /**
      * Возвращает приоритетный список НАЗВАНИЙ пород, которые могут быть
      * выгружены на ту же зону, что и запрошенная порода.
      *
+     * Делегирует к App\Domain\RockFallbackChain (БД + кеш на запрос).
+     *
      * @param string $rockName Название породы (name_rock)
      * @return array Список названий пород в порядке убывания приоритета
      */
-    protected function getAcceptableRockNames(string $rockName): array
+    public static function getAcceptableRockNames(string $rockName): array
     {
-        return self::ROCK_FALLBACK_CHAIN[$rockName] ?? [$rockName];
+        return \App\Domain\RockFallbackChain::acceptableRocks($rockName);
+    }
+
+    /**
+     * Полная карта fallback-цепочек (порода => список допустимых пород
+     * по убыванию приоритета). Используется админ-панелью и диагностикой.
+     *
+     * Делегирует к App\Domain\RockFallbackChain (БД + кеш на запрос).
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function getRockFallbackChainMap(): array
+    {
+        return \App\Domain\RockFallbackChain::chainMap();
     }
 
     protected RouteOptimizerService $optimizer;
@@ -109,7 +120,7 @@ class RouteAssignmentService
         Log::info('assignForTruck START', ['truck_id' => $truck->id, 'status' => $truck->status?->value]);
 
         // Разрешаем назначение для статусов: free, completed, to_miner
-        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
+        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
             throw new \RuntimeException("Грузовик занят (статус: {$truck->status?->value})");
         }
 
@@ -142,7 +153,7 @@ class RouteAssignmentService
             }
 
             // Проверяем статус ПОСЛЕ блокировки — мог измениться параллельным вызовом
-            if (!in_array($lockedTruck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
+            if (!in_array($lockedTruck->status, ['free', 'completed', 'to_miner'])) {
                 Log::info('assignForTruck: грузовик уже назначен параллельным вызовом', [
                     'truck_id' => $truck->id,
                     'status' => $lockedTruck->status?->value,
@@ -242,7 +253,7 @@ class RouteAssignmentService
     public function diagnoseForTruck(Truck $truck): array
     {
         // Если грузовик занят — это и есть причина
-        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
+        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
             return [
                 'can_assign' => false,
                 'primary_reason' => RouteBlockReason::TRUCK_BUSY,
@@ -742,7 +753,7 @@ class RouteAssignmentService
             return null;
         }
 
-        $acceptableRockNames = $this->getAcceptableRockNames($rock->name_rock);
+        $acceptableRockNames = self::getAcceptableRockNames($rock->name_rock);
 
         foreach ($acceptableRockNames as $acceptableRockName) {
             $zone = Zone::where('dump_id', $dumpId)
@@ -818,7 +829,7 @@ class RouteAssignmentService
      */
     public function reassignTruck(Truck $truck, MiningOrder $newOrder): bool
     {
-        if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::Unloading])) {
+        if (in_array($truck->status, ['loading', 'unloading'])) {
             Log::warning("Нельзя переназначить грузовик {$truck->id} в статусе {$truck->status?->value}");
             return false;
         }
@@ -974,7 +985,7 @@ class RouteAssignmentService
      */
     public function reassignZone(Truck $truck, int $newZoneId): bool
     {
-        if (!in_array($truck->status, [TruckStatus::Transporting, TruckStatus::WaitingUnloading])) {
+        if (!in_array($truck->status, ['transporting', 'waiting_unloading'])) {
             Log::warning("Нельзя переназначить зону в статусе {$truck->status?->value}");
             return false;
         }

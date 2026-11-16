@@ -31,14 +31,17 @@
         </nav>
 
         <div class="sticky bottom-0 w-full p-4 border-t border-slate-700 bg-slate-900">
-            <a href="{{ route('home') }}" class="block text-center text-xs text-slate-400 hover:text-white transition">
-                ← На главную
-            </a>
+            <form action="{{ route('logout') }}" method="POST">
+                @csrf
+                <button type="submit" class="block w-full text-center text-xs text-slate-300 hover:text-white font-semibold uppercase tracking-wider transition py-2 rounded-md hover:bg-slate-700">
+                    ← Выход
+                </button>
+            </form>
         </div>
     </aside>
 
-    {{-- Main content — смещён вправо на ширину sidebar (256px) --}}
-    <main style="margin-left: 256px;" class="min-h-screen p-6">
+    {{-- Main content — смещён вправо на ширину sidebar (310px) --}}
+    <main style="margin-left: 310px;" class="min-h-screen p-6">
 
         {{-- === ВКЛАДКА: ПОЛЬЗОВАТЕЛИ === --}}
         @if($activeTab === 'users')
@@ -155,7 +158,7 @@
         @if($activeTab === 'statuses')
             <div class="space-y-6">
                 <h2 class="text-2xl font-bold text-gray-800">Статусы и типы</h2>
-                <p class="text-sm text-gray-500">Статусы забоя — полное управление (добавить, изменить, деактивировать). Остальные справочники — просмотр (фаза 2).</p>
+                <p class="text-sm text-gray-500">Статусы забоя — полное управление (добавить, изменить, деактивировать).</p>
 
                 @if(empty($minerStatusesReady))
                 <div class="bg-amber-50 border-l-4 border-amber-500 p-4 rounded text-sm text-amber-800">
@@ -164,10 +167,6 @@
                     <pre class="mt-2 bg-amber-100 rounded px-3 py-2 text-xs font-mono">php artisan migrate</pre>
                 </div>
                 @endif
-
-                @php
-                    $otherStatusExists = collect($statusTables ?? [])->pluck('exists')->contains(true);
-                @endphp
 
                 {{-- === СТАТУСЫ ЗАБОЯ (полный CRUD) === --}}
                 <div class="bg-white rounded-xl border-2 border-emerald-300 shadow-sm overflow-hidden">
@@ -186,7 +185,6 @@
                         <table class="w-full text-sm">
                             <thead class="bg-slate-50 border-b">
                                 <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Код</th>
                                     <th class="text-left p-3 font-semibold text-gray-600">Название</th>
                                     <th class="text-left p-3 font-semibold text-gray-600">Категория</th>
                                     <th class="text-left p-3 font-semibold text-gray-600">Цвет</th>
@@ -199,13 +197,12 @@
                             <tbody>
                                 @foreach($minerStatuses as $row)
                                     <tr class="border-b hover:bg-slate-50 {{ !$row->is_active ? 'opacity-50' : '' }}">
-                                        <td class="p-3 font-mono text-xs text-gray-500">
-                                            {{ $row->code }}
+                                        <td class="p-3 font-medium text-gray-800">
+                                            {{ $row->label }}
                                             @if($row->is_system)<span class="ml-1 text-[10px]" title="Системный — защищён от деактивации">🔒</span>@endif
                                         </td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
                                         <td class="p-3"><span class="text-xs text-gray-600">{{ $statusCategories[$row->category] ?? $row->category }}</span></td>
-                                        <td class="p-3"><span class="inline-block px-2 py-0.5 text-xs rounded text-white {{ $row->tailwind_bg }}">{{ $row->label }}</span></td>
+                                        <td class="p-3"><span class="inline-block px-2 py-0.5 text-xs rounded text-white {{ \App\Models\MinerStatus::BADGE_COLORS[$row->badge_color] ?? 'bg-slate-500' }}">{{ $row->label }}</span></td>
                                         <td class="p-3 text-gray-500">{{ $row->sort_order }}</td>
                                         <td class="p-3 text-gray-700">{{ $row->miners_count }}</td>
                                         <td class="p-3">
@@ -237,184 +234,10 @@
                     </div>
                 </div>
 
-                @if($otherStatusExists)
-                {{-- Остальные справочники статусов — read-only (фаза 2) --}}
-                {{-- Статусы самосвалов --}}
-                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b bg-slate-50">
-                        <h3 class="font-bold text-gray-800 uppercase text-sm">Статусы самосвалов ({{ $statusTables['truck_statuses']['count'] ?? 0 }})</h3>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-slate-50 border-b">
-                                <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Значение</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Название</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Цвет</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Порядок</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(($statusTables['truck_statuses']['rows'] ?? []) as $row)
-                                    <tr class="border-b hover:bg-slate-50">
-                                        <td class="p-3 font-mono text-xs text-gray-500">{{ $row->value }}</td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 text-xs rounded {{ $row->color ?? 'bg-slate-100' }}">{{ $row->color ?? '—' }}</span></td>
-                                        <td class="p-3 text-gray-500">{{ $row->sort_order }}</td>
-                                        <td class="p-3">
-                                            @if($row->is_active)
-                                                <span class="text-emerald-600 font-semibold text-xs">✓ Да</span>
-                                            @else
-                                                <span class="text-red-500 font-semibold text-xs">✗ Нет</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {{-- Статусы нарядов --}}
-                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b bg-slate-50">
-                        <h3 class="font-bold text-gray-800 uppercase text-sm">Статусы нарядов ({{ $statusTables['mining_order_statuses']['count'] ?? 0 }})</h3>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-slate-50 border-b">
-                                <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Значение</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Название</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(($statusTables['mining_order_statuses']['rows'] ?? []) as $row)
-                                    <tr class="border-b hover:bg-slate-50">
-                                        <td class="p-3 font-mono text-xs text-gray-500">{{ $row->value }}</td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
-                                        <td class="p-3">
-                                            @if($row->is_active)
-                                                <span class="text-emerald-600 font-semibold text-xs">✓</span>
-                                            @else
-                                                <span class="text-red-500 font-semibold text-xs">✗</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {{-- Типы пауз рейсов --}}
-                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b bg-slate-50">
-                        <h3 class="font-bold text-gray-800 uppercase text-sm">Типы пауз рейсов ({{ $statusTables['trip_pause_types']['count'] ?? 0 }})</h3>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-slate-50 border-b">
-                                <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Значение</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Название</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(($statusTables['trip_pause_types']['rows'] ?? []) as $row)
-                                    <tr class="border-b hover:bg-slate-50">
-                                        <td class="p-3 font-mono text-xs text-gray-500">{{ $row->value }}</td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
-                                        <td class="p-3">
-                                            @if($row->is_active)
-                                                <span class="text-emerald-600 font-semibold text-xs">✓</span>
-                                            @else
-                                                <span class="text-red-500 font-semibold text-xs">✗</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {{-- Типы задач обслуживания --}}
-                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b bg-slate-50">
-                        <h3 class="font-bold text-gray-800 uppercase text-sm">Типы обслуживания ({{ $statusTables['truck_planned_task_types']['count'] ?? 0 }})</h3>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-slate-50 border-b">
-                                <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Значение</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Название</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(($statusTables['truck_planned_task_types']['rows'] ?? []) as $row)
-                                    <tr class="border-b hover:bg-slate-50">
-                                        <td class="p-3 font-mono text-xs text-gray-500">{{ $row->value }}</td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
-                                        <td class="p-3">
-                                            @if($row->is_active)
-                                                <span class="text-emerald-600 font-semibold text-xs">✓</span>
-                                            @else
-                                                <span class="text-red-500 font-semibold text-xs">✗</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {{-- Статусы обваловки --}}
-                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b bg-slate-50">
-                        <h3 class="font-bold text-gray-800 uppercase text-sm">Статусы обваловки ({{ $statusTables['berm_request_statuses']['count'] ?? 0 }})</h3>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-slate-50 border-b">
-                                <tr>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Значение</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Название</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(($statusTables['berm_request_statuses']['rows'] ?? []) as $row)
-                                    <tr class="border-b hover:bg-slate-50">
-                                        <td class="p-3 font-mono text-xs text-gray-500">{{ $row->value }}</td>
-                                        <td class="p-3 font-medium text-gray-800">{{ $row->label }}</td>
-                                        <td class="p-3">
-                                            @if($row->is_active)
-                                                <span class="text-emerald-600 font-semibold text-xs">✓</span>
-                                            @else
-                                                <span class="text-red-500 font-semibold text-xs">✗</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                @endif
-
                 {{-- Информация --}}
                 <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded text-sm text-blue-700">
                     <p class="font-semibold mb-1">Статусы забоя настраиваются прямо здесь</p>
-                    <p>Статусы забоя хранятся в БД ({{ $minerStatuses->count() }} шт.): название, цвет, иконка, порядок, активность. Новые статусы создаются категории «Плановая остановка» — самосвалы в пути доезжают до забоя, новые не назначаются, водитель получает уведомление. 🔒 — системные статусы (active, breakdown), их нельзя деактивировать: на их кодах завязано поведение.</p>
-                    <p class="mt-1 text-xs text-blue-600">Остальные справочники (самосвалы, наряды, паузы, обваловка, обслуживание) пока в коде — их перенос в БД и CRUD запланированы в фазе 2.</p>
+                    <p>Статусы забоя хранятся в БД ({{ $minerStatuses->count() }} шт.): название, цвет, порядок, активность. Новые статусы создаются категории «Плановая остановка» — самосвалы в пути доезжают до забоя, новые не назначаются, водитель получает уведомление. 🔒 — системные статусы (active, breakdown), их нельзя деактивировать: на их кодах завязано поведение.</p>
                 </div>
             </div>
         @endif
@@ -431,40 +254,17 @@
                     </button>
                 </div>
 
-                {{-- Маршрутизация --}}
-                <section class="bg-white rounded-xl border shadow-sm p-6">
-                    <h3 class="text-lg font-semibold text-gray-800">Маршрутизация</h3>
-                    <p class="text-sm text-gray-500 mb-4">Режим активации маршрутов и параметры оптимизации WRR.</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <label class="block">
-                            <span class="text-sm font-medium text-gray-700">Режим активации маршрутов</span>
-                            <select wire:model="settings.route_activation_mode" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
-                                <option value="auto">Автоматический</option>
-                                <option value="manual">Ручной</option>
-                            </select>
-                        </label>
-                        <label class="block">
-                            <span class="text-sm font-medium text-gray-700">Раундов оптимизации (1–5)</span>
-                            <input type="number" wire:model="settings.rounds_count" min="1" max="5" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
-                        </label>
-                        <label class="block">
-                            <span class="text-sm font-medium text-gray-700">Порог разделения зон, % (0–100)</span>
-                            <input type="number" wire:model="settings.zone_sharing_threshold" min="0" max="100" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
-                        </label>
-                    </div>
-                </section>
-
                 {{-- Перегрузка --}}
                 <section class="bg-white rounded-xl border shadow-sm p-6">
                     <h3 class="text-lg font-semibold text-gray-800">Пороги перегруженности</h3>
                     <p class="text-sm text-gray-500 mb-4">Сколько самосвалов в ожидании считается перегрузкой забоя/зоны.</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <label class="block">
-                            <span class="text-sm font-medium text-gray-700">На забое (waiting_loading), самосвалов</span>
+                            <span class="text-sm font-medium text-gray-700">Ожидоние погрузки, самосвалов</span>
                             <input type="number" wire:model="settings.miner_overload_threshold" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
                         </label>
                         <label class="block">
-                            <span class="text-sm font-medium text-gray-700">На зоне разгрузки (waiting_unloading), самосвалов</span>
+                            <span class="text-sm font-medium text-gray-700">Ожидание разгрузки, самосвалов</span>
                             <input type="number" wire:model="settings.zone_overload_threshold" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
                         </label>
                     </div>
@@ -593,6 +393,67 @@
                             @endforelse
                         </tbody>
                     </table>
+                </section>
+
+                {{-- Цепочки fallback по породам (полный CRUD, таблица rock_fallback_chains) --}}
+                <section class="bg-white rounded-xl border-2 border-emerald-300 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-emerald-50 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-semibold text-gray-800 uppercase text-sm">Цепочки fallback по породам <span class="text-xs font-normal text-gray-500 normal-case">· {{ $rockFallbackChains->count() }}</span></h3>
+                            <p class="text-xs text-gray-500 mt-0.5">При недоступности зоны с нужной породой самосвал перенаправляется на зону с породой худшего качества («в худшее можно добавить лучшее»). Хранятся в БД, управляются здесь. Применяются и при первичном назначении, и при перегрузке зоны.</p>
+                        </div>
+                        <button wire:click="openCreateFallbackModal"
+                            @if(empty($rockFallbackChainsReady)) disabled @endif
+                            class="px-3 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-xs hover:bg-emerald-700 whitespace-nowrap @if(empty($rockFallbackChainsReady)) opacity-50 cursor-not-allowed @endif">
+                            + Добавить цепочку
+                        </button>
+                    </div>
+
+                    @if(empty($rockFallbackChainsReady))
+                    <div class="bg-amber-50 border-l-4 border-amber-500 p-3 text-sm text-amber-800">
+                        Таблица <code>rock_fallback_chains</code> ещё не создана. Выполните <code class="bg-amber-100 px-1 rounded">php artisan migrate</code> — до этого цепочки показываются встроенными (только просмотр).
+                    </div>
+                    @endif
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-slate-50 border-b">
+                                <tr>
+                                    <th class="text-left p-3 font-semibold text-gray-600">Исходная порода</th>
+                                    <th class="text-left p-3 font-semibold text-gray-600">Цепочка допустимых (по приоритету)</th>
+                                    <th class="text-left p-3 font-semibold text-gray-600">Активна</th>
+                                    <th class="text-right p-3 font-semibold text-gray-600">Действия</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($rockFallbackChains as $row)
+                                    <tr class="border-b hover:bg-slate-50 {{ !$row->is_active ? 'opacity-50' : '' }}">
+                                        <td class="p-3"><span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded font-semibold">{{ $row->primary_rock }}</span></td>
+                                        <td class="p-3">
+                                            @foreach(($row->fallback_rocks ?? []) as $i => $rockName)
+                                                @if($i > 0)<i class="fas fa-arrow-right text-gray-400 text-xs mx-1"></i>@endif
+                                                <span class="px-2 py-0.5 {{ $i === 0 ? 'bg-slate-200 text-slate-800 font-semibold' : 'bg-slate-100 text-slate-600' }} rounded">{{ $rockName }}</span>
+                                            @endforeach
+                                        </td>
+                                        <td class="p-3">
+                                            @if($row->is_active)<span class="text-emerald-600 font-semibold text-xs">✓ Активна</span>@else<span class="text-red-500 font-semibold text-xs">✗ Скрыта</span>@endif
+                                        </td>
+                                        <td class="p-3 text-right whitespace-nowrap">
+                                            @if(!empty($rockFallbackChainsReady))
+                                                <button wire:click="openEditFallbackModal({{ $row->id }})" class="text-blue-600 hover:text-blue-800 text-xs font-semibold mr-2">Изменить</button>
+                                                <button wire:click="toggleRockFallbackChainActive({{ $row->id }})" class="text-xs font-semibold mr-2 {{ $row->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">{{ $row->is_active ? 'Скрыть' : 'Показать' }}</button>
+                                                <button wire:click="deleteRockFallbackChain({{ $row->id }})" wire:confirm="Удалить цепочку для «{{ $row->primary_rock }}»?" class="text-red-500 hover:text-red-700 text-xs font-semibold">Удалить</button>
+                                            @else
+                                                <span class="text-xs text-gray-400">только просмотр</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="p-6 text-center text-gray-400">Цепочки не настроены. Нажмите «Добавить цепочку».</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
 
                 {{-- Категории заявок --}}
@@ -853,16 +714,7 @@
 
             <div class="p-5 space-y-4">
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Код (латиница, для системы)</label>
-                    <input type="text" wire:model="statusCode" {{ $editStatusId ? 'disabled' : '' }}
-                        class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm font-mono"
-                        placeholder="shift_change">
-                    @if(!$editStatusId)<p class="text-xs text-gray-400 mt-1">Только строчные буквы, цифры и _. Например: lunch, weather_stop</p>@endif
-                    @error('statusCode') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
-                </div>
-
-                <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Название (для людей)</label>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Название</label>
                     <input type="text" wire:model="statusLabel"
                         class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm"
                         placeholder="Пересменка">
@@ -882,27 +734,18 @@
                         <label class="block text-sm font-semibold text-gray-700 mb-1">Цвет</label>
                         <select wire:model="statusBadgeColor" class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
                             @foreach(\App\Models\MinerStatus::BADGE_COLORS as $badge => $bg)
-                                <option value="{{ $badge }}">{{ $badge }}</option>
+                                <option value="{{ $badge }}">{{ \App\Models\MinerStatus::BADGE_COLOR_LABELS[$badge] ?? $badge }}</option>
                             @endforeach
                         </select>
                         <div class="mt-1"><span class="inline-block px-2 py-0.5 text-xs rounded text-white {{ \App\Models\MinerStatus::BADGE_COLORS[$statusBadgeColor] ?? 'bg-slate-500' }}">{{ $statusLabel ?: 'Превью' }}</span></div>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-700 mb-1">Иконка (FA)</label>
-                        <input type="text" wire:model="statusIcon"
-                            class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm font-mono"
-                            placeholder="fa-hammer">
-                        @error('statusIcon') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-700 mb-1">Порядок</label>
-                        <input type="number" wire:model="statusSortOrder"
-                            class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm" min="0">
-                        @error('statusSortOrder') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
-                    </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Порядок</label>
+                    <input type="number" wire:model="statusSortOrder"
+                        class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm" min="0">
+                    @error('statusSortOrder') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <label class="flex items-center gap-2 text-sm text-gray-700">
@@ -919,6 +762,76 @@
                 <button wire:click="saveMinerStatus" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
                     <span wire:loading.class="invisible">{{ $editStatusId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    {{-- === МОДАЛКА ЦЕПОЧКИ FALLBACK === --}}
+    @if($showFallbackModal)
+    <div class="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+         x-data="{ open: true }" x-show="open"
+         x-on:keydown.escape.window="$wire.closeFallbackModal()">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh] overflow-hidden">
+            <div class="px-5 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shrink-0">
+                <h3 class="font-bold text-lg">{{ $editFallbackId ? 'Редактировать цепочку fallback' : 'Новая цепочка fallback' }}</h3>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto min-h-0">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Исходная порода (primary)</label>
+                    <select wire:model="fallbackPrimaryRock" class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                        <option value="">— выберите породу —</option>
+                        @foreach($rocks as $rock)
+                            <option value="{{ $rock->name_rock }}">{{ $rock->name_rock }}</option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-gray-400 mt-1">Порода забоя, для которой подбирается зона выгрузки. Должна совпадать с первой породой цепочки ниже.</p>
+                    @error('fallbackPrimaryRock') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Допустимые породы (по убыванию приоритета)</label>
+                    <p class="text-xs text-gray-500 mb-2">Одна порода на строку, в порядке убывания приоритета. Первая строка должна совпадать с исходной породой. Используйте названия из справочника пород.</p>
+                    <textarea wire:model="fallbackRocksInput" rows="4"
+                        class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm font-mono"
+                        placeholder="руда_ЦПТ&#10;руда&#10;руда_S">{{ $fallbackRocksInput }}</textarea>
+                    @php($availableRockNames = collect($rocks ?? [])->pluck('name_rock')->join(', '))
+                    <p class="text-xs text-gray-400 mt-1">Доступные породы: {{ $availableRockNames ?: '— нет в справочнике —' }}</p>
+                    @error('fallbackRocksInput') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                @php($previewChain = collect(preg_split('/\r\n|\r|\n/', $fallbackRocksInput ?? ''))->map(fn($l) => trim($l))->filter()->values())
+                <div class="bg-slate-50 rounded-md p-3">
+                    <p class="text-xs text-gray-500 mb-1">Превью цепочки:</p>
+                    <div class="flex items-center gap-1 flex-wrap">
+                        @if($previewChain->isEmpty())
+                            <span class="text-xs text-gray-400">— ничего не введено —</span>
+                        @else
+                            @foreach($previewChain as $i => $rn)
+                                @if($i > 0)<i class="fas fa-arrow-right text-gray-400 text-xs"></i>@endif
+                                <span class="px-2 py-0.5 {{ $i === 0 ? 'bg-emerald-100 text-emerald-700 font-semibold' : 'bg-slate-100 text-slate-600' }} rounded text-xs">{{ $rn }}</span>
+                            @endforeach
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 flex justify-end gap-3 shrink-0">
+                <button wire:click="closeFallbackModal"
+                    class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
+                    Отмена
+                </button>
+                <button wire:click="saveRockFallbackChain" wire:loading.attr="disabled"
+                    class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
+                    <span wire:loading.class="invisible">{{ $editFallbackId ? 'Сохранить' : 'Создать' }}</span>
                     <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

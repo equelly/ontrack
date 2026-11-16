@@ -103,10 +103,12 @@ class MinerStatus
 
     /**
      * Tailwind bg-класс (bg-emerald-500 и т.д.) — для blades на Tailwind.
+     * Вычисляется из badge_color через BADGE_COLORS (колонка tailwind_bg убрана).
      */
     public static function tailwindBg(string $status): string
     {
-        return self::map()->get($status)?->tailwind_bg ?? 'bg-slate-500';
+        $badge = self::map()->get($status)?->badge_color ?? 'secondary';
+        return MinerStatusModel::BADGE_COLORS[$badge] ?? 'bg-slate-500';
     }
 
     /**
@@ -117,14 +119,6 @@ class MinerStatus
     {
         $badge = self::color($status);
         return in_array($badge, ['warning', 'info'], true) ? 'text-gray-800' : 'text-white';
-    }
-
-    /**
-     * CSS-класс строки таблицы (table-danger и т.д.).
-     */
-    public static function rowClass(string $status): string
-    {
-        return self::map()->get($status)?->row_class ?? '';
     }
 
     /**

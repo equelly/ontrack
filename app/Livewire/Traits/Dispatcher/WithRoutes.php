@@ -9,7 +9,6 @@ use App\Models\MiningOrder;
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Log;
 
-
 trait WithRoutes
 {
     // =========================================
@@ -336,11 +335,10 @@ trait WithRoutes
                 $currentRock = $order->miner?->currentRock;
 
                 // Доступные зоны для текущей породы на перегрузке
-                // Используем fallback-цепочку пород (руда → руда_S → руда_Sera)
+                // Используем fallback-цепочку пород (руда → руда_S)
                 $availableZones = collect();
                 if ($currentRock && $order->dump) {
-                    $routeService = app(\App\Services\RouteAssignmentService::class);
-                    $acceptableRockNames = $routeService::ROCK_FALLBACK_CHAIN[$currentRock->name_rock] ?? [$currentRock->name_rock];
+                    $acceptableRockNames = \App\Services\RouteAssignmentService::getAcceptableRockNames($currentRock->name_rock);
 
                     $availableZones = $order->dump->zones->filter(function ($zone) use ($acceptableRockNames) {
                         // Зона открыта, есть место, и принимает хотя бы одну из fallback-пород

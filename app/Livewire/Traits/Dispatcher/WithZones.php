@@ -3,15 +3,32 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Models\Truck;
+use App\Models\Miner;
 use App\Models\Dump;
 use App\Models\Zone;
+use App\Models\Rock;
 use App\Models\TruckTrip;
+use App\Models\MiningOrder;
+use App\Models\TripPause;
+use App\Models\SystemSetting;
+use App\Models\ServicePost;
+use App\Models\TruckPlannedTask;
 use App\Enums\Truck\TruckStatus;
 use App\Enums\Trip\TripPauseType;
 use App\Events\DriverRouteUpdated;
+use App\Events\ExcavatorNotification;
+use App\Services\RouteAssignmentService;
+use App\Services\RouteOptimizerService;
+use App\Services\MinerStatusService;
+use App\Services\ZoneStatusService;
+use App\Services\ServiceSchedulingService;
+use App\Services\ShiftPlanningService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
 use Livewire\Attributes\On;
-
+use Livewire\Attributes\Title;
 
 trait WithZones
 {
@@ -65,7 +82,7 @@ trait WithZones
                 $zone = \App\Models\Zone::with('dump')
                     ->where('delivery', true)
                     ->whereRaw('volume < capacity')
-                    ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock]; $q->whereIn('rocks.name_rock', $acceptable); })
+                    ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::getAcceptableRockNames($rock->name_rock); $q->whereIn('rocks.name_rock', $acceptable); })
                     ->orderBy('volume', 'asc')
                     ->first();
             }

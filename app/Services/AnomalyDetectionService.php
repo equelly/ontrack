@@ -552,7 +552,7 @@ class AnomalyDetectionService
      *
      *   Для каждого активного маршрута с distance_km > порога:
      *     1. Найти все альтернативные отвалы с подходящей породой (с fallback:
-     *        руда_ЦПТ → руда → руда_Sera) и со свободным объёмом (volume < capacity)
+     *        руда_ЦПТ → руда → руда_S) и со свободным объёмом (volume < capacity)
      *     2. Из них выбрать ближайший (минимальное distance_km из miner_dump_distances)
      *     3. Определить статус:
      *        • delivery=true → «✅ Готов» — диспетчер может сразу переключать
@@ -746,7 +746,7 @@ class AnomalyDetectionService
      *
      * Для каждого активного маршрута с distance_km > порога:
      *   1. Найти все альтернативные отвалы с подходящей породой (с fallback:
-     *      руда_ЦПТ → руда → руда_Sera) и со свободным объёмом (volume < capacity)
+     *      руда_ЦПТ → руда → руда_S) и со свободным объёмом (volume < capacity)
      *   2. Из них выбрать ближайший (минимальное distance_km из miner_dump_distances)
      *   3. Определить статус:
      *      • delivery=true → «✅ Готов» — диспетчер может сразу переключать
@@ -796,8 +796,8 @@ class AnomalyDetectionService
             }
             $rockName = $miner->currentRock->name_rock;
 
-            // Допустимые названия пород (с fallback: руда_ЦПТ → руда → руда_Sera)
-            $acceptableRockNames = RouteAssignmentService::ROCK_FALLBACK_CHAIN[$rockName] ?? [$rockName];
+            // Допустимые названия пород (с fallback: руда_ЦПТ → руда → руда_S)
+            $acceptableRockNames = RouteAssignmentService::getAcceptableRockNames($rockName);
 
             // Ищем лучший альтернативный отвал
             $bestAlt = null;

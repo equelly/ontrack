@@ -3,12 +3,10 @@
 namespace App\Services;
 
 use App\Models\Miner;
-use App\Models\Dump;
 use App\Models\Zone;
 use App\Models\MiningOrder;
 use App\Models\MinerDumpDistance;
 use App\Models\SystemSetting;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Collection;
 
@@ -25,7 +23,7 @@ use Illuminate\Support\Collection;
  *   3. Для каждого активного забоя находим все подходящие маршруты (забой→отвал):
  *      - у забоя есть текущая порода
  *      - на отвалe есть доступная зона (delivery=true, volume<capacity, принимает породу
- *        с учётом fallback-логики: руда_ЦПТ → руда → руда_Sera)
+ *        с учётом fallback-логики: руда_ЦПТ → руда → руда_S)
  *      - есть расстояние (distance_km из MiningOrder ИЛИ из miner_dump_distances)
  *   4. Рассчитываем score = (distance × 10) × max(volume_in_zones/1000, 0.1)
  *      Меньше score = лучше (короткое расстояние + мало заполненные зоны)
@@ -393,8 +391,8 @@ class RouteOptimizerService
     /**
      * Получить доступные зоны для породы на отвалe.
      *
-     * ВАЖНО: использует fallback-логику пород через RouteAssignmentService::ROCK_FALLBACK_CHAIN.
-     * Для "руда_ЦПТ" ищутся зоны, принимающие "руда" или "руда_Sera",
+     * ВАЖНО: использует fallback-логику пород через RouteAssignmentService::getAcceptableRockNames() (источник — БД).
+     * Для "руда_ЦПТ" ищутся зоны, принимающие "руда" или "руда_S",
      * если нет зон именно под "руда_ЦПТ".
      *
      * ВАЖНО: ищет по НАЗВАНИЮ породы (name_rock), а не по ID —
@@ -412,9 +410,8 @@ class RouteOptimizerService
             return collect();
         }
 
-        // Используем RouteAssignmentService для получения fallback-цепочки НАЗВАНИЙ пород
-        $routeService = app(\App\Services\RouteAssignmentService::class);
-        $acceptableRockNames = $routeService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock];
+        // Используем RouteAssignmentService для получения fallback-цепочки НАЗВАНИЙ пород (БД, кеш)
+        $acceptableRockNames = \App\Services\RouteAssignmentService::getAcceptableRockNames($rock->name_rock);
 
         // Возвращаем ВСЕ зоны на этом отвале, которые:
         // - delivery = true (открыты)

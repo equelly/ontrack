@@ -144,9 +144,9 @@ class MiningOrder extends Model
     /**
      * Доступные зоны для этого маршрута.
      *
-     * Использует fallback-цепочку пород из RouteAssignmentService::ROCK_FALLBACK_CHAIN.
-     * Например, для породы «руда» ищутся зоны, принимающие «руда», «руда_S» или «руда_Sera»
-     * (по правилу «в худшее можно класть лучшее»).
+     * Использует fallback-цепочку пород (App\Domain\RockFallbackChain, источник — БД).
+     * Например, для породы «руда» ищутся зоны, принимающие «руда» или «руда_S»
+     * (по правилу «в худшее можно лучшее»).
      *
      * Возвращает коллекцию объектов Zone (с полями name_zone, volume, capacity, delivery).
      */
@@ -158,9 +158,8 @@ class MiningOrder extends Model
             return collect();
         }
 
-        // Получаем fallback-цепочку НАЗВАНИЙ пород
-        $routeService = app(\App\Services\RouteAssignmentService::class);
-        $acceptableRockNames = $routeService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock];
+        // Получаем fallback-цепочку НАЗВАНИЙ пород (БД, через фасад с кешем)
+        $acceptableRockNames = \App\Services\RouteAssignmentService::getAcceptableRockNames($rock->name_rock);
 
         return Zone::where('dump_id', $this->dump_id)
             ->where('delivery', true)

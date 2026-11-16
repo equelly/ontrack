@@ -16,8 +16,10 @@ use App\Models\Dump;
 use App\Models\SystemSetting;
 use App\Models\MinerStatus as MinerStatusModel;
 use App\Domain\MinerStatus as MinerStatusFacade;
+use App\Models\RockFallbackChain as RockFallbackChainModel;
+use App\Domain\RockFallbackChain as RockFallbackChainFacade;
+use App\Support\Translit;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 
 #[Layout('components.layouts.app')]
 #[Title('Администрирование')]
@@ -47,15 +49,18 @@ class AdminPanel extends Component
 
     // === Форма статуса забоя (CRUD miner_statuses) ===
     public ?int $editStatusId = null;
-    public string $statusCode = '';
     public string $statusLabel = '';
     public string $statusCategory = 'planned_delay';
     public string $statusBadgeColor = 'secondary';
-    public string $statusTailwindBg = 'bg-slate-500';
-    public string $statusIcon = '';
     public bool $statusIsProblem = false;
     public int $statusSortOrder = 0;
     public bool $showStatusModal = false;
+
+    // === Форма цепочки fallback пород (CRUD rock_fallback_chains) ===
+    public ?int $editFallbackId = null;
+    public string $fallbackPrimaryRock = '';
+    public string $fallbackRocksInput = '';   // одна порода на строку, по убыванию приоритета
+    public bool $showFallbackModal = false;
 
     // === Доступные роли и позиции ===
     public array $roles = [
@@ -91,9 +96,6 @@ class AdminPanel extends Component
     public function loadSettings(): void
     {
         $this->settings = [
-            'route_activation_mode'          => SystemSetting::getRouteActivationMode(),
-            'rounds_count'                   => SystemSetting::getRoundsCount(),
-            'zone_sharing_threshold'         => SystemSetting::getZoneSharingThreshold(),
             'miner_overload_threshold'       => SystemSetting::getMinerOverloadThreshold(),
             'zone_overload_threshold'        => SystemSetting::getZoneOverloadThreshold(),
             'fueling_posts_count'            => SystemSetting::getFuelingPostsCount(),
@@ -114,9 +116,6 @@ class AdminPanel extends Component
     public function saveSettings(): void
     {
         $this->validate([
-            'settings.route_activation_mode'          => 'required|in:auto,manual',
-            'settings.rounds_count'                   => 'required|integer|min:1|max:5',
-            'settings.zone_sharing_threshold'         => 'required|integer|min:0|max:100',
             'settings.miner_overload_threshold'       => 'required|integer|min:1',
             'settings.zone_overload_threshold'        => 'required|integer|min:1',
             'settings.fueling_posts_count'            => 'required|integer|min:0',
@@ -130,9 +129,6 @@ class AdminPanel extends Component
             'settings.avg_distance_threshold'         => 'required|numeric|min:1|max:50',
         ]);
 
-        SystemSetting::setRouteActivationMode($this->settings['route_activation_mode']);
-        SystemSetting::setRoundsCount((int) $this->settings['rounds_count']);
-        SystemSetting::setZoneSharingThreshold((int) $this->settings['zone_sharing_threshold']);
         SystemSetting::setMinerOverloadThreshold((int) $this->settings['miner_overload_threshold']);
         SystemSetting::setZoneOverloadThreshold((int) $this->settings['zone_overload_threshold']);
         SystemSetting::setFuelingPostsCount((int) $this->settings['fueling_posts_count']);
@@ -145,8 +141,7 @@ class AdminPanel extends Component
         SystemSetting::setServiceFuelingBufferPercent((int) $this->settings['service_fueling_buffer_percent']);
         SystemSetting::setAvgDistanceThreshold((float) $this->settings['avg_distance_threshold']);
 
-        // Перезагружаем форму — чтобы показать значения, клёмпнутые сеттерами
-        // (например, rounds_count=99 сохранится как 5, и поле отобразит 5).
+        // Перезагружаем форму — чтобы показать значения, клёмпнутые сеттерами.
         $this->loadSettings();
 
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Настройки сохранены']);
@@ -196,6 +191,125 @@ class AdminPanel extends Component
             $this->dispatch('notify', ['type' => 'error',
                 'message' => 'Нельзя удалить: порода привязана к зонам или ограничениям самосвалов']);
         }
+    }
+
+    // --- Цепочки fallback пород (rock_fallback_chains) ---
+
+    public function openCreateFallbackModal(): void
+    {
+        $this->reset(['editFallbackId', 'fallbackPrimaryRock', 'fallbackRocksInput']);
+        $this->showFallbackModal = true;
+    }
+
+    public function openEditFallbackModal(int $id): void
+    {
+        $row = RockFallbackChainModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $this->editFallbackId = $id;
+        $this->fallbackPrimaryRock = $row->primary_rock;
+        $this->fallbackRocksInput = is_array($row->fallback_rocks) ? implode("\n", $row->fallback_rocks) : '';
+        $this->showFallbackModal = true;
+    }
+
+    public function closeFallbackModal(): void
+    {
+        $this->showFallbackModal = false;
+        $this->reset(['editFallbackId', 'fallbackPrimaryRock', 'fallbackRocksInput']);
+    }
+
+    public function saveRockFallbackChain(): void
+    {
+        $uniqueRule = $this->editFallbackId
+            ? 'required|string|max:100|unique:rock_fallback_chains,primary_rock,' . $this->editFallbackId
+            : 'required|string|max:100|unique:rock_fallback_chains,primary_rock';
+
+        $this->validate([
+            'fallbackPrimaryRock' => $uniqueRule,
+            'fallbackRocksInput'  => 'required|string',
+        ]);
+
+        // Парсим цепочку: одна порода на строку, по убыванию приоритета.
+        $chain = collect(preg_split('/\r\n|\r|\n/', $this->fallbackRocksInput))
+            ->map(fn ($line) => trim($line))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($chain)) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Укажите хотя бы одну породу в цепочке']);
+            return;
+        }
+
+        // Все породы цепочки должны существовать в таблице rocks.
+        $existing = Rock::whereIn('name_rock', $chain)->pluck('name_rock')->all();
+        $unknown = array_diff($chain, $existing);
+        if (!empty($unknown)) {
+            $this->dispatch('notify', ['type' => 'error',
+                'message' => 'Неизвестные породы в цепочке: ' . implode(', ', $unknown)]);
+            return;
+        }
+
+        // Первая порода цепочки должна совпадать с исходной (по определению цепочки).
+        if ($chain[0] !== $this->fallbackPrimaryRock) {
+            $this->dispatch('notify', ['type' => 'error',
+                'message' => 'Первая порода цепочки должна совпадать с исходной породой («' . $this->fallbackPrimaryRock . '»)']);
+            return;
+        }
+
+        $data = [
+            'primary_rock'   => $this->fallbackPrimaryRock,
+            'fallback_rocks' => $chain,
+        ];
+
+        if ($this->editFallbackId) {
+            $row = RockFallbackChainModel::find($this->editFallbackId);
+            if (!$row) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Цепочка не найдена']);
+                return;
+            }
+            $row->update($data);
+            $this->dispatch('notify', ['type' => 'success', 'message' => 'Цепочка обновлена']);
+        } else {
+            $data['is_active'] = true;
+            RockFallbackChainModel::create($data);
+            $this->dispatch('notify', ['type' => 'success', 'message' => 'Цепочка добавлена']);
+        }
+
+        // Сбрасываем кеш фасада, чтобы новые значения сразу были видны в рантайме.
+        RockFallbackChainFacade::forgetCache();
+        $this->closeFallbackModal();
+    }
+
+    public function toggleRockFallbackChainActive(int $id): void
+    {
+        $row = RockFallbackChainModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $wasActive = (bool) $row->is_active;
+        $row->update(['is_active' => !$wasActive]);
+        RockFallbackChainFacade::forgetCache();
+        $this->dispatch('notify', [
+            'type'    => $wasActive ? 'success' : 'info',
+            'message' => $wasActive
+                ? "Цепочка для «{$row->primary_rock}» скрыта"
+                : "Цепочка для «{$row->primary_rock}» активирована",
+        ]);
+    }
+
+    public function deleteRockFallbackChain(int $id): void
+    {
+        $row = RockFallbackChainModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $rock = $row->primary_rock;
+        $row->delete();
+        RockFallbackChainFacade::forgetCache();
+        $this->dispatch('notify', ['type' => 'info', 'message' => "Цепочка для «{$rock}» удалена"]);
     }
 
     // --- Категории заявок ---
@@ -441,11 +555,10 @@ class AdminPanel extends Component
 
     public function openCreateStatusModal(): void
     {
-        $this->reset(['editStatusId', 'statusCode', 'statusLabel', 'statusCategory',
-            'statusBadgeColor', 'statusTailwindBg', 'statusIcon', 'statusIsProblem', 'statusSortOrder']);
+        $this->reset(['editStatusId', 'statusLabel', 'statusCategory',
+            'statusBadgeColor', 'statusIsProblem', 'statusSortOrder']);
         $this->statusCategory = 'planned_delay';
         $this->statusBadgeColor = 'secondary';
-        $this->statusTailwindBg = 'bg-slate-500';
         $this->statusSortOrder = (int) MinerStatusModel::max('sort_order') + 1;
         $this->showStatusModal = true;
     }
@@ -458,12 +571,9 @@ class AdminPanel extends Component
         }
 
         $this->editStatusId = $id;
-        $this->statusCode = $row->code;
         $this->statusLabel = $row->label;
         $this->statusCategory = $row->category;
         $this->statusBadgeColor = $row->badge_color;
-        $this->statusTailwindBg = $row->tailwind_bg;
-        $this->statusIcon = $row->icon ?? '';
         $this->statusIsProblem = (bool) $row->is_problem;
         $this->statusSortOrder = (int) $row->sort_order;
         $this->showStatusModal = true;
@@ -472,8 +582,8 @@ class AdminPanel extends Component
     public function closeStatusModal(): void
     {
         $this->showStatusModal = false;
-        $this->reset(['editStatusId', 'statusCode', 'statusLabel', 'statusCategory',
-            'statusBadgeColor', 'statusTailwindBg', 'statusIcon', 'statusIsProblem', 'statusSortOrder']);
+        $this->reset(['editStatusId', 'statusLabel', 'statusCategory',
+            'statusBadgeColor', 'statusIsProblem', 'statusSortOrder']);
     }
 
     public function saveMinerStatus(): void
@@ -482,19 +592,22 @@ class AdminPanel extends Component
             'statusLabel'      => 'required|string|max:100',
             'statusCategory'   => 'required|in:active,breakdown,planned_delay',
             'statusBadgeColor' => 'required|in:success,danger,warning,info,primary,secondary',
-            'statusIcon'       => 'nullable|string|max:60',
             'statusIsProblem'  => 'boolean',
             'statusSortOrder'  => 'integer|min:0',
         ];
 
-        if ($this->editStatusId) {
-            // На редактировании code не меняем (на него завязан FK и история пауз).
-            $rules['statusCode'] = 'required|string|max:50';
-        } else {
-            $rules['statusCode'] = 'required|string|max:50|regex:/^[a-z][a-z0-9_]*$/|unique:miner_statuses,code';
-        }
+        // Название статуса уникально: на нём генерируется машинный code,
+        // дублей быть не должно. На редактировании исключаем текущую строку.
+        $rules['statusLabel'] .= $this->editStatusId
+            ? '|unique:miner_statuses,label,' . $this->editStatusId
+            : '|unique:miner_statuses,label';
 
-        $this->validate($rules);
+        // Машинный code админ не вводит — он генерируется из названия транслитом
+        // (App\Support\Translit) при создании. При редактировании code не меняется
+        // (на нём FK miners.status и история пауз).
+        $this->validate($rules, [
+            'statusLabel.unique' => 'Статус с таким названием уже существует.',
+        ]);
 
         // Новые статусы — только плановая остановка. Категории «В работе» и «Поломка»
         // системные: их поведение (назначение самосвалов, жёсткое перенаправление,
@@ -508,8 +621,6 @@ class AdminPanel extends Component
         $data = [
             'label'         => $this->statusLabel,
             'badge_color'   => $this->statusBadgeColor,
-            'tailwind_bg'   => MinerStatusModel::BADGE_COLORS[$this->statusBadgeColor] ?? 'bg-slate-500',
-            'icon'          => $this->statusIcon ?: null,
             'is_problem'    => $this->statusIsProblem,
             'sort_order'    => $this->statusSortOrder,
         ];
@@ -525,7 +636,16 @@ class AdminPanel extends Component
             $row->update($data);
             $this->dispatch('notify', ['type' => 'success', 'message' => 'Статус обновлён']);
         } else {
-            $data['code'] = $this->statusCode;
+            // Генерируем машинный code из названия транслитом. Название уже
+            // проверено на уникальность, но редкая коллизия транслита (два разных
+            // названия дают одинаковый slug) возможна — ловим её отдельно.
+            $code = Translit::code($this->statusLabel);
+            if (MinerStatusModel::where('code', $code)->exists()) {
+                $this->dispatch('notify', ['type' => 'error',
+                    'message' => 'Не удалось создать статус: сгенерированный код «' . $code . '» уже занят. Измените название.']);
+                return;
+            }
+            $data['code'] = $code;
             $data['category'] = $this->statusCategory; // 'planned_delay'
             $data['is_assignable'] = false;            // не active → нельзя назначать
             $data['is_active'] = true;
@@ -590,6 +710,15 @@ class AdminPanel extends Component
                 $data['rocks'] = Rock::orderBy('name_rock')->limit(50)->get();
                 $data['categories'] = Category::orderBy('title')->limit(50)->get();
                 $data['dumps'] = Dump::orderBy('name_dump')->limit(50)->get();
+                // Цепочки fallback пород — полный CRUD (как статусы забоя).
+                // Устойчиво: если таблицы ещё нет — показываем дефолты + баннер «выполните migrate».
+                try {
+                    $data['rockFallbackChains'] = RockFallbackChainModel::orderBy('primary_rock')->orderBy('id')->get();
+                    $data['rockFallbackChainsReady'] = true;
+                } catch (\Throwable $e) {
+                    $data['rockFallbackChains'] = RockFallbackChainModel::defaultRows();
+                    $data['rockFallbackChainsReady'] = false;
+                }
                 $data['refCounts'] = [
                     'rocks'        => Rock::count(),
                     'categories'   => Category::count(),
@@ -614,21 +743,6 @@ class AdminPanel extends Component
                 }
                 $data['statusCategories'] = MinerStatusModel::CATEGORIES;
                 $data['badgeColors'] = MinerStatusModel::BADGE_COLORS;
-
-                // Остальные reference-таблицы — пока read-only (фаза 2).
-                // Грузим только существующие, чтобы вкладка не падала на
-                // ещё не созданных таблицах.
-                $tables = ['truck_statuses', 'mining_order_statuses', 'truck_planned_task_types',
-                    'dispatch_override_types', 'trip_pause_types', 'service_post_types', 'berm_request_statuses'];
-                $data['statusTables'] = [];
-                foreach ($tables as $table) {
-                    if (Schema::hasTable($table)) {
-                        $rows = \Illuminate\Support\Facades\DB::table($table)->orderBy('sort_order')->get();
-                        $data['statusTables'][$table] = ['rows' => $rows, 'count' => $rows->count(), 'exists' => true];
-                    } else {
-                        $data['statusTables'][$table] = ['rows' => [], 'count' => 0, 'exists' => false];
-                    }
-                }
                 break;
         }
 

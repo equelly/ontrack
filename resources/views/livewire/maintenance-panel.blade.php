@@ -9,9 +9,17 @@
                     <p class="text-xs text-gray-400">{{ auth()->user()->positionLabel() }} — {{ auth()->user()->name }}</p>
                 </div>
             </div>
-            <button wire:click="openCreateOrderModal" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-md text-sm font-semibold uppercase whitespace-nowrap">
-                <i class="fas fa-plus mr-1"></i> Создать заявку
-            </button>
+            <div class="flex items-center gap-2">
+                <button wire:click="openCreateOrderModal" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-md text-sm font-semibold uppercase whitespace-nowrap">
+                    <i class="fas fa-plus mr-1"></i> Создать заявку
+                </button>
+                <form action="{{ route('logout') }}" method="POST">
+                    @csrf
+                    <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-sm font-semibold uppercase whitespace-nowrap transition">
+                        <i class="fas fa-sign-out-alt mr-1"></i> Выход
+                    </button>
+                </form>
+            </div>
         </div>
     </header>
 

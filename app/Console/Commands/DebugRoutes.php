@@ -8,7 +8,6 @@ use App\Models\Zone;
 use App\Services\RouteOptimizerService;
 use App\Services\RouteAssignmentService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Диагностика маршрутов конкретного забоя.
@@ -90,11 +89,14 @@ class DebugRoutes extends Command
 
         $this->info("=== Маршруты (MiningOrder) забоя: {$orders->count()} шт. ===");
 
-        $routeService = app(RouteAssignmentService::class);
-        $acceptableRockNames = $routeService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock];
+        $acceptableRockNames = RouteAssignmentService::getAcceptableRockNames($rock->name_rock);
 
         $this->line("Порода забоя: {$rock->name_rock}");
-        $this->line("Fallback-цепочка пород (зоны принимают любую из): " . implode(', ', $acceptableRockNames));
+        $this->line("Поиск зон для этой породы (по правилу «в худшее можно класть лучшее»):");
+        $this->line("  ищем зоны, принимающие любую из: " . implode(', ', $acceptableRockNames));
+        if (count($acceptableRockNames) > 1) {
+            $this->line("  (зона под худшее качество примет самосвал с лучшим — но НЕ наоборот)");
+        }
         $this->line("");
 
         $activeCount = 0;
@@ -188,8 +190,7 @@ class DebugRoutes extends Command
             return collect();
         }
 
-        $routeService = app(RouteAssignmentService::class);
-        $acceptableRockNames = $routeService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock];
+        $acceptableRockNames = RouteAssignmentService::getAcceptableRockNames($rock->name_rock);
 
         return Zone::where('dump_id', $dumpId)
             ->where('delivery', true)

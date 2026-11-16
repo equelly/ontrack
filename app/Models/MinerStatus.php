@@ -30,9 +30,7 @@ class MinerStatus extends Model
         'label',
         'category',
         'badge_color',
-        'tailwind_bg',
         'icon',
-        'row_class',
         'is_problem',
         'is_assignable',
         'sort_order',
@@ -71,6 +69,18 @@ class MinerStatus extends Model
     ];
 
     /**
+     * Русские подписи цветов для select в админке (ключи = badge_color).
+     */
+    public const BADGE_COLOR_LABELS = [
+        'success'   => 'Зелёный',
+        'danger'    => 'Красный',
+        'warning'   => 'Жёлтый',
+        'info'      => 'Голубой',
+        'primary'   => 'Синий',
+        'secondary' => 'Серый',
+    ];
+
+    /**
      * Забои, находящиеся в этом статусе.
      */
     public function miners()
@@ -88,13 +98,15 @@ class MinerStatus extends Model
      */
     public static function defaultRows(): \Illuminate\Support\Collection
     {
+        // Цвет бейджа вычисляется из badge_color через BADGE_COLORS, поэтому
+        // tailwind_bg отдельно не храним. row_class убран (был мёртвым полем).
         $defs = [
-            ['code'=>'active',           'label'=>'В работе',            'category'=>'active',        'badge_color'=>'success',   'tailwind_bg'=>'bg-emerald-500', 'icon'=>'fa-check-circle',  'row_class'=>'',                'is_problem'=>false, 'is_assignable'=>true,  'sort_order'=>1, 'is_active'=>true,  'is_system'=>true],
-            ['code'=>'breakdown',        'label'=>'Поломка',             'category'=>'breakdown',     'badge_color'=>'danger',    'tailwind_bg'=>'bg-red-500',     'icon'=>'fa-wrench',        'row_class'=>'table-danger',    'is_problem'=>true,  'is_assignable'=>false, 'sort_order'=>2, 'is_active'=>true,  'is_system'=>true],
-            ['code'=>'maintenance',      'label'=>'Обслуживание',        'category'=>'planned_delay', 'badge_color'=>'warning',   'tailwind_bg'=>'bg-amber-400',   'icon'=>'fa-tools',         'row_class'=>'table-warning',   'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>3, 'is_active'=>true,  'is_system'=>false],
-            ['code'=>'face_dismantling', 'label'=>'Разбор забоя',        'category'=>'planned_delay', 'badge_color'=>'info',      'tailwind_bg'=>'bg-cyan-400',    'icon'=>'fa-hammer',        'row_class'=>'table-info',      'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>4, 'is_active'=>true,  'is_system'=>false],
-            ['code'=>'access_setup',     'label'=>'Устройство подъезда', 'category'=>'planned_delay', 'badge_color'=>'secondary', 'tailwind_bg'=>'bg-slate-500',   'icon'=>'fa-road',          'row_class'=>'table-secondary', 'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>5, 'is_active'=>true,  'is_system'=>false],
-            ['code'=>'relocation',       'label'=>'Переезд',             'category'=>'planned_delay', 'badge_color'=>'primary',   'tailwind_bg'=>'bg-blue-500',    'icon'=>'fa-truck-moving',  'row_class'=>'table-primary',   'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>6, 'is_active'=>true,  'is_system'=>false],
+            ['code'=>'active',           'label'=>'В работе',            'category'=>'active',        'badge_color'=>'success',   'icon'=>'fa-check-circle',  'is_problem'=>false, 'is_assignable'=>true,  'sort_order'=>1, 'is_active'=>true,  'is_system'=>true],
+            ['code'=>'breakdown',        'label'=>'Поломка',             'category'=>'breakdown',     'badge_color'=>'danger',    'icon'=>'fa-wrench',        'is_problem'=>true,  'is_assignable'=>false, 'sort_order'=>2, 'is_active'=>true,  'is_system'=>true],
+            ['code'=>'maintenance',      'label'=>'Обслуживание',        'category'=>'planned_delay', 'badge_color'=>'warning',   'icon'=>'fa-tools',         'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>3, 'is_active'=>true,  'is_system'=>false],
+            ['code'=>'face_dismantling', 'label'=>'Разбор забоя',        'category'=>'planned_delay', 'badge_color'=>'info',      'icon'=>'fa-hammer',        'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>4, 'is_active'=>true,  'is_system'=>false],
+            ['code'=>'access_setup',     'label'=>'Устройство подъезда', 'category'=>'planned_delay', 'badge_color'=>'secondary', 'icon'=>'fa-road',          'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>5, 'is_active'=>true,  'is_system'=>false],
+            ['code'=>'relocation',       'label'=>'Переезд',             'category'=>'planned_delay', 'badge_color'=>'primary',   'icon'=>'fa-truck-moving',  'is_problem'=>false, 'is_assignable'=>false, 'sort_order'=>6, 'is_active'=>true,  'is_system'=>false],
         ];
 
         return collect($defs)->map(fn ($a) => new self($a));

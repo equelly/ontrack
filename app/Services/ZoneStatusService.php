@@ -7,11 +7,13 @@ use App\Models\Truck;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\Miner;
+use App\Models\TripPause;
 use App\Models\SystemSetting;
 use App\Enums\Truck\TruckStatus;
 use App\Enums\Trip\TripPauseType;
 use App\Events\DispatcherNotification;
 use App\Events\DriverRouteUpdated;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -204,7 +206,7 @@ class ZoneStatusService
             ];
         }
 
-        // Ищем альтернативные зоны с такой же породой
+        // Ищем альтернативные зоны по цепочке fallback пород (включая исходную)
         $alternativeZones = $this->findAlternativeZonesForRock($rock, $zone);
 
         if ($alternativeZones->isEmpty()) {
@@ -299,14 +301,16 @@ class ZoneStatusService
     }
 
     /**
-     * Найти альтернативные зоны для породы (исключая текущую перегруженную)
+     * Найти альтернативные зоны для породы по fallback-цепочке
+     * (исключая текущую перегруженную; включает зоны с исходной породой
+     * и с породами худшего качества — правило «в худшее можно добавить лучшее»).
      */
     protected function findAlternativeZonesForRock($rock, Zone $excludeZone)
     {
         return Zone::where('id', '!=', $excludeZone->id)
             ->where('delivery', true)
             ->whereRaw('volume < capacity')
-            ->whereHas('rocks', fn($q) => $q->where('rocks.id', $rock->id))
+            ->whereHas('rocks', fn($q) => $q->whereIn('rocks.name_rock', RouteAssignmentService::getAcceptableRockNames($rock->name_rock)))
             ->withCount(['trips as waiting_count' => function ($q) {
                 $q->whereNull('completed_at')
                     ->whereHas('truck', fn($q) => $q->where('status', TruckStatus::WaitingUnloading->value));

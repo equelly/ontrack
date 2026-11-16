@@ -399,7 +399,7 @@ class MainDispatcherPanel extends Component
             $allZones = \App\Models\Zone::with(['dump', 'rocks'])
                 ->where('delivery', true)
                 ->whereRaw('volume < capacity')
-                ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock]; $q->whereIn('rocks.name_rock', $acceptable); })
+                ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::getAcceptableRockNames($rock->name_rock); $q->whereIn('rocks.name_rock', $acceptable); })
                 ->get();
 
             $this->availableZones = $allZones->map(fn($z) => [
@@ -464,7 +464,7 @@ class MainDispatcherPanel extends Component
                     $allZones = \App\Models\Zone::with(['dump', 'rocks'])
                         ->where('delivery', true)
                         ->whereRaw('volume < capacity')
-                        ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::ROCK_FALLBACK_CHAIN[$rock->name_rock] ?? [$rock->name_rock]; $q->whereIn('rocks.name_rock', $acceptable); })
+                        ->whereHas('rocks', function ($q) use ($rock) { $acceptable = \App\Services\RouteAssignmentService::getAcceptableRockNames($rock->name_rock); $q->whereIn('rocks.name_rock', $acceptable); })
                         ->get();
 
                     $this->availableZones = $allZones->map(fn($z) => [
