@@ -1,6 +1,6 @@
-<!-- Подключаем стили и скрипты Leaflet (если еще не подключены) -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Leaflet 1.9.4 (локально, plugins/leaflet — для закрытого контура / Минцифры) -->
+<link rel="stylesheet" href="{{ asset('plugins/leaflet/leaflet.css') }}" />
+<script src="{{ asset('plugins/leaflet/leaflet.js') }}"></script>
 
 <script>
     // =========================================

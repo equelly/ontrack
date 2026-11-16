@@ -51,13 +51,13 @@
     {{-- Подключение Service Worker (только в production; dev-режим с ?sw=1) --}}
     <script src="{{ asset('js/pwa-register.js') }}" defer></script>
 
-    <!-- Стили -->
-    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.11.2/css/all.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap">
+    <!-- Стили (локально — закрытый контур / Минцифры) -->
+    <link rel="stylesheet" href="{{ asset('plugins/fontawesome-free/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('fonts/roboto/roboto.css') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-    {{-- Chart.js для графиков в Аналитике (подключаем в layout, чтобы не реинжектить при Livewire-обновлениях) --}}
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    {{-- Chart.js v4.4.0 для графиков в Аналитике (локально, plugins/chart.js; подключаем в layout, чтобы не реинжектить при Livewire-обновлениях) --}}
+    <script src="{{ asset('plugins/chart.js/chart.umd.min.js') }}"></script>
 
     {{-- Livewire Styles в HEAD --}}
     @livewireStyles

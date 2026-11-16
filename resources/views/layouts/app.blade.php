@@ -2,42 +2,22 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover">
-  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/css/bootstrap.min.css" integrity="sha384-Vkoo8x4CGsO3+Hhxv8T/Q5PaXtkKtu6ug5TOeNV6gBiFeWPGFN9MuhOf23Q9Ifjh" crossorigin="anonymous">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <link rel="stylesheet" href="{{ asset('plugins/bootstrap/css/bootstrap.min.css') }}">
   <meta http-equiv="x-ua-compatible" content="ie=edge">
   <title>SiMqa</title>
-
-  {{-- ============================================================= --}}
-  {{-- PWA (Progressive Web App) — SiMqa                            --}}
-  {{-- ============================================================= --}}
-  <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#1e293b">
-  <meta name="msapplication-TileColor" content="#1e293b">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="SiMqa">
-
-  {{-- Иконки с cache-busting (?v=3) --}}
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=3">
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=3">
-  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=3">
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=3">
-  <link rel="shortcut icon" href="/favicon.ico?v=3">
-  <link rel="mask-icon" href="/icons/icon.svg?v=3" color="#1e293b">
-
-  {{-- Подключение Service Worker (на localhost — только с ?sw=1) --}}
-  <script src="{{ asset('js/pwa-register.js') }}" defer></script>
-
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.11.2/css/all.css">
-  <!-- Google Fonts Roboto -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap">
+  
+  <!-- Font Awesome (локально, plugins/fontawesome-free 5.15.4) -->
+  <link rel="stylesheet" href="{{ asset('plugins/fontawesome-free/css/all.min.css') }}">
+  <!-- Roboto (локально, fonts/roboto — cyrillic+latin × 4 веса, для закрытого контура) -->
+  <link rel="stylesheet" href="{{ asset('fonts/roboto/roboto.css') }}">
    @vite(['resources/js/app.js', 'resources/css/app.css'])
   @livewireStyles
   <meta name="csrf-token" content="{{ csrf_token() }}">
 </head>
 <body @class(['mt-5' => !($hideNav ?? false)])>
+        <!-- Глобальный контейнер для toast уведомлений (вне Livewire компонентов) -->
+        <div id="global-toast-container" class="position-fixed top-0 end-0 p-3" style="z-index: 100000;"></div>
 
         {{-- Модалка входа при истечении сессии (419 Page Expired) --}}
         @include('includes.session-guard-modal')
@@ -147,9 +127,10 @@
         </div>
     @endif
                     @yield('content')
-<script src="https://code.jquery.com/jquery-3.4.1.slim.min.js" integrity="sha384-J6qa4849blE2+poT4WnyKhv5vZF5SrPo0iEjwBvKU7imGFAV0wwj1yYfoRSJoZ+n" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.0/dist/umd/popper.min.js" integrity="sha384-Q6E9RHvbIyZFJoft+2mJbHaEWldlvI9IOYy5n3zV9zzTtmI3UksdQRVvoxMfooAo" crossorigin="anonymous"></script>
-<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/js/bootstrap.min.js" integrity="sha384-wfSDF2E50Y2D1uUdj0O3uMBJnjuUD4Ih7YwaYd1iqfktj0Uod8GCExl3Og8ifwB6" crossorigin="anonymous"></script>
+{{-- jQuery (локально, plugins/jquery 3.6.0 slim) --}}
+<script src="{{ asset('plugins/jquery/jquery.slim.min.js') }}"></script>
+{{-- Bootstrap JS (локально, plugins/bootstrap 4.6.1 bundle — Popper уже внутри) --}}
+<script src="{{ asset('plugins/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 <script>
 // ✅ ФУНКЦИЯ ПЕРЕКЛЮЧЕНИЯ РЕЖИМА
 
