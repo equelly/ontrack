@@ -289,16 +289,28 @@
 </div>
 
 <!-- Модальное окно интерактивной карты -->
-<div x-data="{ showMap: false, initMap() {
+    <div x-data="{ showMap: false, initMap() {
         // Инициализируем карту только один раз
         if (!window.leafletMapInstance) {
-            // Добавлен параметр { attributionControl: false } для отключения логотипов
-            window.leafletMapInstance = L.map('leafletMap', { attributionControl: false }).setView([51.280247, 37.633032], 13); // Координаты вашего карьера
+            // MVP/демо: координаты в системе НЕ обязательны (расстояния вводятся вручную).
+            // На этапе внедрения заменяется интеграцией с GEOMIX-подобными сервисами.
+            const QUARRY_CENTER = [51.280247, 37.633032];
+            // Bbox кешированных тайлов: ±0.05° (~11км) вокруг карьера, zoom 12-16.
+            const TILE_BBOX = [[51.230247, 37.583032], [51.330247, 37.683032]];
 
-            // Спутниковый слой Esri
-            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                attribution: '© Esri',
-                maxZoom: 19
+            // Добавлен параметр { attributionControl: false } для отключения логотипов
+            window.leafletMapInstance = L.map('leafletMap', {
+                attributionControl: false,
+                maxBounds: TILE_BBOX,        // не давать панорамировать за пределы кеша
+                maxBoundsViscosity: 1.0,
+                minZoom: 12,                 // ниже zoom 12 тайлов нет (выход за кеш)
+                maxZoom: 16                  // выше zoom 16 тайлов нет (выход за кеш)
+            }).setView(QUARRY_CENTER, 13);
+
+            // Спутниковый слой — ЛОКАЛЬНО (кеш Esri World_Imagery для закрытого контура / Минцифры)
+            L.tileLayer('/tiles/{z}/{y}/{x}.jpg', {
+                attribution: '© Esri, Maxar, Earthstar Geographics',
+                maxZoom: 16
             }).addTo(window.leafletMapInstance);
 
             // Обработчик клика
@@ -329,8 +341,10 @@
             <!-- Контейнер карты. Добавлен h-full -->
             <div id="leafletMap" class="flex-1 w-full h-full bg-slate-200 rounded-b-xl overflow-hidden"></div>
 
-            <div class="p-3 bg-slate-50 border-t text-xs text-gray-500">
-                <i class="fas fa-info-circle"></i> Кликните по карте, чтобы поставить точку.
+            <div class="p-3 bg-slate-50 border-t text-xs text-gray-500 space-y-1">
+                <div><i class="fas fa-info-circle"></i> Кликните по карте, чтобы поставить точку.</div>
+                <div class="text-amber-600"><i class="fas fa-tools"></i> Демонстрационный режим: спутниковая подложка кеширована локально. Интеграция с GEOMIX-подобными сервисами — на этапе внедрения системы.</div>
+                <div class="text-gray-400"><i class="fas fa-route"></i> Координаты необязательны: система работает на расстояниях, вводимых вручную.</div>
             </div>
         </div>
     </div>
