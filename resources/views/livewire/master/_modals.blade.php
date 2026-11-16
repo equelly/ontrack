@@ -303,9 +303,9 @@
                 attributionControl: false,
                 maxBounds: TILE_BBOX,        // не давать панорамировать за пределы кеша
                 maxBoundsViscosity: 1.0,
-                minZoom: 12,                 // ниже zoom 12 тайлов нет (выход за кеш)
-                maxZoom: 16                  // выше zoom 16 тайлов нет (выход за кеш)
-            }).setView(QUARRY_CENTER, 13);
+                minZoom: 14,                 // ниже z14 кеш у́же вьюпорта → пустые края
+                maxZoom: 16                  // выше z16 тайлов нет (выход за кеш)
+            }).setView(QUARRY_CENTER, 14);;
 
             // Спутниковый слой — ЛОКАЛЬНО (кеш Esri World_Imagery для закрытого контура / Минцифры)
             L.tileLayer('/tiles/{z}/{y}/{x}.jpg', {
