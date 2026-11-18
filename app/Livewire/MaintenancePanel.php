@@ -10,8 +10,6 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 /**
  * MaintenancePanel — панель обслуживающего персонала (механики, электрики, диспетчер ТОиР).
@@ -579,6 +577,13 @@ class MaintenancePanel extends Component
             'inspector_id' => $user->id,
             'inspected_at' => now(),
         ]);
+
+        // Эскалация заявки в «критическую» — событийный триггер ребалансировки
+        // парка: критическая заявка должна попасть в AI-рекомендацию диспетчеру
+        // немедленно (в течение секунд), а не ждать планового запуска 07:30/19:30.
+        if ($priority === Order::PRIORITY_CRITICAL) {
+            app(\App\Services\MaintenancePlannerService::class)->analyzeBalance();
+        }
 
         $this->loadData();
         $this->dispatch('notify', [

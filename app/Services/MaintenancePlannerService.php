@@ -11,7 +11,12 @@ use Illuminate\Support\Facades\Log;
 /**
  * MaintenancePlannerService — балансировка парка через ТО/ремонты.
  *
- * Запускается в начале каждой смены (7:30 и 19:30) через cron.
+ * Запускается по трём триггерам:
+ *   - плановый: в начале каждой смены (07:30 / 19:30) через cron;
+ *   - событийный (аномалия цепи): часовым контуром ai:analyze-fleet при
+ *     |D| ≥ Θ_bal хотя бы по одному забою — метод runIfChainImbalanced();
+ *   - событийный (критическая заявка): при эскалации заявки в priority=critical
+ *     в MaintenancePanel::updatePriority (немедленное переформирование).
  *
  * Логика:
  *   1. Для каждого активного забоя — получить recommended (требуемое кол-во самосвалов)
@@ -102,6 +107,38 @@ class MaintenancePlannerService
         }
 
         return 1;
+    }
+
+    /**
+     * Событийный триггер балансировки: переформировать AI-рекомендацию по
+     * балансировке парка, только если обнаружен перекос цепи — модуль
+     * отклонения |D| = |N_cur − N_opt| хотя бы по одному забою не менее
+     * порога Θ_bal. Вызывается часовым контуром аномалий (ai:analyze-fleet),
+     * чтобы не дожидаться планового запуска в начале смены (07:30 / 19:30).
+     *
+     * @param int $threshold  порог Θ_bal (по умолчанию 2 самосвала)
+     * @return int  1 если рекомендация переформирована, 0 если цепь сбалансирована
+     */
+    public function runIfChainImbalanced(int $threshold = 2): int
+    {
+        $minersAnalysis = $this->analyzeMiners();
+
+        $maxAbsDiff = 0;
+        foreach ($minersAnalysis['miners'] as $m) {
+            $maxAbsDiff = max($maxAbsDiff, abs($m['diff']));
+        }
+
+        if ($maxAbsDiff < $threshold) {
+            // Цепь сбалансирована — ребалансировка не нужна
+            return 0;
+        }
+
+        Log::info('MaintenancePlanner: событийный триггер (аномалия баланса цепи)', [
+            'max_abs_diff' => $maxAbsDiff,
+            'threshold'    => $threshold,
+        ]);
+
+        return $this->analyzeBalance();
     }
 
     /**

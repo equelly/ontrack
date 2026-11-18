@@ -994,12 +994,20 @@ class AnomalyDetectionService
             'total_alerts'     => $alerts + $zoneAlerts + $distanceAlerts,
         ]);
 
+        // === Событийный триггер балансировки парка ===
+        // Если часовой анализ выявил перекос цепи (|D| ≥ Θ_bal хотя бы по одному
+        // забою) — немедленно переформировать AI-рекомендацию по балансировке,
+        // не дожидаясь планового запуска в начале смены (07:30 / 19:30).
+        $balanceRefreshed = app(\App\Services\MaintenancePlannerService::class)
+            ->runIfChainImbalanced(2);
+
         return [
-            'trucks_analyzed'  => $trucks->count(),
-            'truck_alerts'     => $alerts,
-            'zone_alerts'      => $zoneAlerts,
-            'distance_alerts'  => $distanceAlerts,
-            'total_alerts'     => $alerts + $zoneAlerts + $distanceAlerts,
+            'trucks_analyzed'   => $trucks->count(),
+            'truck_alerts'      => $alerts,
+            'zone_alerts'       => $zoneAlerts,
+            'distance_alerts'   => $distanceAlerts,
+            'total_alerts'      => $alerts + $zoneAlerts + $distanceAlerts,
+            'balance_refreshed' => $balanceRefreshed,
         ];
     }
 
