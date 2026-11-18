@@ -570,6 +570,31 @@ class TruckStatusService
                         : 100.0,
                 ]);
 
+                // === Усреднение качества руды в зоне (A_c) ===
+                // m_рейс = load_volume (уже в тоннах в этой базе).
+                // F_c = trip.quality_snapshot (снапшот miner.quality_params на погрузке).
+                // Пересчёт: A_c_new = (M_нак × A_c + m_рейс × F_c) / (M_нак + m_рейс).
+                // Обёрнуто в try/catch — баг качества не должен ломать завершение рейса.
+                try {
+                    $calc = app(\App\Services\QualityCalculator::class);
+                    $newAccumulated = $calc->updateAccumulated(
+                        $zone->current_accumulated ? (array) $zone->current_accumulated : null,
+                        $trip->quality_snapshot ? (array) $trip->quality_snapshot : null,
+                        (float) $loadVolume
+                    );
+                    $zone->update([
+                        'current_accumulated' => $newAccumulated,
+                        'accumulated_mass_t'  => ($zone->accumulated_mass_t ?? 0) + (float) $loadVolume,
+                    ]);
+                    Log::info("Zone {$zone->id} quality accumulated", [
+                        'added_tons'   => $loadVolume,
+                        'total_mass_t' => round((float) ($zone->fresh()->accumulated_mass_t ?? 0), 2),
+                        'components'   => array_keys($newAccumulated),
+                    ]);
+                } catch (\Throwable $e) {
+                    Log::error('Quality accumulation failed for trip ' . $trip->id . ': ' . $e->getMessage());
+                }
+
                 // ===== Проверка переполнения =====
                 if ($zone->volume >= $zone->capacity) {
                     Log::warning("Zone {$zone->id} is FULL — needs berm!", [

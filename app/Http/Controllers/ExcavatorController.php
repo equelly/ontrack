@@ -175,6 +175,8 @@ class ExcavatorController extends Controller
             'load_volume' => $volume,
             'loaded_at' => now(),
             'rock_id' => $actualRock?->id, // Фактическая порода из забоя
+            // Снапшот качества забоя на момент погрузки (F_c) — для усреднения в зоне при разгрузке.
+            'quality_snapshot' => $trip->miner?->quality_params,
         ]);
 
         // Проверяем: соответствует ли зона загруженной породе?

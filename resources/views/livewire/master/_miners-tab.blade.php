@@ -60,6 +60,21 @@
                             <div class="flex justify-between items-center">
                                 <span class="font-medium text-gray-800">{{ $miner->name_miner }}</span>
                                 <div class="flex gap-3 items-center">
+                                    <span class="text-xs text-gray-400">
+                                        @if($miner->currentRock)
+                                            {{ $miner->currentRock->name_rock }}
+                                            @php $qp = is_array($miner->quality_params) ? $miner->quality_params : []; @endphp
+                                            @if(!empty($qp))
+                                                <span class="text-gray-300">·</span>
+                                                <span class="text-emerald-600" title="{{ json_encode($qp) }}">{{ count($qp) }} пок.</span>
+                                            @endif
+                                        @else
+                                            <span class="text-amber-500">порода не задана</span>
+                                        @endif
+                                    </span>
+                                    <button wire:click="openMinerQualityModal({{ $miner->id }})" class="text-emerald-600 hover:text-emerald-700 text-xs font-semibold uppercase whitespace-nowrap" title="Параметры качества забоя (per-rock)">
+                                        Качество <i class="fas fa-flask ml-0.5"></i>
+                                    </button>
                                     <button wire:click="editMinerDistances({{ $miner->id }})" class="text-blue-500 hover:text-blue-700 text-xs font-semibold uppercase">
                                         Расстояния <i class="fas fa-route ml-1"></i>
                                     </button>

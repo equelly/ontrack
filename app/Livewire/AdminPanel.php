@@ -18,6 +18,8 @@ use App\Models\MinerStatus as MinerStatusModel;
 use App\Domain\MinerStatus as MinerStatusFacade;
 use App\Models\RockFallbackChain as RockFallbackChainModel;
 use App\Domain\RockFallbackChain as RockFallbackChainFacade;
+use App\Models\QualityMetric as QualityMetricModel;
+use App\Domain\QualityMetrics as QualityMetricsFacade;
 use App\Support\Translit;
 use Illuminate\Support\Facades\Hash;
 
@@ -61,6 +63,21 @@ class AdminPanel extends Component
     public string $fallbackPrimaryRock = '';
     public string $fallbackRocksInput = '';   // одна порода на строку, по убыванию приоритета
     public bool $showFallbackModal = false;
+
+    // === Форма показателя качества (CRUD quality_metrics, per-rock) ===
+    public ?int $editQualityMetricId = null;
+    public ?int $qmRockId = null;          // выбранная порода для управления показателями
+    public string $qmKey = '';             // машинный ключ: fe, s, fe_mag, au
+    public string $qmLabel = '';           // подпись: «Железо общее»
+    public string $qmDirection = 'maximize'; // maximize | minimize
+    public string $qmUnit = '%';
+    public ?string $qmDefaultTarget = '';     // подсказка для новой зоны
+    public ?string $qmDefaultTolerance = '1'; // полуширина коридора
+    // Per-component настройка K_q
+    public ?string $qmWeight = '1';        // важность при свёртке (Fe=3, S=1)
+    public ?string $qmSensitivity = '0.5'; // α — коэффициент усиления (0.1..1.0)
+    public ?string $qmDeadZone = '0.3';    // мёртвая зона как доля коридора
+    public bool $showQualityMetricModal = false;
 
     // === Доступные роли и позиции ===
     public array $roles = [
@@ -310,6 +327,170 @@ class AdminPanel extends Component
         $row->delete();
         RockFallbackChainFacade::forgetCache();
         $this->dispatch('notify', ['type' => 'info', 'message' => "Цепочка для «{$rock}» удалена"]);
+    }
+
+    // --- Показатели качества (quality_metrics, per-rock) ---
+
+    /**
+     * Выбор породы в селекторе → показываем её показатели.
+     */
+    public function selectQualityRock(int $rockId): void
+    {
+        $this->qmRockId = $rockId;
+    }
+
+    /**
+     * Мастер-переключатель rocks.quality_controlled: вкл/выкл участия породы
+     * в системе усреднения. При выключении K_q = 1 даже если строки метрик есть.
+     */
+    public function toggleRockQualityControlled(int $rockId): void
+    {
+        $rock = Rock::find($rockId);
+        if (!$rock) {
+            return;
+        }
+        $was = (bool) $rock->quality_controlled;
+        $rock->update(['quality_controlled' => !$was]);
+        QualityMetricsFacade::forgetCache();
+        $this->dispatch('notify', [
+            'type'    => $was ? 'info' : 'success',
+            'message' => $was
+                ? "Контроль качества выключен для породы «{$rock->name_rock}»"
+                : "Контроль качества включён для породы «{$rock->name_rock}»",
+        ]);
+    }
+
+    public function openCreateQualityMetricModal(): void
+    {
+        if (!$this->qmRockId) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Сначала выберите породу']);
+            return;
+        }
+        $this->reset([
+            'editQualityMetricId', 'qmKey', 'qmLabel', 'qmDirection', 'qmUnit',
+            'qmDefaultTarget', 'qmDefaultTolerance', 'qmWeight', 'qmSensitivity', 'qmDeadZone',
+        ]);
+        $this->qmDirection = 'maximize';
+        $this->qmUnit = '%';
+        $this->qmDefaultTolerance = '1';
+        $this->qmWeight = '1';
+        $this->qmSensitivity = '0.5';
+        $this->qmDeadZone = '0.3';
+        $this->showQualityMetricModal = true;
+    }
+
+    public function openEditQualityMetricModal(int $id): void
+    {
+        $row = QualityMetricModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $this->editQualityMetricId = $id;
+        $this->qmRockId = $row->rock_id;       // фиксируем селектор на породе показателя
+        $this->qmKey = $row->key;
+        $this->qmLabel = $row->label;
+        $this->qmDirection = $row->direction;
+        $this->qmUnit = $row->unit;
+        $this->qmDefaultTarget = $row->default_target !== null ? (string) $row->default_target : '';
+        $this->qmDefaultTolerance = (string) $row->default_tolerance;
+        $this->qmWeight = (string) $row->weight;
+        $this->qmSensitivity = (string) $row->sensitivity;
+        $this->qmDeadZone = (string) $row->dead_zone_pct;
+        $this->showQualityMetricModal = true;
+    }
+
+    public function closeQualityMetricModal(): void
+    {
+        $this->showQualityMetricModal = false;
+        $this->reset([
+            'editQualityMetricId', 'qmKey', 'qmLabel', 'qmDirection', 'qmUnit',
+            'qmDefaultTarget', 'qmDefaultTolerance', 'qmWeight', 'qmSensitivity', 'qmDeadZone',
+        ]);
+    }
+
+    public function saveQualityMetric(): void
+    {
+        if (!$this->qmRockId) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Выберите породу']);
+            return;
+        }
+
+        // Уникальность по паре (rock_id, key) — у каждой породы свой fe/s.
+        $ignore = $this->editQualityMetricId ?: 'NULL';
+        $keyRule = 'required|string|max:40|regex:/^[a-z][a-z0-9_]*$/'
+            . '|unique:quality_metrics,key,' . $ignore . ',id,rock_id,' . $this->qmRockId;
+
+        $this->validate([
+            'qmKey'              => $keyRule,
+            'qmLabel'            => 'required|string|max:80',
+            'qmDirection'        => 'required|in:maximize,minimize',
+            'qmUnit'             => 'required|string|max:12',
+            'qmDefaultTarget'    => 'nullable|numeric|min:0',
+            'qmDefaultTolerance' => 'nullable|numeric|min:0',
+            'qmWeight'           => 'nullable|numeric|min:0|max:100',
+            'qmSensitivity'      => 'nullable|numeric|min:0.01|max:2',
+            'qmDeadZone'         => 'nullable|numeric|min:0|max:1',
+        ]);
+
+        $data = [
+            'rock_id'           => $this->qmRockId,
+            'key'               => $this->qmKey,
+            'label'             => $this->qmLabel,
+            'direction'         => $this->qmDirection,
+            'unit'              => $this->qmUnit,
+            'default_target'    => $this->qmDefaultTarget !== '' ? (float) $this->qmDefaultTarget : null,
+            'default_tolerance' => $this->qmDefaultTolerance !== '' ? (float) $this->qmDefaultTolerance : 1.0,
+            'weight'            => $this->qmWeight !== '' ? (float) $this->qmWeight : 1.0,
+            'sensitivity'       => $this->qmSensitivity !== '' ? (float) $this->qmSensitivity : 0.5,
+            'dead_zone_pct'     => $this->qmDeadZone !== '' ? (float) $this->qmDeadZone : 0.3,
+        ];
+
+        if ($this->editQualityMetricId) {
+            $row = QualityMetricModel::find($this->editQualityMetricId);
+            if (!$row) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Показатель не найден']);
+                return;
+            }
+            $row->update($data);
+            $this->dispatch('notify', ['type' => 'success', 'message' => 'Показатель обновлён']);
+        } else {
+            $data['is_active'] = true;
+            $data['sort_order'] = (int) QualityMetricModel::max('sort_order') + 1;
+            QualityMetricModel::create($data);
+            $this->dispatch('notify', ['type' => 'success', 'message' => 'Показатель добавлен']);
+        }
+
+        QualityMetricsFacade::forgetCache();
+        $this->closeQualityMetricModal();
+    }
+
+    public function toggleQualityMetricActive(int $id): void
+    {
+        $row = QualityMetricModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $wasActive = (bool) $row->is_active;
+        $row->update(['is_active' => !$wasActive]);
+        QualityMetricsFacade::forgetCache();
+        $this->dispatch('notify', [
+            'type'    => $wasActive ? 'success' : 'info',
+            'message' => $wasActive
+                ? "Показатель «{$row->label}» скрыт"
+                : "Показатель «{$row->label}» активирован",
+        ]);
+    }
+
+    public function deleteQualityMetric(int $id): void
+    {
+        $row = QualityMetricModel::find($id);
+        if (!$row) {
+            return;
+        }
+        $label = $row->label;
+        $row->delete();
+        QualityMetricsFacade::forgetCache();
+        $this->dispatch('notify', ['type' => 'info', 'message' => "Показатель «{$label}» удалён"]);
     }
 
     // --- Категории заявок ---
@@ -718,6 +899,21 @@ class AdminPanel extends Component
                 } catch (\Throwable $e) {
                     $data['rockFallbackChains'] = RockFallbackChainModel::defaultRows();
                     $data['rockFallbackChainsReady'] = false;
+                }
+                // Показатели качества — per-rock: выбираем породу → её показатели.
+                $data['qualityControlRocks'] = Rock::orderBy('name_rock')->get();
+                $data['selectedQualityRock'] = $this->qmRockId ? Rock::find($this->qmRockId) : null;
+                try {
+                    if ($this->qmRockId) {
+                        $data['qualityMetrics'] = QualityMetricModel::where('rock_id', $this->qmRockId)
+                            ->orderBy('sort_order')->orderBy('id')->get();
+                    } else {
+                        $data['qualityMetrics'] = collect();
+                    }
+                    $data['qualityMetricsReady'] = true;
+                } catch (\Throwable $e) {
+                    $data['qualityMetrics'] = collect();
+                    $data['qualityMetricsReady'] = false;
                 }
                 $data['refCounts'] = [
                     'rocks'        => Rock::count(),

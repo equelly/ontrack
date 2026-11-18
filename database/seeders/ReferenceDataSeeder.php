@@ -34,6 +34,7 @@ class ReferenceDataSeeder extends Seeder
         $this->seedTripPauseTypes();
         $this->seedServicePostTypes();
         $this->seedBermRequestStatuses();
+        $this->seedQualityMetrics();
     }
 
     /**
@@ -175,5 +176,52 @@ class ReferenceDataSeeder extends Seeder
             );
         }
         $this->command->info('  ✓ berm_request_statuses — ' . count(BermRequestStatus::cases()) . ' значений');
+    }
+
+    /**
+     * quality_metrics — справочник показателей качества руды (per-rock).
+     *
+     * Дефолтные показатели fe + s привязываются к породе «руда» и включают ей
+     * мастер-переключатель quality_controlled. Источник дефолтов —
+     * App\Models\QualityMetric::defaultRows(), чтобы сидер и модель не расходились.
+     * Идемпотентно (updateOrInsert по паре rock_id + key).
+     *
+     * Если породы «руда» ещё нет в справочнике — пропуск с предупреждением
+     * (породы — пользовательские данные; запустите сидер после их заведения).
+     * На других карьерах админ добавляет fe_mag, au, moisture и т.п. для нужных пород.
+     */
+    private function seedQualityMetrics(): void
+    {
+        $рудаId = DB::table('rocks')->where('name_rock', 'руда')->value('id');
+
+        if (!$рудаId) {
+            $this->command->warn('  ⚠ quality_metrics: порода «руда» не найдена — пропускаю. Заведите породу и запустите сидер снова.');
+            return;
+        }
+
+        // Включаем контроль качества для «руды» (мастер-переключатель).
+        DB::table('rocks')->where('id', $рудаId)->update(['quality_controlled' => true]);
+
+        $rows = \App\Models\QualityMetric::defaultRows();
+        foreach ($rows as $i => $row) {
+            DB::table('quality_metrics')->updateOrInsert(
+                ['rock_id' => $рудаId, 'key' => $row->key],
+                [
+                    'rock_id'           => $рудаId,
+                    'key'               => $row->key,
+                    'label'             => $row->label,
+                    'direction'         => $row->direction,
+                    'unit'              => $row->unit,
+                    'default_target'    => $row->default_target,
+                    'default_tolerance' => $row->default_tolerance,
+                    'weight'            => $row->weight ?? 1.0,
+                    'sensitivity'       => $row->sensitivity ?? 0.5,
+                    'dead_zone_pct'     => $row->dead_zone_pct ?? 0.3,
+                    'is_active'         => true,
+                    'sort_order'        => $row->sort_order ?? $i,
+                ]
+            );
+        }
+        $this->command->info('  ✓ quality_metrics — ' . $rows->count() . ' значений (fe + s) для породы «руда», quality_controlled=true');
     }
 }

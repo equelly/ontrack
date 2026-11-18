@@ -463,6 +463,8 @@ class ExcavatorPanel extends Component
                 'load_volume' => $volume,
                 'loaded_at' => now(),
                 'rock_id' => $actualRock?->id,
+                // Снапшот качества забоя на момент погрузки (F_c) — для усреднения в зоне при разгрузке.
+                'quality_snapshot' => $this->miner?->quality_params,
             ]);
 
             // Проверяем: соответствует ли зона загруженной породе?
@@ -583,8 +585,10 @@ class ExcavatorPanel extends Component
                         $trip->update([
                             'load_volume' => $volume,
                             'loaded_at' => now(),
-                            'rock_id' => $actualRock->id,
+                            'rock_id' => $actualRock?->id,
                             'zone_id' => null,
+                            // Снапшот качества всё равно фиксируем — материал уже загружен.
+                            'quality_snapshot' => $this->miner?->quality_params,
                         ]);
 
                         if ($trip->miningOrder) {

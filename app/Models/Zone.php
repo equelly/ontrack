@@ -18,14 +18,20 @@ class Zone extends Model
         'volume',
         'capacity',
         'ship',
-        'delivery'
+        'delivery',
+        'target_quality',
+        'current_accumulated',
+        'accumulated_mass_t',
     ];
 
     protected $casts = [
         'volume' => 'decimal:2',
         'capacity' => 'decimal:2',
         'ship' => 'boolean',
-        'delivery' => 'boolean'
+        'delivery' => 'boolean',
+        'target_quality'      => 'array',
+        'current_accumulated' => 'array',
+        'accumulated_mass_t'  => 'decimal:2',
     ];
 
     protected static function boot()

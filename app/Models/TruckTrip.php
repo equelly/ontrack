@@ -22,6 +22,7 @@ class TruckTrip extends Model
         'unloading_started_at',
         'completed_at',
         'zone_id',
+        'quality_snapshot',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class TruckTrip extends Model
         'loaded_at'    => 'datetime',
         'unloading_started_at' => 'datetime',
         'completed_at' => 'datetime',
+        'quality_snapshot' => 'array',
     ];
 
     public function truck()

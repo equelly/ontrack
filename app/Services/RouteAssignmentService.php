@@ -14,6 +14,7 @@ use App\Events\DispatcherNotification;
 use App\Events\ExcavatorNotification;
 use App\Exceptions\NoRouteAvailableException;
 use App\Domain\RouteBlockReason;
+use App\Domain\QualityMetrics;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -456,6 +457,64 @@ class RouteAssignmentService
     }
 
     /**
+     * Эффективный вес маршрута для WRR с поправкой на качество (K_q).
+     *
+     * effective_weight = max(1, base_weight × K_q)
+     *
+     * K_q рассчитывается из пары (забой → зона) по показателям ПОРОДЫ РЕЙСА
+     * (per-rock): насколько забой двигает накопленное качество зоны к цели
+     * (см. QualityCalculator::computeKq).
+     *
+     * Мастер-переключатель rocks.quality_controlled: если порода рейса не
+     * контролируется по качеству (вскрыша, или флаг выключен) → K_q = 1,
+     * маршрутится как сегодня (только базовый WRR). Если у зоны нет target_quality
+     * или у забоя нет quality_params — тоже 1. Любая ошибка — fallback на базовый
+     * вес, чтобы качество никогда не ломало маршрутизацию.
+     */
+    protected function effectiveWeight(array $route): float
+    {
+        $baseWeight = $route['weight'] ?? ($route['order']->weight ?? 1);
+        $baseWeight = max(1, (float) $baseWeight);
+
+        try {
+            // rock_id рейса — определяет набор показателей (per-rock).
+            // Приоритет: явный rock_id маршрута → current_rock_id забоя.
+            $rockId = $route['rock_id']
+                ?? $route['order']->miner?->current_rock_id
+                ?? null;
+
+            if ($rockId === null || !QualityMetrics::isControlled((int) $rockId)) {
+                return $baseWeight;
+            }
+
+            $miner = $route['order']->miner ?? null;
+            $zone = $route['zone'] ?? null;
+            if (!$miner || !$zone) {
+                return $baseWeight;
+            }
+
+            $kq = $this->qualityCalculator()->computeKq(
+                $miner->quality_params ? (array) $miner->quality_params : null,
+                $zone->target_quality ? (array) $zone->target_quality : null,
+                $zone->current_accumulated ? (array) $zone->current_accumulated : null,
+                (int) $rockId
+            );
+
+            return max(1, $baseWeight * $kq);
+        } catch (\Throwable $e) {
+            Log::warning('effectiveWeight: K_q calc failed, using base weight', [
+                'error' => $e->getMessage(),
+            ]);
+            return $baseWeight;
+        }
+    }
+
+    protected function qualityCalculator(): QualityCalculator
+    {
+        return app(QualityCalculator::class);
+    }
+
+    /**
      * Выбор маршрута по Weighted WRR.
      *
      * Учитывает:
@@ -492,7 +551,8 @@ class RouteAssignmentService
         $scoredRoutes = array_map(function($route) use ($truck) {
             $order = $route['order'];
 
-            $baseScore = ($order->wrr_cursor ?? 0) / max($order->weight ?? 1, 1);
+            $effectiveWeight = $this->effectiveWeight($route);
+            $baseScore = ($order->wrr_cursor ?? 0) / $effectiveWeight;
             $loadingTimeSeconds = ($route['loading_time'] ?? 0) * 60;
 
             $lastAssigned = $order->last_assigned_at;
@@ -516,6 +576,7 @@ class RouteAssignmentService
                 'miner_name'        => $order->miner?->name_miner,
                 'wrr_cursor'        => $order->wrr_cursor ?? 0,
                 'weight'            => $order->weight ?? 1,
+                'effective_weight'  => round($effectiveWeight, 2),
                 'base_score'        => round($baseScore, 2),
                 'recent_penalty'    => round($recentPenalty, 2),
                 'empty_run_km'      => round($emptyRunKm, 2),
@@ -535,6 +596,7 @@ class RouteAssignmentService
                 'miner'             => $r['miner_name'] ?? ('#'.$r['miner_id']),
                 'cursor'            => $r['wrr_cursor'],
                 'weight'            => $r['weight'],
+                'eff_weight'        => $r['effective_weight'],
                 'base'              => $r['base_score'],
                 'recent_penalty'    => $r['recent_penalty'],
                 'empty_run_km'      => $r['empty_run_km'],
@@ -546,8 +608,8 @@ class RouteAssignmentService
 
         // Сортируем по общей сумме score
         usort($routes, function($a, $b) use ($truck) {
-            $baseScoreA = ($a['order']->wrr_cursor ?? 0) / max($a['weight'], 1);
-            $baseScoreB = ($b['order']->wrr_cursor ?? 0) / max($b['weight'], 1);
+            $baseScoreA = ($a['order']->wrr_cursor ?? 0) / $this->effectiveWeight($a);
+            $baseScoreB = ($b['order']->wrr_cursor ?? 0) / $this->effectiveWeight($b);
 
             // Динамическое время погрузки в секундах для каждого маршрута
             $loadingTimeSecondsA = $a['loading_time'] * 60;

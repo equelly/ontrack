@@ -59,13 +59,15 @@ class Miner extends Model
         'status_changed_at',
         'status_changed_by',
         'last_updated_at',
-        'last_updated_by'
+        'last_updated_by',
+        'quality_params',
     ];
 
     protected $casts = [
         'capacity_per_trip' => 'decimal:2',
         'last_updated_at' => 'datetime',
         'status_changed_at' => 'datetime',
+        'quality_params' => 'array',
     ];
 
     protected $attributes = [

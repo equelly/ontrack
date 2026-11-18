@@ -116,7 +116,15 @@ trait WithDumps
         } elseif (in_array($field, ['volume', 'capacity', 'name_zone'])) {
             $zone->$field = $value;
         } elseif ($field === 'rock_id') {
-            $zone->rocks()->sync([$value]);
+            // Зона не может быть без породы — пустое значение игнорируем,
+            // иначе sync([""]) падает с SQL ERROR invalid bigint: "" (Postgres).
+            if ($value === '' || $value === null || !is_numeric($value)) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Зона не может быть без породы — выберите породу.']);
+                $this->invalidateCache(['dumps']);
+                $this->invalidateLivewireCache(['dumps']);
+                return;
+            }
+            $zone->rocks()->sync([(int) $value]);
         }
 
         // Фиксируем, кто изменил зону

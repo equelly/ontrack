@@ -456,6 +456,107 @@
                     </div>
                 </section>
 
+                {{-- Показатели качества руды (per-rock CRUD, таблица quality_metrics) --}}
+                <section class="bg-white rounded-xl border-2 border-sky-300 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-sky-50">
+                        <h3 class="font-semibold text-gray-800 uppercase text-sm">Показатели качества руды <span class="text-xs font-normal text-gray-500 normal-case">· per-rock</span></h3>
+                        <p class="text-xs text-gray-500 mt-0.5">У каждой породы — свой набор показателей. Выберите породу, включите контроль качества, затем добавляйте/изменяйте/отключайте показатели. Вскрыша без показателей → качество не учитывается (маршрутизация как обычно). «Направление»: полезный компонент (больше = лучше) или вредная примесь (меньше = лучше). «Важность» — вес показателя в общем коэффициенте (Fe=3, S=1 → Fe весомее втрое). «Чувствительность» — сила реакции на отклонение (0.1 = вялая, 1.0 = резкая). «Мёртвая зона» — меньшие отклонения игнорируются, чтобы не «дёргать» приоритет на мелких колебаниях.</p>
+                    </div>
+
+                    {{-- Селектор породы + мастер-переключатель quality_controlled --}}
+                    <div class="px-5 py-3 border-b bg-white flex flex-wrap items-center gap-3">
+                        <label class="text-sm font-semibold text-gray-700">Порода:</label>
+                        <select wire:model.live="qmRockId" class="border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm min-w-[220px]">
+                            <option value="">— выберите породу —</option>
+                            @foreach($qualityControlRocks as $rock)
+                                <option value="{{ $rock->id }}">{{ $rock->name_rock }}{{ $rock->quality_controlled ? ' ✓' : '' }}</option>
+                            @endforeach
+                        </select>
+                        @if($selectedQualityRock)
+                            <button wire:click="toggleRockQualityControlled({{ $selectedQualityRock->id }})"
+                                class="px-3 py-2 rounded-md font-semibold uppercase text-xs whitespace-nowrap {{ $selectedQualityRock->quality_controlled ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-emerald-600 text-white hover:bg-emerald-700' }}">
+                                {{ $selectedQualityRock->quality_controlled ? 'Выключить контроль' : 'Включить контроль качества' }}
+                            </button>
+                            @if($selectedQualityRock->quality_controlled)
+                                <span class="text-xs text-emerald-600 font-semibold">✓ Контроль включён — K_q применяется</span>
+                            @else
+                                <span class="text-xs text-gray-400">Контроль выключен — K_q = 1 для этой породы</span>
+                            @endif
+                        @endif
+                    </div>
+
+                    @if(empty($qualityMetricsReady))
+                    <div class="bg-amber-50 border-l-4 border-amber-500 p-3 text-sm text-amber-800">
+                        Таблица <code>quality_metrics</code> ещё не создана. Выполните <code class="bg-amber-100 px-1 rounded">php artisan migrate</code>.
+                    </div>
+                    @endif
+
+                    @if($selectedQualityRock && $selectedQualityRock->quality_controlled && !empty($qualityMetricsReady))
+                        <div class="px-5 py-3 border-b bg-sky-50 flex justify-end">
+                            <button wire:click="openCreateQualityMetricModal"
+                                class="px-3 py-2 bg-sky-600 text-white rounded-md font-semibold uppercase text-xs hover:bg-sky-700 whitespace-nowrap">
+                                + Добавить показатель для «{{ $selectedQualityRock->name_rock }}»
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 border-b">
+                                    <tr>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Ключ</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Подпись</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Направление</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Ед.</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Цель (дефолт)</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Коридор ±</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600" title="Вес показателя в общем коэффициенте (1 = равный с другими, 3 = втрое важнее)">Важность</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600" title="Сила реакции на отклонение (0.1 = вялая, 1.0 = резкая)">Чувствит.</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600" title="Меньшие отклонения игнорируются (доля коридора, 0.3 = 30%)">Мёртвая зона</th>
+                                        <th class="text-left p-3 font-semibold text-gray-600">Активен</th>
+                                        <th class="text-right p-3 font-semibold text-gray-600">Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($qualityMetrics as $row)
+                                        <tr class="border-b hover:bg-slate-50 {{ !$row->is_active ? 'opacity-50' : '' }}">
+                                            <td class="p-3"><code class="px-2 py-0.5 bg-sky-100 text-sky-700 rounded font-semibold">{{ $row->key }}</code></td>
+                                            <td class="p-3 text-gray-800">{{ $row->label }}</td>
+                                            <td class="p-3">
+                                                @if($row->direction === 'maximize')
+                                                    <span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs">↑ больше = лучше</span>
+                                                @else
+                                                    <span class="px-2 py-0.5 bg-rose-100 text-rose-700 rounded text-xs">↓ меньше = лучше</span>
+                                                @endif
+                                            </td>
+                                            <td class="p-3 text-gray-600">{{ $row->unit }}</td>
+                                            <td class="p-3 text-gray-700">{{ $row->default_target !== null ? $row->default_target : '—' }}</td>
+                                            <td class="p-3 text-gray-700">{{ $row->default_tolerance }}</td>
+                                            <td class="p-3 text-gray-700" title="Вес показателя в общем коэффициенте (1 = равный, 3 = втрое важнее)">{{ $row->weight ?? 1 }}</td>
+                                            <td class="p-3 text-gray-700" title="Сила реакции на отклонение (0.1 = вялая, 1.0 = резкая)">{{ $row->sensitivity ?? 0.5 }}</td>
+                                            <td class="p-3 text-gray-700" title="Меньшие отклонения игнорируются (доля коридора)">{{ round(($row->dead_zone_pct ?? 0.3) * 100) }}%</td>
+                                            <td class="p-3">
+                                                @if($row->is_active)<span class="text-emerald-600 font-semibold text-xs">✓ Активен</span>@else<span class="text-red-500 font-semibold text-xs">✗ Скрыт</span>@endif
+                                            </td>
+                                            <td class="p-3 text-right whitespace-nowrap">
+                                                <button wire:click="openEditQualityMetricModal({{ $row->id }})" class="text-blue-600 hover:text-blue-800 text-xs font-semibold mr-2">Изменить</button>
+                                                <button wire:click="toggleQualityMetricActive({{ $row->id }})" class="text-xs font-semibold mr-2 {{ $row->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">{{ $row->is_active ? 'Скрыть' : 'Показать' }}</button>
+                                                <button wire:click="deleteQualityMetric({{ $row->id }})" wire:confirm="Удалить показатель «{{ $row->label }}»?" class="text-red-500 hover:text-red-700 text-xs font-semibold">Удалить</button>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="11" class="p-6 text-center text-gray-400">У породы «{{ $selectedQualityRock->name_rock }}» нет показателей. Нажмите «Добавить показатель».</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    @elseif($selectedQualityRock)
+                        <div class="p-6 text-center text-sm text-gray-500">
+                            Контроль качества выключен для породы «{{ $selectedQualityRock->name_rock }}». Включите его кнопкой выше, чтобы настраивать показатели.
+                        </div>
+                    @else
+                        <div class="p-6 text-center text-sm text-gray-400">Выберите породу выше, чтобы управлять её показателями качества.</div>
+                    @endif
+                </section>
+
                 {{-- Категории заявок --}}
                 <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
                     <div class="px-5 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
@@ -832,6 +933,123 @@
                 <button wire:click="saveRockFallbackChain" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
                     <span wire:loading.class="invisible">{{ $editFallbackId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    {{-- === МОДАЛКА ПОКАЗАТЕЛЯ КАЧЕСТВА === --}}
+    @if($showQualityMetricModal)
+    <div class="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+         x-data="{ open: true }" x-show="open"
+         x-on:keydown.escape.window="$wire.closeQualityMetricModal()">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh] overflow-hidden">
+            <div class="px-5 py-3 bg-gradient-to-r from-sky-600 to-blue-600 text-white shrink-0">
+                <h3 class="font-bold text-lg">{{ $editQualityMetricId ? 'Редактировать показатель качества' : 'Новый показатель качества' }}</h3>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto min-h-0">
+                @if($selectedQualityRock)
+                <div class="bg-sky-50 border border-sky-200 rounded-md px-3 py-2 text-sm">
+                    <span class="text-gray-500">Порода показателя:</span>
+                    <span class="font-semibold text-sky-700">{{ $selectedQualityRock->name_rock }}</span>
+                    <span class="text-xs text-gray-400 ml-2">(показатель привязан к этой породе — per-rock)</span>
+                </div>
+                @endif
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Ключ (машинный)</label>
+                        <input type="text" wire:model="qmKey" placeholder="fe, s, fe_mag, au"
+                               class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm font-mono">
+                        <p class="text-xs text-gray-400 mt-1">Только [a-z][a-z0-9_]*. Совпадает с ключами в miner.quality_params / zone.target_quality.</p>
+                        @error('qmKey') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Подпись</label>
+                        <input type="text" wire:model="qmLabel" placeholder="Железо общее (Fe)"
+                               class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                        @error('qmLabel') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Направление</label>
+                        <select wire:model="qmDirection" class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                            <option value="maximize">↑ Полезный компонент (больше = лучше)</option>
+                            <option value="minimize">↓ Вредная примесь (меньше = лучше)</option>
+                        </select>
+                        <p class="text-xs text-gray-400 mt-1">Железо (Fe), магнетит — полезные; сера (S), влажность — примеси.</p>
+                        @error('qmDirection') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Ед.</label>
+                        <input type="text" wire:model="qmUnit" placeholder="%, г/т"
+                               class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                        @error('qmUnit') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">Цель (дефолт)</label>
+                        <input type="text" inputmode="decimal" wire:model="qmDefaultTarget" placeholder="34.5"
+                               class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                        <p class="text-xs text-gray-400 mt-1">Подсказка для новых зон.</p>
+                        @error('qmDefaultTarget') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Допуск ± (от цели)</label>
+                    <input type="text" inputmode="decimal" wire:model="qmDefaultTolerance" placeholder="1.0"
+                           class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                    <p class="text-xs text-gray-400 mt-1">Полуширина коридора в единицах показателя (Fe ±1%, S ±0.1%). Под капотом: мастер задаёт только цель, а коридор берётся отсюда.</p>
+                    @error('qmDefaultTolerance') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                {{-- Per-component настройка реакции на отклонение качества --}}
+                <div class="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
+                    <p class="text-xs font-semibold text-gray-600 uppercase">Реакция на отклонение качества</p>
+                    <p class="text-xs text-gray-500">Задаёт администратор; мастер не видит. Определяет, как сильно меняется приоритет забоя при отклонении накопленного в зоне от цели.</p>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Важность показателя</label>
+                            <input type="text" inputmode="decimal" wire:model="qmWeight" placeholder="1.0"
+                                   class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                            <p class="text-xs text-gray-400 mt-1">Вес в общем коэффициенте. 1 = равный с другими, 3 = втрое важнее (Fe=3, S=1).</p>
+                            @error('qmWeight') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Чувствительность</label>
+                            <input type="text" inputmode="decimal" wire:model="qmSensitivity" placeholder="0.5"
+                                   class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                            <p class="text-xs text-gray-400 mt-1">Сила реакции на отклонение. 0.1 = вялая, 1.0 = резкая. Больше — сильнее буст/штраф.</p>
+                            @error('qmSensitivity') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Мёртвая зона, % от коридора</label>
+                            <input type="text" inputmode="decimal" wire:model="qmDeadZone" placeholder="0.3"
+                                   class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm">
+                            <p class="text-xs text-gray-400 mt-1">Доля коридора (0.3 = 30%). Меньшие отклонения игнорируются — приоритет не меняется.</p>
+                            @error('qmDeadZone') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 flex justify-end gap-3 shrink-0">
+                <button wire:click="closeQualityMetricModal"
+                    class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
+                    Отмена
+                </button>
+                <button wire:click="saveQualityMetric" wire:loading.attr="disabled"
+                    class="relative inline-flex items-center justify-center px-4 py-2 bg-sky-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-sky-700 transition whitespace-nowrap min-w-[110px]">
+                    <span wire:loading.class="invisible">{{ $editQualityMetricId ? 'Сохранить' : 'Создать' }}</span>
                     <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

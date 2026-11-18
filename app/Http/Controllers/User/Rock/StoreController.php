@@ -12,6 +12,7 @@ class StoreController extends Controller
     {
         $data = $request->validate([
             'name_rock' => 'required|string|max:255|unique:rocks,name_rock',
+            'density'   => 'required|numeric|min:0.1|max:10',
         ]);
 
         $rock = Rock::create($data);

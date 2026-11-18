@@ -63,6 +63,7 @@
                         <tr>
                             <th>ID</th>
                             <th>Порода</th>
+                            <th>Плотность, т/м³</th>
                             <th>Забои</th>
                             <th>Зоны</th>
                             <th>Статус</th>
@@ -79,6 +80,16 @@
                                 <td>{{ $rock->id }}</td>
                                 <td>
                                     <strong>{{ $rock->name_rock }}</strong>
+                                </td>
+                                <td>
+                                    <form action="{{ route('rocks.update', $rock->id) }}" method="POST" class="d-flex align-items-center gap-1">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="number" step="0.001" min="0.1" max="10" name="density" value="{{ $rock->density ?? '' }}" class="form-control form-control-sm" style="width:85px" placeholder="т/м³" required title="Плотность, т/м³ — нажмите сохранить">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Сохранить плотность">
+                                            <i class="fas fa-save"></i>
+                                        </button>
+                                    </form>
                                 </td>
                                 <td>
                                     @if($rock->miners_count > 0)

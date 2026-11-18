@@ -32,6 +32,15 @@
                             @enderror
                         </div>
 
+                        <div class="mb-3">
+                            <label class="form-label">Плотность, т/м³ *</label>
+                            <input type="number" step="0.001" min="0.1" max="10" name="density" value="{{ old('density') }}" class="form-control" required placeholder="Например: 2.70">
+                            <small class="form-text text-muted">Объёмная плотность породы — для пересчёта объёма (м³) в массу (т). Руда ≈ 3.3–3.8, вскрыша ≈ 2.0–2.7.</small>
+                            @error('density')
+                                <small class="text-danger">{{ $message }}</small>
+                            @enderror
+                        </div>
+
                         <div class="alert alert-info">
                             <i class="fas fa-info-circle me-2"></i>
                             После создания породы не забудьте:

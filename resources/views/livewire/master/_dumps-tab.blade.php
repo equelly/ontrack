@@ -84,7 +84,7 @@
                                         $fillPercent = $zone->capacity > 0 ? min($zone->volume / $zone->capacity * 100, 100) : 0;
                                         $currentRockId = $zone->rocks->first()?->id;
                                     @endphp
-                                <tr class="border-b {{ !$zone->delivery ? 'opacity-50 bg-slate-50' : '' }}">
+                                <tr wire:key="zone-{{ $zone->id }}" class="border-b {{ !$zone->delivery ? 'opacity-50 bg-slate-50' : '' }}">
                                     <td class="p-2">
                                         <input type="text" wire:change="updateZoneField({{ $zone->id }}, 'name_zone', $event.target.value)" value="{{ $zone->name_zone }}" class="border-gray-300 rounded-md text-sm py-1 w-full">
                                         <div class="flex items-center gap-2">
@@ -93,12 +93,18 @@
                                                 </div>
                                                 <span class="text-xs text-gray-500">{{ round($fillPercent) }}%</span>
                                             </div>
+                                        <button wire:click="openZoneQualityModal({{ $zone->id }})" class="mt-1 text-xs font-semibold uppercase text-sky-600 hover:text-sky-800 whitespace-nowrap" title="Целевое качество зоны (per-rock)">
+                                            <i class="fas fa-bullseye mr-0.5"></i> Целевое качество
+                                            @php $tq = is_array($zone->target_quality) ? $zone->target_quality : []; @endphp
+                                            @if(!empty($tq)) <span class="text-gray-400 normal-case">· {{ count($tq) }}</span> @endif
+                                        </button>
                                     </td>
                                     <td class="p-2">
-                                        <select wire:change="updateZoneField({{ $zone->id }}, 'rock_id', $event.target.value)" class="border-gray-300 rounded-md text-sm py-1 w-full">
-                                            <option value="">Не указана</option>
+                                        <select wire:key="zr-{{ $zone->id }}-{{ $zone->rocks->first()?->id ?? 0 }}"
+                                                wire:change="updateZoneField({{ $zone->id }}, 'rock_id', $event.target.value)"
+                                                class="border-gray-300 rounded-md text-sm py-1 w-full">
                                             @foreach($rocks as $rock)
-                                                <option wire:key="rock-{{ $loop->iteration }}" value="{{ $rock->id }}" @if($zone->rocks->first()?->id == $rock->id) selected @endif>{{ $rock->name_rock }}</option>
+                                                <option value="{{ $rock->id }}" @if($zone->rocks->first()?->id == $rock->id) selected @endif>{{ $rock->name_rock }}</option>
                                             @endforeach
                                         </select>
                                     </td>

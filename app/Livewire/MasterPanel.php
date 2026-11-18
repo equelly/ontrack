@@ -17,6 +17,7 @@ use App\Livewire\Traits\Master\WithRocks;
 use App\Livewire\Traits\Master\WithDumps;
 use App\Livewire\Traits\Master\WithEvents;
 use App\Livewire\Traits\Master\WithSettings;
+use App\Livewire\Traits\Master\WithQuality;
 
 
 #[Layout('components.layouts.app')]
@@ -34,6 +35,7 @@ class MasterPanel extends Component
     use WithDumps;
     use WithEvents;
     use WithSettings;
+    use WithQuality;
 
     public $shift;
 

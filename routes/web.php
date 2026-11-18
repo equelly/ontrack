@@ -126,6 +126,7 @@ Route::group(['namespace'=>'App\Http\Controllers\User', 'prefix'=>'user', 'middl
         Route::get('/rocks', 'IndexController')->name('rocks.index');
         Route::get('/rocks/create', 'CreateController')->name('rocks.create');
         Route::post('/rocks', 'StoreController')->name('rocks.store');
+        Route::patch('/rocks/{rock}', 'UpdateController')->name('rocks.update');
         Route::delete('/rocks/{rock}', 'DestroyController')->name('rocks.destroy');
     });
         // РОУТЫ ДЛЯ РАСПРЕДЕЛЕНИЯ
