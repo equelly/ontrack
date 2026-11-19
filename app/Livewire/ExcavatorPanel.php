@@ -360,7 +360,7 @@ class ExcavatorPanel extends Component
                 $this->loadMinerData();
 
                 $this->dispatch('notify', [
-                    'type' => in_array($status, Miner::STATUSES_DELAYED) ? 'warning' : 'success',
+                    'type' => in_array($status, \App\Domain\MinerStatus::delayedStatuses()) ? 'warning' : 'success',
                     'message' => $result['message'],
                 ]);
             } else {

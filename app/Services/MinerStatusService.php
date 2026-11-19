@@ -233,7 +233,7 @@ class MinerStatusService
         }
 
         // Для плановых остановок — проверяем возможность
-        if (in_array($newStatus, Miner::plannedDelayStatuses()) && !$force) {
+        if (in_array($newStatus, \App\Domain\MinerStatus::plannedDelayStatuses()) && !$force) {
             $safetyCheck = $this->canSafelyStop($miner);
 
             if (!$safetyCheck['safe']) {
@@ -258,11 +258,11 @@ class MinerStatusService
 
         DB::transaction(function () use ($miner, $newStatus, $oldStatus, $changedBy) {
             // Управляем записями пауз
-            if ($oldStatus === Miner::STATUS_ACTIVE && in_array($newStatus, Miner::delayedStatuses())) {
+            if ($oldStatus === Miner::STATUS_ACTIVE && in_array($newStatus, \App\Domain\MinerStatus::delayedStatuses())) {
                 $this->startPause($miner, $newStatus, $changedBy);
-            } elseif (in_array($oldStatus, Miner::delayedStatuses()) && $newStatus === Miner::STATUS_ACTIVE) {
+            } elseif (in_array($oldStatus, \App\Domain\MinerStatus::delayedStatuses()) && $newStatus === Miner::STATUS_ACTIVE) {
                 $this->endPause($miner, $changedBy);
-            } elseif (in_array($oldStatus, Miner::delayedStatuses()) && in_array($newStatus, Miner::delayedStatuses())) {
+            } elseif (in_array($oldStatus, \App\Domain\MinerStatus::delayedStatuses()) && in_array($newStatus, \App\Domain\MinerStatus::delayedStatuses())) {
                 $this->endPause($miner, $changedBy);
                 $this->startPause($miner, $newStatus, $changedBy);
             }
@@ -281,7 +281,7 @@ class MinerStatusService
             }
 
             // Деактивируем маршруты забоя при любой остановке
-            if (in_array($newStatus, Miner::delayedStatuses())) {
+            if (in_array($newStatus, \App\Domain\MinerStatus::delayedStatuses())) {
                 $this->deactivateRoutes($miner);
 
                 // Запускаем полную оптимизацию маршрутов
@@ -302,7 +302,7 @@ class MinerStatusService
             // При поломке водителей уведомляет redirectTrucksOnBreakdown()
             // отдельными событиями (route_reassigned / loading_cancelled /
             // route_cancelled / continue_to_unload) — там логика другая.
-            if (in_array($newStatus, Miner::plannedDelayStatuses())) {
+            if (in_array($newStatus, \App\Domain\MinerStatus::plannedDelayStatuses())) {
                 $this->notifyTrucksOnPlannedStop($miner, $newStatus);
             }
 
@@ -709,7 +709,7 @@ class MinerStatusService
      */
     protected function notifyDispatcher(Miner $miner, string $oldStatus, string $newStatus): void
     {
-        $event = in_array($newStatus, Miner::delayedStatuses()) ? 'miner_delayed' : 'miner_resumed';
+        $event = in_array($newStatus, \App\Domain\MinerStatus::delayedStatuses()) ? 'miner_delayed' : 'miner_resumed';
 
         event(new DispatcherNotification(
             0,

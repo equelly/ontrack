@@ -127,7 +127,7 @@ trait WithMiners
                 $this->loadData();
 
                 $this->dispatch('notify', [
-                    'type' => in_array($this->editMinerStatusNew, Miner::STATUSES_DELAYED) ? 'warning' : 'success',
+                    'type' => in_array($this->editMinerStatusNew, \App\Domain\MinerStatus::delayedStatuses()) ? 'warning' : 'success',
                     'message' => "Статус забоя {$miner->name_miner}: {$miner->getStatusLabel()}",
                 ]);
 
