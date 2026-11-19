@@ -83,6 +83,10 @@
                                     @php
                                         $fillPercent = $zone->capacity > 0 ? min($zone->volume / $zone->capacity * 100, 100) : 0;
                                         $currentRockId = $zone->rocks->first()?->id;
+                                        // Кнопка «Цель» — только для пород с показателями качества;
+                                        // у вскрыши/нерудных без метрик цели нет (K_q = 1).
+                                        $zoneRockHasMetrics = $currentRockId
+                                            && \App\Domain\QualityMetrics::metricsForRock((int) $currentRockId)->isNotEmpty();
                                     @endphp
                                 <tr wire:key="zone-{{ $zone->id }}" class="border-b {{ !$zone->delivery ? 'opacity-50 bg-slate-50' : '' }}">
                                     <td class="p-2">
@@ -93,11 +97,13 @@
                                                 </div>
                                                 <span class="text-xs text-gray-500">{{ round($fillPercent) }}%</span>
                                             </div>
-                                        <button wire:click="openZoneQualityModal({{ $zone->id }})" class="mt-1 text-xs font-semibold uppercase text-sky-600 hover:text-sky-800 whitespace-nowrap" title="Целевое качество зоны (per-rock)">
+                                        @if($zoneRockHasMetrics)
+                                            <button wire:click="openZoneQualityModal({{ $zone->id }})" class="mt-1 text-xs font-semibold uppercase text-sky-600 hover:text-sky-800 whitespace-nowrap" title="Целевое качество зоны (per-rock)">
                                             <i class="fas fa-bullseye mr-0.5"></i> Целевое качество
-                                            @php $tq = is_array($zone->target_quality) ? $zone->target_quality : []; @endphp
-                                            @if(!empty($tq)) <span class="text-gray-400 normal-case">· {{ count($tq) }}</span> @endif
-                                        </button>
+                                                @php $tq = is_array($zone->target_quality) ? $zone->target_quality : []; @endphp
+                                                @if(!empty($tq)) <span class="text-gray-400 normal-case">· {{ count($tq) }}</span> @endif
+                                            </button>
+                                        @endif
                                     </td>
                                     <td class="p-2">
                                         <select wire:key="zr-{{ $zone->id }}-{{ $zone->rocks->first()?->id ?? 0 }}"

@@ -493,8 +493,12 @@ class RouteAssignmentService
                 return $baseWeight;
             }
 
+            // Селективная выемка: F_c берётся per-rock — для породы рейса,
+            // а не плоско из miners.quality_params (кэша текущей породы).
+            $minerParams = $miner->getQualityParamsForRock((int) $rockId);
+
             $kq = $this->qualityCalculator()->computeKq(
-                $miner->quality_params ? (array) $miner->quality_params : null,
+                is_array($minerParams) ? $minerParams : null,
                 $zone->target_quality ? (array) $zone->target_quality : null,
                 $zone->current_accumulated ? (array) $zone->current_accumulated : null,
                 (int) $rockId

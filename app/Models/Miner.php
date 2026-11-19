@@ -91,6 +91,39 @@ class Miner extends Model
         return $this->belongsTo(Rock::class, 'current_rock_id');
     }
 
+    /**
+     * Per-rock параметры качества забоя (селективная выемка).
+     * Источник истины для F_c по каждой породе, которую добывает забой.
+     */
+    public function rockQuality()
+    {
+        return $this->hasMany(\App\Models\MinerRockQuality::class, 'miner_id');
+    }
+
+    /**
+     * Параметры качества F_c забоя для конкретной породы.
+     *
+     * Селективная выемка: один забой добывает несколько пород, содержание
+     * компонентов у них разное. Берём из miner_rock_quality; если записи нет —
+     * fallback на miners.quality_params (денормализованный кэш текущей породы),
+     * что сохраняет обратную совместимость с забоями до миграции.
+     *
+     * @return array|null {"fe": 38.5, "s": 0.12} или null
+     */
+    public function getQualityParamsForRock(int $rockId): ?array
+    {
+        $row = $this->rockQuality()->where('rock_id', $rockId)->first();
+        if ($row && is_array($row->quality_params)) {
+            return $row->quality_params;
+        }
+
+        if ($rockId === (int) $this->current_rock_id && is_array($this->quality_params)) {
+            return $this->quality_params;
+        }
+
+        return null;
+    }
+
     public function orders()
     {
         return $this->hasMany(MiningOrder::class, 'miner_id');

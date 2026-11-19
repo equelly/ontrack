@@ -9,9 +9,12 @@ use App\Domain\QualityMetrics;
 /**
  * Per-rock-aware формы ввода значений качества (для MasterPanel):
  *
- *  - Забой: modal «Параметры качества забоя» — селектор породы + поля значений
- *    ТОЛЬКО для метрик этой породы (fe, s, …). Сохраняет miner.current_rock_id
- *    и miner.quality_params = {"fe": 38.5, "s": 0.12}.
+ *  - Забой: modal «Параметры качества забоя» — селектор породы (ТОЛЬКО породы
+ *    с показателями) + поля F_c для метрик этой породы. СЕЛЕКТИВНАЯ ВЫЕМКА:
+ *    один забой добывает несколько пород, F_c хранится per-rock в
+ *    miner_rock_quality (Miner::getQualityParamsForRock). miners.quality_params
+ *    — денормализованный кэш текущей породы. current_rock_id выбирает
+ *    экскаваторщик; модалка его не меняет (кроме первого ввода новому забою).
  *
  *  - Зона: modal «Целевое качество зоны» — только ЦЕЛЬ по каждой метрике
  *    (maximize → target, minimize → max). Коридор (tolerance) под капотом —
@@ -95,7 +98,10 @@ trait WithQuality
         $existing = [];
         if ($this->qualityMinerId) {
             $miner = Miner::find($this->qualityMinerId);
-            $existing = $miner && is_array($miner->quality_params) ? $miner->quality_params : [];
+            $existing = $miner ? ($miner->getQualityParamsForRock((int) $this->qualityMinerRockId) ?? []) : [];
+            if (!is_array($existing)) {
+                $existing = [];
+            }
         }
 
         foreach (QualityMetrics::metricsForRock((int) $this->qualityMinerRockId) as $key => $m) {
@@ -134,17 +140,35 @@ trait WithQuality
             }
         }
 
-        $miner->update([
-            'current_rock_id' => $this->qualityMinerRockId,
-            'quality_params'  => $params ?: null,
-            'last_updated_by' => auth()->id(),
-        ]);
+        // 1. Per-rock хранилище (селективная выемка) — источник истины для F_c.
+        //    Одновременно включаем породу в набор забоя (miner_rock), чтобы
+        //    экскаваторщик мог переключить на неё current_rock в своей панели.
+        $miner->rocks()->syncWithoutDetaching([(int) $this->qualityMinerRockId]);
+        $miner->rockQuality()->updateOrCreate(
+            ['rock_id' => (int) $this->qualityMinerRockId],
+            ['quality_params' => $params ?: null]
+        );
 
+        // 2. miners.quality_params — денормализованный кэш ТОЛЬКО для текущей
+        //    породы (current_rock_id). current_rock_id не меняем, если уже задан
+        //    (его выбирает экскаваторщик); задаём лишь при первом вводе, чтобы
+        //    новый забой сразу мог работать.
+        $update = ['last_updated_by' => auth()->id()];
+        if ($miner->current_rock_id === null) {
+            $update['current_rock_id'] = (int) $this->qualityMinerRockId;
+            $update['quality_params']  = $params ?: null;
+        } elseif ((int) $miner->current_rock_id === (int) $this->qualityMinerRockId) {
+            $update['quality_params'] = $params ?: null;
+        }
+        $miner->update($update);
+
+        $rockName = \App\Models\Rock::find((int) $this->qualityMinerRockId)?->name_rock ?? '';
         $this->invalidateLivewireCache(['miners']);
         $this->dispatch('notify', [
             'type'    => 'success',
-            'message' => "Параметры качества забоя «{$miner->name_miner}» сохранены"
-                . (empty($params) ? ' (без показателей — K_q = 1)' : ''),
+            'message' => "Параметры качества забоя «{$miner->name_miner}»"
+                . ($rockName !== '' ? " для породы «{$rockName}»" : '')
+                . " сохранены" . (empty($params) ? ' (без показателей — K_q = 1)' : ''),
         ]);
         $this->closeMinerQualityModal();
     }

@@ -1,4 +1,4 @@
-        <div wire:key="tab-miners" class="mt-4 space-y-4">
+<div wire:key="tab-miners" class="mt-4 space-y-4">
             {{-- Форма добавления экскаватора (забоя) --}}
             <div class="bg-white p-4 rounded-xl border shadow-sm">
                 <h3 class="text-sm font-bold text-gray-700 uppercase mb-3 flex items-center gap-2">
@@ -60,11 +60,18 @@
                             <div class="flex justify-between items-center">
                                 <span class="font-medium text-gray-800">{{ $miner->name_miner }}</span>
                                 <div class="flex gap-3 items-center">
+                                    @php
+                                        $minerRock = $miner->currentRock;
+                                        // Кнопка «Качество» — только для пород с показателями;
+                                        // у вскрыши/нерудных без метрик F_c не задаётся (K_q = 1).
+                                        $minerRockHasMetrics = $minerRock
+                                            && \App\Domain\QualityMetrics::metricsForRock((int) $minerRock->id)->isNotEmpty();
+                                    @endphp
                                     <span class="text-xs text-gray-400">
-                                        @if($miner->currentRock)
-                                            {{ $miner->currentRock->name_rock }}
+                                        @if($minerRock)
+                                            {{ $minerRock->name_rock }}
                                             @php $qp = is_array($miner->quality_params) ? $miner->quality_params : []; @endphp
-                                            @if(!empty($qp))
+                                            @if($minerRockHasMetrics && !empty($qp))
                                                 <span class="text-gray-300">·</span>
                                                 <span class="text-emerald-600" title="{{ json_encode($qp) }}">{{ count($qp) }} пок.</span>
                                             @endif
@@ -72,9 +79,11 @@
                                             <span class="text-amber-500">порода не задана</span>
                                         @endif
                                     </span>
-                                    <button wire:click="openMinerQualityModal({{ $miner->id }})" class="text-emerald-600 hover:text-emerald-700 text-xs font-semibold uppercase whitespace-nowrap" title="Параметры качества забоя (per-rock)">
-                                        Качество <i class="fas fa-flask ml-0.5"></i>
-                                    </button>
+                                    @if($minerRockHasMetrics)
+                                        <button wire:click="openMinerQualityModal({{ $miner->id }})" class="text-emerald-600 hover:text-emerald-700 text-xs font-semibold uppercase whitespace-nowrap" title="Параметры качества забоя (per-rock)">
+                                            Качество <i class="fas fa-flask ml-0.5"></i>
+                                        </button>
+                                    @endif
                                     <button wire:click="editMinerDistances({{ $miner->id }})" class="text-blue-500 hover:text-blue-700 text-xs font-semibold uppercase">
                                         Расстояния <i class="fas fa-route ml-1"></i>
                                     </button>

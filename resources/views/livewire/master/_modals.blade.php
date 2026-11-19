@@ -311,13 +311,18 @@
         <form wire:submit.prevent="saveMinerQuality" class="px-5 py-4 space-y-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Порода забоя</label>
+                @php
+                    $qualityMinerRocks = \App\Models\Rock::where('quality_controlled', true)
+                        ->orderBy('name_rock')->get()
+                        ->filter(fn($r) => \App\Domain\QualityMetrics::metricsForRock($r->id)->isNotEmpty());
+                @endphp
                 <select wire:model.live="qualityMinerRockId" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     <option value="">— выберите породу —</option>
-                    @foreach(\App\Models\Rock::orderBy('name_rock')->get() as $rock)
-                        <option wire:key="qr-{{ $loop->iteration }}" value="{{ $rock->id }}">{{ $rock->name_rock }}{{ $rock->quality_controlled ? ' ✓' : '' }}</option>
+                    @foreach($qualityMinerRocks as $rock)
+                        <option wire:key="qr-{{ $rock->id }}" value="{{ $rock->id }}">{{ $rock->name_rock }}</option>
                     @endforeach
                 </select>
-                <p class="mt-1 text-xs text-gray-500">Показатели выводятся только для этой породы (per-rock). Вскрыша без показателей → K_q = 1.</p>
+                <p class="mt-1 text-xs text-gray-500">В списке только породы с показателями качества. Селективная выемка: задайте F_c для каждой породы забоя отдельно — экскаваторщик переключает текущую породу в своей панели.</p>
             </div>
 
             @if($qualityMinerRockId)
@@ -361,7 +366,7 @@
     </div>
 </div>
 
-{{-- Модалка «Целевое качество породы» (per-rock: target для maximize / max для minimize; коридор под капотом) --}}
+{{-- Модалка «Целевое качество зоны» (per-rock: target для maximize / max для minimize; коридор под капотом) --}}
 <div
     x-data="{ open: @entangle('showZoneQualityModal') }"
     x-show="open"
@@ -377,7 +382,7 @@
             <div class="flex items-center gap-2">
                 <i class="fas fa-bullseye text-xl"></i>
                 <div>
-                    <h3 class="text-base font-semibold">Целевое качество породы</h3>
+                    <h3 class="text-base font-semibold">Целевое качество зоны</h3>
                     <p class="text-xs text-white/90">{{ $qualityZoneName }}</p>
                 </div>
             </div>
