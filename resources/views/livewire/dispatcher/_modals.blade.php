@@ -95,6 +95,8 @@
                                 ['Поломок ТС',     $t['breakdowns_truck'] ?? 0,   'fa-wrench',      'text-red-600'],
                                 ['Поломок забоев', $t['breakdowns_miner'] ?? 0,   'fa-mountain',    'text-red-600'],
                                 ['Задержек ТС',    $t['delays'] ?? 0,             'fa-clock',       'text-amber-600'],
+                                ['Ожид. погрузки', $t['waiting_loading'] ?? 0,    'fa-hourglass-half','text-amber-600'],
+                                ['Ожид. разгрузки',$t['waiting_unloading'] ?? 0,  'fa-hourglass-end', 'text-red-600'],
                                 ['Заправок',       $t['fuelings'] ?? 0,           'fa-gas-pump',    'text-amber-600'],
                                 ['Плановых ост.',  $t['planned_stops_miner'] ?? 0,'fa-pause-circle','text-amber-600'],
                                 ['Обваловок',      $t['berm_requests'] ?? 0,      'fa-mountain',    'text-orange-600'],
@@ -104,6 +106,13 @@
                             $byMiner = $report->by_miner ?? [];
                             $byTruck = $report->by_truck ?? [];
                             $events  = $report->events_log ?? [];
+                            $timeLosses  = $t['time_losses'] ?? [];
+                            $tlTotalMin  = $t['time_loss_total_min'] ?? 0;
+                            $tlTypeLabel = [
+                                'waiting_loading'   => 'Ожидание погрузки',
+                                'waiting_unloading' => 'Ожидание разгрузки',
+                                'delayed'           => 'Задержка',
+                            ];
                         @endphp
 
                         <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
@@ -155,6 +164,52 @@
                                     </table>
                                 </div>
                             </div>
+                        </div>
+
+                        <div>
+                            <h6 class="text-xs font-bold text-gray-500 uppercase mb-2 flex items-center gap-2">
+                                Потери времени (ожидание/задержки)
+                                <span class="text-[10px] font-normal text-gray-400 normal-case">суммарно: {{ $tlTotalMin }} мин</span>
+                            </h6>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm border">
+                                    <thead class="bg-slate-50"><tr>
+                                        <th class="p-2 text-left">Время</th>
+                                        <th class="p-2 text-left">Самосвал</th>
+                                        <th class="p-2 text-left">Тип</th>
+                                        <th class="p-2 text-left">Место</th>
+                                        <th class="p-2 text-right">Длительность, мин</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        @foreach($timeLosses as $l)
+                                            @php
+                                                $tlColor = $l['type'] === 'waiting_unloading' ? 'text-red-700' : 'text-amber-700';
+                                            @endphp
+                                            <tr class="border-b">
+                                                <td class="p-2 font-mono text-gray-600">{{ $l['time'] ?? '—' }}</td>
+                                                <td class="p-2 font-bold text-gray-800">{{ $l['truck'] ?? '—' }}</td>
+                                                <td class="p-2 {{ $tlColor }}">{{ $tlTypeLabel[$l['type']] ?? $l['type'] ?? '—' }}</td>
+                                                <td class="p-2 text-gray-600">{{ $l['location'] ?? '—' }}</td>
+                                                <td class="p-2 text-right font-bold">{{ $l['duration_min'] ?? 0 }}</td>
+                                            </tr>
+                                        @endforeach
+                                        @if(empty($timeLosses))
+                                            <tr><td class="p-2 text-gray-400" colspan="5">потерь не зафиксировано</td></tr>
+                                        @else
+                                            <tr class="border-t-2 border-slate-300 bg-slate-50 font-bold">
+                                                <td class="p-2" colspan="4">Суммарные потери</td>
+                                                <td class="p-2 text-right">{{ $tlTotalMin }} мин</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                </table>
+                            </div>
+                            @if(!empty($timeLosses) && ($t['volume'] ?? 0) > 0)
+                                <p class="text-xs text-gray-500 mt-1">
+                                    В противовес: произведено <strong class="text-emerald-600">{{ round((float)$t['volume'], 1) }} т</strong>
+                                    при потерях <strong class="text-amber-600">{{ $tlTotalMin }} мин</strong> простоя.
+                                </p>
+                            @endif
                         </div>
 
                         <div>

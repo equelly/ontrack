@@ -36,11 +36,43 @@ class DemoRunShift extends Command
             ['Поломок самосвалов',        $t['breakdowns_truck'] ?? 0],
             ['Поломок забоев',            $t['breakdowns_miner'] ?? 0],
             ['Задержек самосвалов',       $t['delays'] ?? 0],
+            ['Ожиданий погрузки',         $t['waiting_loading'] ?? 0],
+            ['Ожиданий разгрузки',        $t['waiting_unloading'] ?? 0],
             ['Заправок',                  $t['fuelings'] ?? 0],
             ['Плановых остановок забоев', $t['planned_stops_miner'] ?? 0],
             ['Обваловок',                 $t['berm_requests'] ?? 0],
             ['AI-оповещений',             $t['ai_alerts'] ?? 0],
         ]);
+
+        // Таблица потерь времени — зеркало объёмных показателей: когда/где
+        // произошла потеря и суммарное время, в противовес произведённому объёму.
+        $timeLosses = $t['time_losses'] ?? [];
+        if ($timeLosses) {
+            $typeLabel = [
+                'waiting_loading'   => 'Ожидание погрузки',
+                'waiting_unloading' => 'Ожидание разгрузки',
+                'delayed'           => 'Задержка',
+            ];
+            $this->newLine();
+            $this->info('Потери времени (ожидание/задержки):');
+            $this->table(
+                ['Время', 'Самосвал', 'Тип', 'Место', 'Длительность, мин'],
+                array_map(fn ($l) => [
+                    $l['time'],
+                    $l['truck'],
+                    $typeLabel[$l['type']] ?? $l['type'],
+                    $l['location'],
+                    $l['duration_min'],
+                ], $timeLosses)
+            );
+            $this->info(sprintf(
+                'Суммарные потери: %d мин  (в противовес %s т произведённого объёма)',
+                $t['time_loss_total_min'] ?? 0,
+                round((float) ($t['volume'] ?? 0), 1)
+            ));
+        } else {
+            $this->info('Потерь времени на ожидание/задержки не зафиксировано.');
+        }
         $this->info('→ Откройте панель диспетчера → кнопка «Отчёт по смене»');
 
         return self::SUCCESS;

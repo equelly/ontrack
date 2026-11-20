@@ -18,15 +18,15 @@
                             @php
                                 $statusLabels = [
                                     'free' => ['label' => 'В отстое', 'color' => 'slate', 'icon' => 'fa-parking'],
-                                    'completed' => ['label' => 'Ожидает', 'color' => 'emerald', 'icon' => 'fa-check-circle'],
+                                    'completed' => ['label' => 'Ожидает назначения', 'color' => 'emerald', 'icon' => 'fa-check-circle'],
                                     'to_miner' => ['label' => 'К забою', 'color' => 'cyan', 'icon' => 'fa-arrow-right'],
                                     'loading' => ['label' => 'Погрузка', 'color' => 'amber', 'icon' => 'fa-truck-loading'],
                                     'transporting' => ['label' => 'Перевозка', 'color' => 'blue', 'icon' => 'fa-truck'],
                                     'unloading' => ['label' => 'Разгрузка', 'color' => 'slate', 'icon' => 'fa-truck-unload'],
                                     'breakdown' => ['label' => 'Поломка', 'color' => 'red', 'icon' => 'fa-wrench'],
                                     'delayed' => ['label' => 'Задержка', 'color' => 'amber', 'icon' => 'fa-clock'],
-                                    'waiting_loading' => ['label' => 'Ожид. погрузки', 'color' => 'amber', 'icon' => 'fa-hourglass-half'],
-                                    'waiting_unloading' => ['label' => 'Ожид. разгрузки', 'color' => 'red', 'icon' => 'fa-exclamation-triangle'],
+                                    'waiting_loading' => ['label' => 'Ожидает погрузки', 'color' => 'amber', 'icon' => 'fa-hourglass-half'],
+                                    'waiting_unloading' => ['label' => 'Ожидает разгрузки', 'color' => 'red', 'icon' => 'fa-exclamation-triangle'],
                                 ];
                             @endphp
                             @foreach($trucks as $truck)

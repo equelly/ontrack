@@ -58,6 +58,10 @@ class ShiftSimulator
     /** @var array<int,array> зафиксированные события смены для отчёта */
     private array $eventsLog = [];
 
+    /** @var array<int,array> зафиксированные потери времени (ожидание/задержки):
+     *  [{time, type, truck, location, duration_min}] для таблицы «Потери времени». */
+    private array $timeLosses = [];
+
     private array $trucksByNumber = [];
     private array $minersByName = [];
     private array $zonesByName = [];
@@ -98,6 +102,10 @@ class ShiftSimulator
         $elapsed = round(microtime(true) - $startReal);
         $cmd->info("✓ Смена завершена за {$elapsed}s, рейсов завершено: " . $this->countCompletedTrips());
         $this->dumpFinalStatus($cmd);
+
+        // Закрываем «хвосты»: самосвалы, всё ещё ждущие в очереди к забою на
+        // конец смены, — фиксируем потерю до момента закрытия смены.
+        $this->flushWaitingLosses($this->tickToMinutes(DemoScenario::TOTAL_TICKS));
 
         return $this->buildReport();
     }
@@ -208,9 +216,16 @@ class ShiftSimulator
                     break;
 
                 case 'ai_hourly':
+                    // sim-время маркирует все AiAlert, созданные в этом проходе
+                    // (через AiAlert::booted() creating-листener → data.sim_time),
+                    // чтобы карточка показывала «конкретное время отклонения» в часах
+                    // смены, а не wall-clock сжатого прогона. finally — сброс, чтобы
+                    // алерты вне AI-прохода не получили устаревшее sim-время.
+                    \App\Models\AiAlert::setSimTime($label);
                     try {
                         app(AnomalyDetectionService::class)->analyzeFleetMaintenance();
                     } catch (\Throwable $e) { Log::error('demo ai_hourly: ' . $e->getMessage()); }
+                    finally { \App\Models\AiAlert::setSimTime(null); }
                     $this->logEvent($label, 'AI-анализ парка', !empty($ev['final']) ? 'финальный сводный отчёт' : 'часовой анализ аномалий');
                     break;
             }
@@ -453,6 +468,17 @@ class ShiftSimulator
         try {
             app(TruckStatusService::class)->changeStatus($waiter, 'loading');
             $this->phaseStart[$waiter->id] = $sim;
+            // Фиксируем потерю времени на ожидание погрузки (вход в очередь → продвижение).
+            $entrySim = $this->waitingSince[$waiter->id] ?? null;
+            if ($entrySim !== null) {
+                $this->recordTimeLoss(
+                    $this->minutesToHhmm($entrySim),
+                    'waiting_loading',
+                    $waiter->number,
+                    Miner::find($minerId)?->name_miner ?? "Забой #{$minerId}",
+                    max(0, $sim - $entrySim)
+                );
+            }
             unset($this->waitingSince[$waiter->id]);
         } catch (\Throwable $e) {
             Log::error('demo promote loader failed', ['miner' => $minerId, 'truck' => $waiter->id, 'err' => $e->getMessage()]);
@@ -512,6 +538,8 @@ class ShiftSimulator
                 ]);
                 $this->scheduleRecovery('truck', $truck->id, 'delay', $sim + $d[1], []);
                 $this->logEvent($label, 'Задержка самосвала', $truck->number . ' (' . $d[0] . ', ' . $d[1] . ' мин)');
+                // Фиксируем потерю времени на задержку (старт = $label, длительность = $d[1]).
+                $this->recordTimeLoss($label, 'delayed', $truck->number, $d[0], (int) $d[1]);
             } catch (\Throwable $e) {
                 Log::error('demo delay start failed', ['truck' => $truck->id, 'err' => $e->getMessage()]);
             }
@@ -707,6 +735,10 @@ class ShiftSimulator
             'volume' => (float) $g->sum('load_volume'),
         ])->all();
 
+        $timeLosses  = $this->timeLosses;
+        $tlByType    = collect($timeLosses)->groupBy(fn ($l) => $l['type']);
+        $tlTotalMin  = (int) collect($timeLosses)->sum('duration_min');
+
         $totals = [
             'trips'              => $trips->count(),
             'volume'             => (float) $trips->sum('load_volume'),
@@ -715,6 +747,10 @@ class ShiftSimulator
             'breakdowns_truck'   => $this->countEvents('Поломка самосвала'),
             'breakdowns_miner'   => $this->countEvents('Поломка забоя'),
             'delays'             => $this->countEvents('Задержка самосвала'),
+            'waiting_loading'    => $tlByType->get('waiting_loading')?->count() ?? 0,
+            'waiting_unloading'  => $tlByType->get('waiting_unloading')?->count() ?? 0,
+            'time_loss_total_min'=> $tlTotalMin,
+            'time_losses'        => $timeLosses,
             'fuelings'           => $this->countEvents('Заправка начата'),
             'planned_stops_miner'=> $this->countEvents('Плановая остановка забоя'),
         ];
@@ -736,6 +772,52 @@ class ShiftSimulator
     private function countEvents(string $type): int
     {
         return collect($this->eventsLog)->where('type', $type)->count();
+    }
+
+    /**
+     * Зафиксировать потерю времени (ожидание погрузки/разгрузки, задержка) —
+     * для таблицы «Потери времени» в отчёте, в противовес объёмным показателям.
+     * type ∈ {waiting_loading, waiting_unloading, delayed}.
+     */
+    private function recordTimeLoss(string $time, string $type, string $truck, string $location, int $durationMin): void
+    {
+        if ($durationMin <= 0) {
+            return;
+        }
+        $this->timeLosses[] = [
+            'time'         => $time,           // HH:MM — когда началась потеря
+            'type'         => $type,
+            'truck'        => $truck,
+            'location'     => $location,       // забой / зона / причина задержки
+            'duration_min' => $durationMin,
+        ];
+    }
+
+    /**
+     * Закрыть «хвосты» на конец смены: самосвалы, всё ещё ждущие в очереди к
+     * забою (status=waiting_loading), — фиксируем потерю до момента закрытия.
+     */
+    private function flushWaitingLosses(int $endSim): void
+    {
+        foreach ($this->waitingSince as $truckId => $entrySim) {
+            $truck = Truck::find($truckId);
+            if (!$truck) {
+                continue;
+            }
+            $minerName = '—';
+            $minerId = $this->tripMinerId($truck);
+            if ($minerId) {
+                $minerName = Miner::find($minerId)?->name_miner ?? "Забой #{$minerId}";
+            }
+            $this->recordTimeLoss(
+                $this->minutesToHhmm($entrySim),
+                'waiting_loading',
+                $truck->number,
+                $minerName,
+                max(0, $endSim - $entrySim)
+            );
+        }
+        $this->waitingSince = [];
     }
 
     private function logEvent(string $time, string $type, string $detail): void

@@ -107,7 +107,9 @@
         @if($alert->status === 'new')
             <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse" title="Новый"></span>
         @endif
-        <small class="text-gray-400 ml-auto">{{ $alert->created_at->diffForHumans() }}</small>
+        <small class="text-gray-400 ml-auto" title="создан: {{ $alert->created_at->format('d.m.Y H:i') }}">
+            {{ $alert->data['sim_time'] ?? $alert->created_at->format('d.m H:i') }}
+        </small>
     </div>
 
     {{-- Заголовок --}}

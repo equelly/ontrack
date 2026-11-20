@@ -53,6 +53,42 @@ class AiAlert extends Model
         'acknowledged_at' => 'datetime',
     ];
 
+    /**
+     * Сменное sim-время (HH:MM) для маркировки алертов демо-смены.
+     * Вне симуляции = null → алерты маркируются реальным created_at.
+     * Устанавливается ShiftSimulator перед запуском AI-анализа и сбрасывается
+     * после, чтобы «конкретное время отклонения» в карточке совпадало со
+     * временем смены (а не с wall-clock сжатого прогона ~31с).
+     */
+    protected static ?string $simTime = null;
+
+    public static function setSimTime(?string $time): void
+    {
+        self::$simTime = $time;
+    }
+
+    public static function getSimTime(): ?string
+    {
+        return self::$simTime;
+    }
+
+    protected static function booted(): void
+    {
+        // При создании алерта — если идёт демо-смена (установлено sim-время),
+        // впрыскиваем его в JSON data, чтобы карточка показывала время отклонения
+        // в часах смены, а не относительное «несколько секунд назад» сжатого прогона.
+        static::creating(function (self $alert) {
+            if (self::$simTime !== null) {
+                $data = $alert->data ?? [];
+                if (!is_array($data)) {
+                    $data = [];
+                }
+                $data['sim_time'] = self::$simTime;
+                $alert->data = $data;
+            }
+        });
+    }
+
     // ==========================================
     // СВЯЗИ
     // ==========================================
