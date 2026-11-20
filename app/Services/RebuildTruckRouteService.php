@@ -49,11 +49,11 @@ class RebuildTruckRouteService
              * 3. Грузовик занят рейсом
              */
             if (in_array($truck->status, [
-                'to_miner',
-                'loading',
-                'transporting',
-                'unloading',
-                'complited',
+                TruckStatus::ToMiner,
+                TruckStatus::Loading,
+                TruckStatus::Transporting,
+                TruckStatus::Unloading,
+                TruckStatus::Completed,
             ], true)) {
                 // Никаких новых назначений
                 return;

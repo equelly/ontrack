@@ -1,4 +1,4 @@
-    <!-- Глобальный индикатор загрузки — тонкая полоска наверху при любом Livewire-запросе -->
+   <!-- Глобальный индикатор загрузки — тонкая полоска наверху при любом Livewire-запросе -->
     <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     
     <!-- Toast контейнер для уведомлений -->
@@ -209,6 +209,11 @@
                         </svg>
                     </div>
                 </button>
+                <!-- Отчёт по смене (demo) -->
+                <button wire:click="openShiftReportModal" class="relative inline-flex items-center justify-center px-4 py-2 bg-sky-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-sky-700 whitespace-nowrap min-w-[110px]" title="Итоговый отчёт по смене">
+                    <i class="fas fa-clipboard-list mr-1"></i> Отчёт по смене
+                </button>
+
                 <!-- Кнопка обновления данных (только для диспетчера, у остальных можно убрать) -->
                 <button wire:click="loadData" wire:loading.attr="disabled" class="whitespace-nowrap text-gray-400 hover:text-white" title="Обновить данные">
                     <i class="fas fa-sync-alt" wire:loading.class="fa-spin"></i>

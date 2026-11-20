@@ -8,6 +8,7 @@ use App\Models\TruckTrip;
 use App\Models\Zone;
 use App\Models\Miner;
 use App\Models\MinerDumpDistance;
+use App\Models\SystemSetting;
 use App\Enums\Truck\TruckStatus;
 use App\Events\DriverRouteUpdated;
 use App\Events\DispatcherNotification;
@@ -120,8 +121,13 @@ class RouteAssignmentService
     {
         Log::info('assignForTruck START', ['truck_id' => $truck->id, 'status' => $truck->status?->value]);
 
-        // Разрешаем назначение для статусов: free, completed, to_miner
-        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
+        // Разрешаем назначение для статусов: free, completed, to_miner.
+        // ВАЖНО: $truck->status — это TruckStatus enum (cast на модели). Сравнивать
+        // enum со строковыми литералами через in_array() НЕЛЬЗЯ — PHP 8.1 не
+        // анбоксит backed-enum при ==, поэтому in_array(enum, ['free',...]) всегда
+        // FALSE → guard ложно срабатывал («Грузовик занят») для ВСЕХ free-самосвалов
+        // → 0 рейсов (симптом «free=8 весь день»). Сравниваем с enum-кейсами.
+        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
             throw new \RuntimeException("Грузовик занят (статус: {$truck->status?->value})");
         }
 
@@ -154,7 +160,7 @@ class RouteAssignmentService
             }
 
             // Проверяем статус ПОСЛЕ блокировки — мог измениться параллельным вызовом
-            if (!in_array($lockedTruck->status, ['free', 'completed', 'to_miner'])) {
+            if (!in_array($lockedTruck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
                 Log::info('assignForTruck: грузовик уже назначен параллельным вызовом', [
                     'truck_id' => $truck->id,
                     'status' => $lockedTruck->status?->value,
@@ -253,8 +259,9 @@ class RouteAssignmentService
      */
     public function diagnoseForTruck(Truck $truck): array
     {
-        // Если грузовик занят — это и есть причина
-        if (!in_array($truck->status, ['free', 'completed', 'to_miner'])) {
+        // Если грузовик занят — это и есть причина.
+        // enum-кейсы, не строки (см. комментарий в assignForTruck).
+        if (!in_array($truck->status, [TruckStatus::Free, TruckStatus::Completed, TruckStatus::ToMiner])) {
             return [
                 'can_assign' => false,
                 'primary_reason' => RouteBlockReason::TRUCK_BUSY,
@@ -874,14 +881,22 @@ class RouteAssignmentService
                     if ($truck->fresh()->status !== TruckStatus::Free) {
                         $count++;
                     }
-                } catch (\Exception $e) {
-                    // NoRouteAvailableException — нормальная ситуация, не логируем как ошибку
+                } catch (\Throwable $e) {
+                    // Ловим \Throwable (не только \Exception): если assignForTruck
+                    // бросает \Error (TypeError/property-on-null и т.п.), он НЕ должен
+                    // откатывать назначения ДРУГИХ самосвалов этого тика. Раньше catch
+                    // \Exception пропускал \Error → транзакция откатывалась целиком →
+                    // все 8 самосвалов оставались free (симптом «free=8 весь день»).
                     if ($e instanceof NoRouteAvailableException) {
                         Log::debug("assignRoutesToAllFree: нет маршрута для грузовика {$truck->id}", [
                             'reason' => $e->getPrimaryReason(),
                         ]);
                     } else {
-                        Log::error("Ошибка назначения для грузовика {$truck->id}: " . $e->getMessage());
+                        Log::error("Ошибка назначения для грузовика {$truck->id}", [
+                            'class'   => get_class($e),
+                            'message' => $e->getMessage(),
+                            'file'    => $e->getFile() . ':' . $e->getLine(),
+                        ]);
                     }
                 }
             }
@@ -895,7 +910,7 @@ class RouteAssignmentService
      */
     public function reassignTruck(Truck $truck, MiningOrder $newOrder): bool
     {
-        if (in_array($truck->status, ['loading', 'unloading'])) {
+        if (in_array($truck->status, [TruckStatus::Loading, TruckStatus::Unloading])) {
             Log::warning("Нельзя переназначить грузовик {$truck->id} в статусе {$truck->status?->value}");
             return false;
         }
@@ -990,6 +1005,13 @@ class RouteAssignmentService
             // число = реальное расстояние
             $emptyRunKm = $this->calculateEmptyRun($truck, $order->miner_id);
             $loadedDistance = (float) ($order->distance_km ?? 0);
+            // Фолбэк: если у order distance_km пуст (рассинхронная/устаревшая запись),
+            // берём из miner_dump_distances — иначе KPI «расстояние перевозки» = 0.
+            if ($loadedDistance <= 0) {
+                $loadedDistance = (float) MinerDumpDistance::where('miner_id', $order->miner_id)
+                    ->where('dump_id', $order->dump_id)
+                    ->value('distance_km');
+            }
 
             $trip = TruckTrip::create([
                 'truck_id' => $truck->id,
@@ -1041,8 +1063,20 @@ class RouteAssignmentService
 
             Log::info("Маршрут назначен: грузовик {$truck->id} → забой {$order->miner_id} → зона {$zone->id}");
 
-        } catch (\Exception $e) {
-            Log::error('createTripAndAssign ERROR', ['message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            // НЕ глотать! Раньше здесь было только Log::error + return — это скрывало
+            // ошибку и оставляло самосвал в 'free' (статус ToMiner не успевал
+            // выставиться), а если TruckTrip::create уже отработал —Partial-commit
+            // (активный trip + status=free). Теперь пробрасываем дальше: транзакция
+            // assignForTruck откатывается целиком, assignRoutesToAllFree ловит per-truck.
+            Log::error('createTripAndAssign ERROR', [
+                'class'   => get_class($e),
+                'message' => $e->getMessage(),
+                'file'    => $e->getFile() . ':' . $e->getLine(),
+                'truck_id' => $truck->id ?? null,
+                'order_id' => $order->id ?? null,
+            ]);
+            throw $e;
         }
     }
 
@@ -1051,7 +1085,7 @@ class RouteAssignmentService
      */
     public function reassignZone(Truck $truck, int $newZoneId): bool
     {
-        if (!in_array($truck->status, ['transporting', 'waiting_unloading'])) {
+        if (!in_array($truck->status, [TruckStatus::Transporting, TruckStatus::WaitingUnloading])) {
             Log::warning("Нельзя переназначить зону в статусе {$truck->status?->value}");
             return false;
         }
@@ -1141,46 +1175,34 @@ class RouteAssignmentService
     protected function canAssignToMiner(MiningOrder $order): bool
     {
         $miner = $order->miner;
-        
+
         if (!$miner) {
             return false;
         }
 
-        // Пробуем использовать рекомендации из модели Miner
-        $recommendations = $miner->getRecommendedTruckCount();
-        
-        if ($recommendations) {
-            // БЕЗ +1 буфера — recommended = max. При current >= recommended → перегружен → НЕ назначать.
-            // Раньше было +1 буфер — это приводило к назначению (recommended+1)-го самосвала
-            // без предупреждения. Например recommended=3, max=4, current=3 → 3<4 → назначаем 4-го.
-            // Теперь: recommended=3, max=3, current=3 → 3<3=false → НЕ назначаем 4-го.
-            $maxCount = $recommendations['recommended'] ?? 2;
-            $currentCount = $recommendations['current'] ?? $this->getCountOnMiner($miner->id);
-            
-            Log::debug('canAssignToMiner using recommendations', [
-                'miner_id' => $miner->id,
-                'recommended' => $recommendations['recommended'] ?? null,
-                'current' => $currentCount,
-                'max' => $maxCount,
-            ]);
-            
-            return $currentCount < $maxCount;
-        }
+        // Порог ожидания на забое (из настроек диспетчера — вкладка «Настройки»,
+        // по умолчанию 3). waiting_loading — это задержка водителя: он уже получил
+        // маршрут, приехал к забою, а экскаватор пока не может грузить (занят).
+        // Если в waiting_loading у забоя уже >= threshold самосвалов — забой
+        // перегружен, НЕ назначаем новых, пока очередь не разойдётся (< threshold).
+        // Назначение возобновляется автоматически, как только экскаватор грузит
+        // ожидающих и waiting_loading опускается ниже порога.
+        //
+        // Это единственный фильтр перегрузки забоя (прежний расчёт через
+        // getRecommendedTruckCount давал recommended=2 в начале смены и гнал
+        // самосвалы в отстой/free — это нарушало цель приложения по снижению
+        // простоев и росту KPI оборудования).
+        $threshold = SystemSetting::getMinerOverloadThreshold();
+        $waitingCount = $this->getWaitingLoadingCount($miner->id);
 
-        // Fallback: старый метод расчёта если нет данных для рекомендаций
-        $travelTime = MinerDumpDistance::where('miner_id', $order->miner_id)
-            ->where('dump_id', $order->dump_id)
-            ->value('travel_time_hours');
+        Log::debug('canAssignToMiner: waiting threshold gate', [
+            'miner_id' => $miner->id,
+            'waiting' => $waitingCount,
+            'threshold' => $threshold,
+            'blocked' => $waitingCount >= $threshold,
+        ]);
 
-        if (!$travelTime) {
-            // Если нет данных о расстоянии - разрешаем назначение
-            return true;
-        }
-
-        $currentCount = $this->getCountOnMiner($order->miner_id);
-        $maxCount = $this->getMaxCountForMiner($travelTime, $miner);
-
-        return $currentCount < $maxCount;
+        return $waitingCount < $threshold;
     }
 
     /**
@@ -1195,6 +1217,27 @@ class RouteAssignmentService
                     ->from('trucks')
                     ->whereIn('status', ['to_miner', 'loading', 'waiting_loading']);
             })
+            ->count();
+    }
+
+    /**
+     * Количество самосвалов в статусе waiting_loading у забоя (активные trip'ы).
+     * Источник для фильтра canAssignToMiner по порогу SystemSetting::getMinerOverloadThreshold():
+     * waiting_loading — это задержка водителя (приехал к забою, экскаватор занят).
+     */
+    protected function getWaitingLoadingCount(int $minerId): int
+    {
+        $truckIds = TruckTrip::where('miner_id', $minerId)
+            ->whereNull('completed_at')
+            ->pluck('truck_id')
+            ->unique();
+
+        if ($truckIds->isEmpty()) {
+            return 0;
+        }
+
+        return Truck::whereIn('id', $truckIds)
+            ->where('status', 'waiting_loading')
             ->count();
     }
 

@@ -338,7 +338,9 @@ trait WithAnalytics
         foreach ($trips as $trip) {
             $tripHour = (int) $trip->completed_at->format('H');
             if (array_key_exists($tripHour, $loadedKmByHour)) {
-                $tripDistance = (float) ($trip->miningOrder->distance_km ?? 0);
+                // Источник правды — trip->distance_km (зафиксирован при создании рейса).
+                // Фолбэк на mining_order->distance_km — для старых рейсов без поля.
+                $tripDistance = (float) ($trip->distance_km ?? $trip->miningOrder?->distance_km ?? 0);
                 $loadedKmByHour[$tripHour] += $tripDistance;
                 // empty_run_km в БД должен быть = tripDistance (синхронизировано).
                 // Если не равно — расхождение данных в БД (был ручной ввод расстояния).
@@ -356,8 +358,23 @@ trait WithAnalytics
         // === 4. KPI ===
         $totalVolume    = round($trips->sum('load_volume'), 1);
         $totalTrips     = $trips->count();
-        // loaded и empty берём из mining_orders.distance_km (источник правды)
-        $totalLoadedKm  = round($trips->sum(fn($t) => $t->miningOrder->distance_km ?? 0), 1);
+        // loaded: trip->distance_km → MiningOrder->distance_km → MinerDumpDistance
+        // (по miner_id+dump_id) → 0. Цепочка фолбэков идентична блоку «Рейсы парка
+        // за смену» (getStatsByPeriod): проверка <= 0, а не ?? — иначе при
+        // distance_km=0 (не null) фолбэк не сработает и KPI покажет 0, хотя в блоке
+        // рейсов расстояние есть.
+        $totalLoadedKm  = round($trips->sum(function ($t) {
+            $km = (float) ($t->distance_km ?? 0);
+            if ($km <= 0 && $t->miningOrder?->distance_km) {
+                $km = (float) $t->miningOrder->distance_km;
+            }
+            if ($km <= 0 && $t->miner_id && $t->dump_id) {
+                $dist = \App\Models\MinerDumpDistance::where('miner_id', $t->miner_id)
+                    ->where('dump_id', $t->dump_id)->value('distance_km');
+                $km = $dist !== null ? (float) $dist : 0;
+            }
+            return $km;
+        }), 1);
         // empty = loaded (та же физическая дорога) — если в БД empty_run_km ≠ distance_km,
         // это расхождение, считаем его как индикатор качества данных
         $totalEmptyKm   = $totalLoadedKm; // по физике — одинаковое расстояние
@@ -366,15 +383,23 @@ trait WithAnalytics
             ? round(($totalLoadedKm / $totalAllKm) * 100, 1)
             : 0;
 
-        // Средняя скорость
+        // Средняя скорость = расстояние / время порожнего хода (между «получить
+        // маршрут» и «прибыл на погрузку»): load_start − started_at.
+        // Логика MVP: такты кликает водитель; в симуляторе таймстампы ставятся
+        // в сим-времени по целевой скорости 30 км/ч (ShiftSimulator::stampTripTimes).
+        // Раньше считалось по getTransportingHours (фаза перевозки, loaded_at) —
+        // но loaded_at в симуляции не ставился → avg_speed = 0.
         $speedSum = 0;
         $speedCount = 0;
         foreach ($trips as $t) {
-            $distance = (float) ($t->miningOrder->distance_km ?? 0);
-            if ($distance > 0 && $t->loaded_at && $t->unloading_started_at) {
-                $transportingHours = $t->getTransportingHours();
-                if ($transportingHours > 0) {
-                    $speedSum += $distance / $transportingHours;
+            $distance = (float) ($t->distance_km ?? 0);
+            if ($distance <= 0 && $t->miningOrder?->distance_km) {
+                $distance = (float) $t->miningOrder->distance_km;
+            }
+            if ($distance > 0 && $t->started_at && $t->load_start) {
+                $travelHours = $t->started_at->diffInMinutes($t->load_start) / 60;
+                if ($travelHours > 0) {
+                    $speedSum += $distance / $travelHours;
                     $speedCount++;
                 }
             }

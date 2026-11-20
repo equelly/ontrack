@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\Demo\DemoSeeder;
+use Illuminate\Console\Command;
+/**
+ * demo:prepare — полный засев демо-карьера для презентации Минцифры.
+ *
+ * Создаёт целостный мир (породы, забои, перегрузки, зоны, самосвалы, расстояния,
+ * качество, пользователи) + начальное операционное состояние (маршруты назначены).
+ * Идемпотентен — повторный запуск пересоздаёт данные с нуля.
+ */
+class DemoPrepare extends Command
+{
+    protected $signature = 'demo:prepare';
+    protected $description = 'Засев демо-карьера (породы/забои/перегрузки/зоны/самосвалы/качество/пользователи + начальное состояние)';
+
+    public function handle(DemoSeeder $seeder): int
+    {
+        $this->info('▶ Засев демо-карьера...');
+        $summary = $seeder->prepare();
+
+        $this->info("✓ Готово:");
+        $this->table(['Сущность', 'Кол-во'], [
+            ['Породы', $summary['rocks']],
+            ['Забои', $summary['miners']],
+            ['Перегрузки', $summary['dumps']],
+            ['Зоны', $summary['zones']],
+            ['Самосвалы', $summary['trucks']],
+        ]);
+        $this->info('Учётные записи: admin@mine.ru / dispatcher@mine.ru / master@mine.ru / driver1..8@mine.ru / operator1..4@mine.ru');
+        $this->info('Пароль везде: 12345asdf');
+        $this->info('→ Запустите смену: php artisan demo:run-shift');
+        return self::SUCCESS;
+    }
+}

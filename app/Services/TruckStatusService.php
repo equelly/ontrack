@@ -110,7 +110,7 @@ class TruckStatusService
         $map = [
             'free'              => ['to_miner', 'maintenance', 'fueling', 'service'],
             'completed'         => ['to_miner', 'free'], // Получить маршрут или в отстой
-            'to_miner'          => ['loading', 'delayed', 'breakdown'],
+            'to_miner'          => ['loading', 'waiting_loading', 'delayed', 'breakdown'],
             'loading'           => ['transporting', 'waiting_loading', 'waiting_unloading', 'breakdown'],
             'transporting'      => ['unloading', 'delayed', 'breakdown'],
             'unloading'         => ['completed', 'waiting_unloading', 'breakdown'],
@@ -509,6 +509,12 @@ class TruckStatusService
                 'load_volume'  => $loadVolume,
             ]);
 
+            // === Списание топлива за рейс ===
+            // Раньше жило в DriverPanel::completeTrip — перенесено сюда, чтобы
+            // и ручной (водитель), и симулируемый (demo:run-shift) рейс списывали
+            // топливо одинаково через единую точку смены статуса.
+            $this->deductFuelForTrip($truck, $trip);
+
             // === ПЕРЕСЧИТЫВАЕМ empty_run_km при завершении trip ===
             // empty_run_km сохраняется при создании trip (см. createTripAndAssign),
             // но если в тот момент не было данных (сервисная точка ещё не назначена,
@@ -572,7 +578,7 @@ class TruckStatusService
 
                 // === Усреднение качества руды в зоне (A_c) ===
                 // m_рейс = load_volume (уже в тоннах в этой базе).
-                // F_c = trip.quality_snapshot (снапшот miner.quality_params на погрузке).
+                // F_c = trip.quality_snapshot (per-rock снапшот качества забоя на погрузке).
                 // Пересчёт: A_c_new = (M_нак × A_c + m_рейс × F_c) / (M_нак + m_рейс).
                 // Обёрнуто в try/catch — баг качества не должен ломать завершение рейса.
                 try {
@@ -687,6 +693,31 @@ class TruckStatusService
         // НЕ назначаем маршрут автоматически - ждём решения диспетчера
         // Грузовик остаётся в статусе 'completed' (Ожидает назначения)
         Log::info("Truck {$truck->id} completed trip, waiting for dispatcher decision");
+    }
+
+    /**
+     * Списать топливо за завершённый рейс.
+     *
+     * Формула (как в прежнем DriverPanel::completeTrip):
+     *   totalDistance = distance_km × 1.5  (коэф 0.5 — холостой пробег)
+     *   fuelUsed      = (totalDistance / 100) × fuel_consumption
+     * Уровень не опускается ниже 0. Пробег/мото-часы учитывает recordTripMetrics()
+     * отдельно (через ServiceSchedulingService), поэтому тут только топливо.
+     */
+    protected function deductFuelForTrip(Truck $truck, TruckTrip $trip): void
+    {
+        $model = $truck->truckModel;
+        if (!$model) {
+            return;
+        }
+        $distance = (float) ($trip->miningOrder?->distance_km ?? 0);
+        $totalDistance = $distance * 1.5;
+        $fuelConsumption = (float) ($model->fuel_consumption ?? 0);
+        if ($totalDistance > 0 && $fuelConsumption > 0) {
+            $fuelUsed = ($totalDistance / 100) * $fuelConsumption;
+            $truck->fuel_level = max(0, (float) $truck->fuel_level - $fuelUsed);
+            $truck->save();
+        }
     }
 
     /**

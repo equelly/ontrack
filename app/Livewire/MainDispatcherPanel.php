@@ -115,6 +115,25 @@ class MainDispatcherPanel extends Component
     public float $emptyRunCoefficient = 0.5;
     public float $avgDistanceThreshold = 5.0;
 
+    /** Модалка «Отчёт по смене». */
+    public bool $showShiftReportModal = false;
+
+    public function openShiftReportModal(): void
+    {
+        $this->showShiftReportModal = true;
+    }
+
+    public function closeShiftReportModal(): void
+    {
+        $this->showShiftReportModal = false;
+    }
+
+    /** Последний завершённый отчёт по смене (для модалки диспетчера). */
+    public function getLatestShiftReportProperty(): ?\App\Models\ShiftReport
+    {
+        return \App\Models\ShiftReport::latestCompleted();
+    }
+
     public function boot(
         RouteAssignmentService $routeService,
         RouteOptimizerService $optimizerService,
