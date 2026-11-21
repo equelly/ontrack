@@ -116,6 +116,11 @@ class MinerPause extends Model
             self::TYPE_MAINTENANCE => 'Обслуживание',
             self::TYPE_DISMANTLING => 'Разбор забоя',
             self::TYPE_ACCESS_SETUP => 'Устройство подъезда',
+            // MinerStatusService::startPause сохраняет code статуса забоя как type
+            // (face_dismantling/relocation не совпадают с константами выше) — маппим
+            // их сюда, чтобы во вкладке «Простои» не светились сырые ключи.
+            'face_dismantling' => 'Разбор забоя',
+            'relocation'       => 'Переезд',
             default => $type,
         };
     }

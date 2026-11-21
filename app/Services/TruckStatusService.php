@@ -44,6 +44,34 @@ class TruckStatusService
             throw new DomainException("Переход {$fromValue} → {$toValue} запрещён");
         }
 
+        // 'completed': смена статуса + закрытие рейса (completed_at/паузы/топливо/
+        // дамп/зона/качество/релиз order) — в одной DB::transaction (all-or-nothing).
+        // Сбой любого шага данных → откат статуса тоже → самосвал остаётся в
+        // 'unloading' (согласованное retryable состояние), а не 'completed' с
+        // незакрытым рейсом и побитыми счётчиками. Внешние уведомления (broadcast/
+        // AI/sync/berm/маршрутизация) — best-effort, вне транзакции (onCompletedNotify).
+        if ($toValue === 'completed') {
+            try {
+                DB::transaction(function () use ($truck, $to) {
+                    $truck->update(['status' => $to]);
+                    $this->onCompleted($truck); // только данные
+                });
+            } catch (\Throwable $e) {
+                // Транзакция откатана: статус и completed_at остались прежними.
+                $truck->refresh();
+                Log::error("changeStatus→completed: data transaction failed (truck {$truck->id}), статус откатён к {$fromValue}: " . $e->getMessage());
+                throw $e;
+            }
+            // Внешние уведомления — best-effort, не откатывают завершение
+            try {
+                $this->notifyDispatcher($truck, $fromValue, $toValue);
+            } catch (\Throwable $e) {
+                Log::error("changeStatus: notifyDispatcher failed (truck {$truck->id}, {$fromValue}→{$toValue}): " . $e->getMessage());
+            }
+            $this->onCompletedNotify($truck);
+            return;
+        }
+
         // Сохраняем предыдущий статус при поломке/задержке
         if ($toValue === 'breakdown' || $toValue === 'delayed') {
             $truck->update([
@@ -55,15 +83,19 @@ class TruckStatusService
             $truck->update(['status' => $to]);
         }
 
-        $this->notifyDispatcher($truck, $fromValue, $toValue);
+        // notifyDispatcher — broadcast (event→Reverb). В замкнутом контуре без
+        // Reverb event() падает, и исключение пробрасывалось ДО switch(onCompleted/
+        // onLoading/...) → completed_at не ставился → 0 завершённых рейсов.
+        // Сбой уведомления НЕ должен ломать смену статуса и побочные обработчики.
+        try {
+            $this->notifyDispatcher($truck, $fromValue, $toValue);
+        } catch (\Throwable $e) {
+            Log::error("changeStatus: notifyDispatcher failed (truck {$truck->id}, {$fromValue}→{$toValue}): " . $e->getMessage());
+        }
 
         switch ($toValue) {
             case 'breakdown':
                 $this->onBreakdown($truck);
-                break;
-
-            case 'completed':
-                $this->onCompleted($truck);
                 break;
 
             case 'free':
@@ -492,206 +524,200 @@ class TruckStatusService
             ->latest()
             ->first();
 
-        if ($trip) {
-            // Завершаем все активные паузы
-            foreach ($trip->pauses()->whereNull('ended_at')->get() as $pause) {
-                $pause->end();
-            }
+        if (!$trip) {
+            return;
+        }
 
-            // Безопасное получение planned_volume
-            $loadVolume = $trip->load_volume
-                ?? $trip->miningOrder?->planned_volume
-                ?? $truck->load_capacity
-                ?? 0;
+        // Безопасное получение planned_volume
+        $loadVolume = $trip->load_volume
+            ?? $trip->miningOrder?->planned_volume
+            ?? $truck->load_capacity
+            ?? 0;
 
-            $trip->update([
-                'completed_at' => now(),
-                'load_volume'  => $loadVolume,
+        // === Данные рейса — атомарны со сменой статуса. changeStatus обёртывает
+        // этот метод в DB::transaction для перехода →completed: сбой любого шага
+        // → откат статуса + всех записей → самосвал остаётся в 'unloading'
+        // (согласованное retryable состояние), а не 'completed' с побитыми
+        // счётчиками. Внешние уведомления — в onCompletedNotify (вне транзакции).
+
+        // 1. Завершение рейса
+        $trip->update([
+            'completed_at' => now(),
+            'load_volume'  => $loadVolume,
+        ]);
+
+        // 2. Закрытие активных пауз
+        foreach ($trip->pauses()->whereNull('ended_at')->get() as $pause) {
+            $pause->end();
+        }
+
+        // 3. Списание топлива за рейс (перенесено из DriverPanel::completeTrip —
+        // единая точка для ручного и симулируемого рейса).
+        $this->deductFuelForTrip($truck, $trip);
+
+        // 4. Пересчёт empty_run_km, если не сохранён при создании trip
+        if ($trip->empty_run_km === null) {
+            $this->recalculateEmptyRunForTrip($trip);
+        }
+
+        // 5. Пробег и мото-часы
+        $this->recordTripMetrics($truck, $trip);
+
+        // 6. Счётчики дампа
+        $dump = $trip->dump;
+        if ($dump) {
+            $dump->increment('trips_count');
+            $dump->increment('delivered_volume', $loadVolume);
+        }
+
+        // 7. Объём + качество зоны + закрытие при переполнении
+        $zone = $trip->zone;
+        if ($zone) {
+            $volumeInTrains = self::TRAIN_CAPACITY > 0
+                ? $loadVolume / self::TRAIN_CAPACITY
+                : 0.0;
+            $zone->increment('volume', $volumeInTrains);
+            $zone = $zone->fresh();
+
+            // Усреднение качества руды в зоне (A_c):
+            // A_c_new = (M_нак × A_c + m_рейс × F_c) / (M_нак + m_рейс)
+            $calc = app(\App\Services\QualityCalculator::class);
+            $newAccumulated = $calc->updateAccumulated(
+                $zone->current_accumulated ? (array) $zone->current_accumulated : null,
+                $trip->quality_snapshot ? (array) $trip->quality_snapshot : null,
+                (float) $loadVolume
+            );
+            $zone->update([
+                'current_accumulated' => $newAccumulated,
+                'accumulated_mass_t'  => ($zone->accumulated_mass_t ?? 0) + (float) $loadVolume,
             ]);
 
-            // === Списание топлива за рейс ===
-            // Раньше жило в DriverPanel::completeTrip — перенесено сюда, чтобы
-            // и ручной (водитель), и симулируемый (demo:run-shift) рейс списывали
-            // топливо одинаково через единую точку смены статуса.
-            $this->deductFuelForTrip($truck, $trip);
-
-            // === ПЕРЕСЧИТЫВАЕМ empty_run_km при завершении trip ===
-            // empty_run_km сохраняется при создании trip (см. createTripAndAssign),
-            // но если в тот момент не было данных (сервисная точка ещё не назначена,
-            // или не было записи в miner_dump_distances), то значение = null.
-            // При завершении trip мы можем пересчитать — у нас есть dump_id предыдущего
-            // завершённого trip (это и есть стартовая точка для текущего trip).
-            //
-            // Логика:
-            // 1. Берём dump_id предыдущего завершённого trip (того, что был ДО текущего)
-            // 2. Ищем расстояние от этого dump_id до miner_id текущего trip
-            // 3. Если есть запись — сохраняем, иначе оставляем null с логом
-            if ($trip->empty_run_km === null) {
-                $this->recalculateEmptyRunForTrip($trip);
-            }
-
-            // Записываем пробег и мото-часы
-            $this->recordTripMetrics($truck, $trip);
-
-            // Логируем статистику пауз
-            $pauseStats = DB::table('trip_pauses')
-                ->where('truck_trip_id', $trip->id)
-                ->selectRaw('type, SUM(duration_seconds) as total_seconds')
-                ->groupBy('type')
-                ->pluck('total_seconds', 'type')   // plain string → OK
-                ->toArray();
-
-            Log::info("Trip {$trip->id} completed", [
-                'load_volume' => $loadVolume,
-                'pause_stats' => $pauseStats,
-                'total_pause_seconds' => $trip->getTotalPauseSeconds(),
-            ]);
-
-            $dump = $trip->dump;
-            if ($dump) {
-                $dump->increment('trips_count');
-                $dump->increment('delivered_volume', $loadVolume);
-
-                Log::info("Dump {$dump->id} updated", [
-                    'trips_count' => $dump->trips_count,
-                    'delivered_volume' => $dump->delivered_volume,
-                ]);
-            }
-
-            $zone = $trip->zone;
-            if ($zone) {
-                $volumeInTrains = $loadVolume / self::TRAIN_CAPACITY;
-                $zone->increment('volume', $volumeInTrains);
-
-                // Обновляем зону, чтобы видеть актуальный volume
-                $zone = $zone->fresh();
-
-                Log::info("Zone {$zone->id} volume updated", [
-                    'volume_trains' => $zone->volume,
-                    'capacity_trains' => $zone->capacity,
-                    'added_m3' => $loadVolume,
-                    'added_trains' => round($volumeInTrains, 4),
-                    'fill_percent' => $zone->capacity > 0
-                        ? round(($zone->volume / $zone->capacity) * 100, 1)
-                        : 100.0,
-                ]);
-
-                // === Усреднение качества руды в зоне (A_c) ===
-                // m_рейс = load_volume (уже в тоннах в этой базе).
-                // F_c = trip.quality_snapshot (per-rock снапшот качества забоя на погрузке).
-                // Пересчёт: A_c_new = (M_нак × A_c + m_рейс × F_c) / (M_нак + m_рейс).
-                // Обёрнуто в try/catch — баг качества не должен ломать завершение рейса.
-                try {
-                    $calc = app(\App\Services\QualityCalculator::class);
-                    $newAccumulated = $calc->updateAccumulated(
-                        $zone->current_accumulated ? (array) $zone->current_accumulated : null,
-                        $trip->quality_snapshot ? (array) $trip->quality_snapshot : null,
-                        (float) $loadVolume
-                    );
-                    $zone->update([
-                        'current_accumulated' => $newAccumulated,
-                        'accumulated_mass_t'  => ($zone->accumulated_mass_t ?? 0) + (float) $loadVolume,
-                    ]);
-                    Log::info("Zone {$zone->id} quality accumulated", [
-                        'added_tons'   => $loadVolume,
-                        'total_mass_t' => round((float) ($zone->fresh()->accumulated_mass_t ?? 0), 2),
-                        'components'   => array_keys($newAccumulated),
-                    ]);
-                } catch (\Throwable $e) {
-                    Log::error('Quality accumulation failed for trip ' . $trip->id . ': ' . $e->getMessage());
-                }
-
-                // ===== Проверка переполнения =====
-                if ($zone->volume >= $zone->capacity) {
-                    Log::warning("Zone {$zone->id} is FULL — needs berm!", [
-                        'zone_name' => $zone->name_zone,
-                        'dump_name' => $zone->dump?->name_dump,
-                        'volume'    => $zone->volume,
-                        'capacity'  => $zone->capacity,
-                    ]);
-
-                    try {
-                        event(new \App\Events\ZoneNeedsBerm($zone));
-                    } catch (\Exception $e) {
-                        Log::error('Failed to broadcast ZoneNeedsBerm: ' . $e->getMessage());
-                    }
-
-                    // Закрываем зону — новые самосвалы не едут на переполненную
-                    $zone->update(['delivery' => false]);
-
-                    try {
-                        app(\App\Services\MiningOrderSyncService::class)->syncAllOrders();
-                    } catch (\Exception $e) {
-                        Log::error('syncAllOrders after zone full failed: ' . $e->getMessage());
-                    }
-
-                    try {
-                        app(\App\Services\RouteAssignmentService::class)->assignRoutesToAllFree();
-                    } catch (\Exception $e) {
-                        Log::error('assignRoutesToAllFree after zone full failed: ' . $e->getMessage());
-                    }
-
-                    try {
-                        event(new \App\Events\RoutesUpdated());
-                    } catch (\Exception $e) {
-                        Log::error('RoutesUpdated after zone full failed: ' . $e->getMessage());
-                    }
-                }
-
-                // ===== Проверка обваловки =====
-                // Если эта зона под активным запросом обваловки — увеличиваем счётчик
-                // завершённых рейсов. Когда trucks_completed достиг trucks_needed,
-                // запрос автоматически закроется.
-                Log::info('onCompleted: проверка обваловки', [
-                    'truck_id' => $truck->id,
-                    'zone_id'  => $zone->id,
-                    'trip_id'  => $trip->id,
-                ]);
-                try {
-                    app(\App\Services\BermService::class)->onTruckUnloaded($truck->id, $zone->id);
-                } catch (\Exception $e) {
-                    Log::error('BermService::onTruckUnloaded failed: ' . $e->getMessage(), [
-                        'truck_id' => $truck->id,
-                        'zone_id'  => $zone->id,
-                        'trace'    => $e->getTraceAsString(),
-                    ]);
-                }
-
-                // === AI: Анализ аномалий после завершения рейса ===
-                try {
-                    app(\App\Services\AnomalyDetectionService::class)
-                        ->analyzeCompletedTrip($trip->fresh());
-
-                    // Анализ заполнения зоны
-                    if ($zone) {
-                        app(\App\Services\AnomalyDetectionService::class)
-                            ->analyzeZoneFill($zone->fresh());
-                    }
-                } catch (\Exception $e) {
-                    Log::error('AnomalyDetection failed: ' . $e->getMessage());
-                }
-            } else {
-                Log::warning("Trip {$trip->id} completed without zone - volume not added to any zone");
+            // Переполнение → закрыть зону (данные: влияет на будущие назначения).
+            // Внешние реакции (broadcast/sync/переназначение) — в onCompletedNotify.
+            if ($zone->fresh()->volume >= $zone->capacity) {
+                $zone->update(['delivery' => false]);
             }
         }
 
+        // 8. Освобождение mining_order (данные: самосвал больше не привязан к заказу)
         $order = MiningOrder::where('truck_id', $truck->id)->first();
-
         if ($order) {
             $order->update([
                 'truck_id' => null,
-                'zone_id' => null,
+                'zone_id'  => null,
+            ]);
+        }
+    }
+
+    /**
+     * Внешние уведомления после завершения рейса — best-effort.
+     * Вызывается changeStatus ПОСЛЕ DB::transaction (данные уже зафиксированы).
+     * Сбой любого шага логируется, но НЕ откатывает завершение рейса.
+     */
+    protected function onCompletedNotify(Truck $truck): void
+    {
+        $trip = TruckTrip::where('truck_id', $truck->id)
+            ->whereNotNull('completed_at')
+            ->latest()
+            ->first();
+        if (!$trip) {
+            return;
+        }
+        $loadVolume = (float) ($trip->load_volume ?? 0);
+
+        // Лог статистики пауз
+        $pauseStats = DB::table('trip_pauses')
+            ->where('truck_trip_id', $trip->id)
+            ->selectRaw('type, SUM(duration_seconds) as total_seconds')
+            ->groupBy('type')
+            ->pluck('total_seconds', 'type')
+            ->toArray();
+        Log::info("Trip {$trip->id} completed", [
+            'load_volume'         => $loadVolume,
+            'pause_stats'         => $pauseStats,
+            'total_pause_seconds' => $trip->getTotalPauseSeconds(),
+        ]);
+
+        $dump = $trip->dump;
+        if ($dump) {
+            Log::info("Dump {$dump->id} updated", [
+                'trips_count'      => $dump->trips_count,
+                'delivered_volume' => $dump->delivered_volume,
             ]);
         }
 
+        $zone = $trip->zone?->fresh();
+        if (!$zone) {
+            Log::warning("Trip {$trip->id} completed without zone - volume not added to any zone");
+            Log::info("Truck {$truck->id} completed trip, waiting for dispatcher decision");
+            return;
+        }
+
+        Log::info("Zone {$zone->id} volume updated", [
+            'volume_trains'  => $zone->volume,
+            'capacity_trains'=> $zone->capacity,
+            'added_m3'       => $loadVolume,
+            'fill_percent'   => $zone->capacity > 0
+                ? round(($zone->volume / $zone->capacity) * 100, 1)
+                : 100.0,
+        ]);
+        Log::info("Zone {$zone->id} quality accumulated", [
+            'added_tons'   => $loadVolume,
+            'total_mass_t' => round((float) ($zone->accumulated_mass_t ?? 0), 2),
+        ]);
+
+        // Переполнение зоны → внешние реакции
+        if ($zone->volume >= $zone->capacity) {
+            Log::warning("Zone {$zone->id} is FULL — needs berm!", [
+                'zone_name' => $zone->name_zone,
+                'dump_name' => $zone->dump?->name_dump,
+                'volume'    => $zone->volume,
+                'capacity'  => $zone->capacity,
+            ]);
+
+            try { event(new \App\Events\ZoneNeedsBerm($zone)); }
+            catch (\Throwable $e) { Log::error('Failed to broadcast ZoneNeedsBerm: ' . $e->getMessage()); }
+
+            try { app(\App\Services\MiningOrderSyncService::class)->syncAllOrders(); }
+            catch (\Throwable $e) { Log::error('syncAllOrders after zone full failed: ' . $e->getMessage()); }
+
+            try { app(\App\Services\RouteAssignmentService::class)->assignRoutesToAllFree(); }
+            catch (\Throwable $e) { Log::error('assignRoutesToAllFree after zone full failed: ' . $e->getMessage()); }
+
+            try { event(new \App\Events\RoutesUpdated()); }
+            catch (\Throwable $e) { Log::error('RoutesUpdated after zone full failed: ' . $e->getMessage()); }
+        }
+
+        // Обваловка: инкремент прогресса активного запроса зоны
+        Log::info('onCompleted: проверка обваловки', [
+            'truck_id' => $truck->id,
+            'zone_id'  => $zone->id,
+            'trip_id'  => $trip->id,
+        ]);
+        try { app(\App\Services\BermService::class)->onTruckUnloaded($truck->id, $zone->id); }
+        catch (\Throwable $e) {
+            Log::error('BermService::onTruckUnloaded failed: ' . $e->getMessage(), [
+                'truck_id' => $truck->id,
+                'zone_id'  => $zone->id,
+                'trace'    => $e->getTraceAsString(),
+            ]);
+        }
+
+        // AI: анализ аномалий после завершения рейса
+        try {
+            app(\App\Services\AnomalyDetectionService::class)->analyzeCompletedTrip($trip->fresh());
+            app(\App\Services\AnomalyDetectionService::class)->analyzeZoneFill($zone->fresh());
+        } catch (\Throwable $e) {
+            Log::error('AnomalyDetection failed: ' . $e->getMessage());
+        }
+
+        // notifyDriver — broadcast через Reverb; может быть недоступен.
         if ($truck->driver_id) {
-            $this->notifyDriver($truck, [
-                'action' => 'route_completed',
-            ]);
+            try { $this->notifyDriver($truck, ['action' => 'route_completed']); }
+            catch (\Throwable $e) { Log::error("onCompleted: notifyDriver failed (truck {$truck->id}): " . $e->getMessage()); }
         }
 
-        // НЕ назначаем маршрут автоматически - ждём решения диспетчера
-        // Грузовик остаётся в статусе 'completed' (Ожидает назначения)
+        // НЕ назначаем маршрут автоматически — ждём решения диспетчера.
         Log::info("Truck {$truck->id} completed trip, waiting for dispatcher decision");
     }
 

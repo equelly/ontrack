@@ -62,6 +62,9 @@ class ShiftSimulator
      *  [{time, type, truck, location, duration_min}] для таблицы «Потери времени». */
     private array $timeLosses = [];
 
+    /** @var array<string,string> code => label статусов забоя (из MinerStatus::defaultRows) */
+    private array $minerStatusLabels = [];
+
     private array $trucksByNumber = [];
     private array $minersByName = [];
     private array $zonesByName = [];
@@ -117,6 +120,10 @@ class ShiftSimulator
         $this->trucksByNumber = Truck::all()->keyBy('number')->all();
         $this->minersByName   = Miner::all()->keyBy('name_miner')->all();
         $this->zonesByName    = Zone::all()->keyBy('name_zone')->all();
+        // Метки статусов забоя (maintenance→«Обслуживание» и т.д.) — чтобы в Журнале
+        // событий и таблице потерь не светились сырые code-ключи.
+        $this->minerStatusLabels = \App\Models\MinerStatus::defaultRows()
+            ->keyBy('code')->map(fn ($s) => $s->label)->all();
         $admin = User::where('position', 'admin')->first();
         $this->adminId = $admin?->id ?? 1;
     }
@@ -164,6 +171,17 @@ class ShiftSimulator
                         app(TruckStatusService::class)->changeStatus($truck, 'breakdown');
                         $this->scheduleRecovery('truck', $truck->id, 'breakdown', $sim + (int)$ev['duration'], ['continue' => true]);
                         $this->logEvent($label, 'Поломка самосвала', $ev['truck'] . ' (ремонт ' . $ev['duration'] . ' мин)');
+                        // Тип потери = 'Ремонт' (в $tlTypeLabel блейда/консоли — было
+                        // 'Поломка самосвала'). Место = статус самосвала до поломки + такт
+                        // смены (где в цикле сломался). before_breakdown установлен
+                        // changeStatus выше; sim-время уже в колонке Время. Поля идут в
+                        // jsonb totals отчёта — колонки БД не трогаем.
+                        $statusEnum = \App\Enums\Truck\TruckStatus::tryFrom((string) $truck->before_breakdown);
+                        $statusLabel = $statusEnum?->label() ?? (($truck->before_breakdown ?: '—'));
+                        $tickN = DemoScenario::TICK_MINUTES > 0
+                            ? intdiv(max(0, $sim - $this->hhmmToMinutes(DemoScenario::SHIFT_START)), DemoScenario::TICK_MINUTES)
+                            : 0;
+                        $this->recordTimeLoss($label, 'breakdown_truck', $ev['truck'], 'статус: ' . $statusLabel . ', такт ' . $tickN, (int) $ev['duration']);
                     }
                     break;
 
@@ -177,7 +195,10 @@ class ShiftSimulator
                                 'estimated_delay_minutes' => (int)$ev['duration'],
                             ]);
                             $this->scheduleRecovery('truck', $truck->id, 'delay', $sim + (int)$ev['duration'], []);
-                            $this->logEvent($label, 'Задержка самосвала', $ev['truck'] . ' (' . $ev['reason'] . ', ' . $ev['duration'] . ' мин)');
+                            $reasonLabel = $this->pauseReasonLabel($ev['reason']);
+                            $this->logEvent($label, 'Задержка самосвала', $ev['truck'] . ' (' . $reasonLabel . ', ' . $ev['duration'] . ' мин)');
+                            // Немедленный путь задержки — фиксируем потерю (старт = $label, длительность = duration).
+                            $this->recordTimeLoss($label, 'delayed', $ev['truck'], $reasonLabel, (int) $ev['duration']);
                         } else {
                             $this->pendingDelay[$truck->id] = [$ev['reason'], (int)$ev['duration']];
                         }
@@ -196,6 +217,7 @@ class ShiftSimulator
                         app(MinerStatusService::class)->changeStatus($miner, 'breakdown', $this->adminId);
                         $this->scheduleRecovery('miner', $miner->id, 'miner_status', $this->hhmmToMinutes($ev['ends']), ['status' => 'active']);
                         $this->logEvent($label, 'Поломка забоя', $ev['miner'] . ' → восстановление ' . $ev['ends']);
+                        $this->recordTimeLoss($label, 'breakdown_miner', $ev['miner'], 'Поломка', max(0, $this->hhmmToMinutes($ev['ends']) - $sim));
                     }
                     break;
 
@@ -203,14 +225,22 @@ class ShiftSimulator
                     if ($miner = $this->minersByName[$ev['miner']] ?? null) {
                         app(MinerStatusService::class)->changeStatus($miner, $ev['status'], $this->adminId);
                         $this->scheduleRecovery('miner', $miner->id, 'miner_status', $this->hhmmToMinutes($ev['ends']), ['status' => 'active']);
-                        $this->logEvent($label, 'Плановая остановка забоя', $ev['miner'] . ' (' . $ev['status'] . ') до ' . $ev['ends']);
+                        $this->logEvent($label, 'Плановая остановка забоя', $ev['miner'] . ' (' . $this->minerStatusLabel($ev['status']) . ') до ' . $ev['ends']);
                     }
                     break;
 
                 case 'berm':
                     if ($zone = $this->zonesByName[$ev['zone']] ?? null) {
-                        $berm = app(BermService::class)->createRequest($zone->id, (int)$ev['trucks'], $zone->rocks->first()?->id, $this->adminId);
-                        app(BermService::class)->assignTrucks($berm);
+                        // sim-время маркирует created_at запроса обваловки (через
+                        // BermRequest::booted() creating-листener), чтобы отчёт
+                        // (shiftBounds = сегодня 07:30-19:30) считал его при прогоне
+                        // демо вне реального окна смены. Зеркалит AiAlert::setSimTime.
+                        \App\Models\BermRequest::setSimTime($label);
+                        try {
+                            $berm = app(BermService::class)->createRequest($zone->id, (int)$ev['trucks'], $zone->rocks->first()?->id, $this->adminId);
+                            app(BermService::class)->assignTrucks($berm);
+                        } catch (\Throwable $e) { Log::error('demo berm: ' . $e->getMessage()); }
+                        finally { \App\Models\BermRequest::setSimTime(null); }
                         $this->logEvent($label, 'Обваловка', $ev['zone'] . ' (нужно ' . $ev['trucks'] . ' рейсов)');
                     }
                     break;
@@ -358,6 +388,11 @@ class ShiftSimulator
                     }
                     $svc->changeStatus($truck, $next);
                     if ($next === 'completed') {
+                        // onCompleted поставил completed_at = now() (РЕАЛ). Переопределяем
+                        // СИМ-временем — чтобы completed_at был в окне смены 07:30-19:30
+                        // (см. case 'completed' в stampTripTimes). Без этого отчёт не считает
+                        // рейсы, завершённые при прогоне демо вне реального окна 07:30-19:30.
+                        $this->stampTripTimes($truck, 'completed', $sim);
                         unset($this->phaseStart[$truck->id]); // ждёт назначения
                     } else {
                         $this->phaseStart[$truck->id] = $sim; // unloading — старт сразу
@@ -537,9 +572,10 @@ class ShiftSimulator
                     'estimated_delay_minutes' => $d[1],
                 ]);
                 $this->scheduleRecovery('truck', $truck->id, 'delay', $sim + $d[1], []);
-                $this->logEvent($label, 'Задержка самосвала', $truck->number . ' (' . $d[0] . ', ' . $d[1] . ' мин)');
-                // Фиксируем потерю времени на задержку (старт = $label, длительность = $d[1]).
-                $this->recordTimeLoss($label, 'delayed', $truck->number, $d[0], (int) $d[1]);
+                $reasonLabel = $this->pauseReasonLabel($d[0]);
+                $this->logEvent($label, 'Задержка самосвала', $truck->number . ' (' . $reasonLabel . ', ' . $d[1] . ' мин)');
+                // Фиксируем потерю времени на задержку (отложенный путь; старт = $label, длительность = $d[1]).
+                $this->recordTimeLoss($label, 'delayed', $truck->number, $reasonLabel, (int) $d[1]);
             } catch (\Throwable $e) {
                 Log::error('demo delay start failed', ['truck' => $truck->id, 'err' => $e->getMessage()]);
             }
@@ -618,6 +654,15 @@ class ShiftSimulator
                 $loadedAt = $trip->loaded_at ?: ($trip->load_start ?: $this->simTime($sim));
                 $travelMin = $distance > 0 ? ($distance / 20) * 60 : 5;
                 $trip->update(['unloading_started_at' => $loadedAt->copy()->addMinutes((int) round($travelMin))]);
+                break;
+
+            case 'completed': // «разгрузка завершена» — completed_at в СИМ-времени
+                // onCompleted (TruckStatusService) ставит completed_at = now() (РЕАЛ-время).
+                // Переопределяем СИМ-временем, чтобы completed_at лежал в окне смены
+                // 07:30-19:30 — иначе отчёт (shiftBounds = сегодня 07:30-19:30) не считает
+                // рейсы, завершённые при прогоне демо вне этого РЕАЛЬНОГО окна (ночью/вечером),
+                // и часовой график падает не в те часы. Аналогично started_at/loaded_at выше.
+                $trip->update(['completed_at' => $this->simTime($sim)]);
                 break;
         }
     }
@@ -818,6 +863,27 @@ class ShiftSimulator
             );
         }
         $this->waitingSince = [];
+    }
+
+    /**
+     * Человекочитаемая метка статуса забоя (maintenance→«Обслуживание»,
+     * face_dismantling→«Разбор забоя» и т.д.) — чтобы в Журнале событий и таблице
+     * потерь не светились сырые code-ключи. Источник: MinerStatus::defaultRows().
+     */
+    private function minerStatusLabel(string $code): string
+    {
+        return $this->minerStatusLabels[$code] ?? $code;
+    }
+
+    /**
+     * Человекочитаемая метка причины задержки самосвала: road_works→«Дорожные
+     * работы», traffic→«Пробка», weather→«Погода» (через TripPauseType). Если
+     * причина не является типом паузы — вернуть как есть (свободный текст).
+     */
+    private function pauseReasonLabel(string $reason): string
+    {
+        $t = \App\Enums\Trip\TripPauseType::tryFrom($reason);
+        return $t ? $t->label() : $reason;
     }
 
     private function logEvent(string $time, string $type, string $detail): void

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Carbon\Carbon;
 
 /**
  * AiAlert — алерт, обнаруженный системой аномалий.
@@ -85,6 +86,10 @@ class AiAlert extends Model
                 }
                 $data['sim_time'] = self::$simTime;
                 $alert->data = $data;
+                // created_at в СИМ-времени — чтобы отчёт (shiftBounds = сегодня
+                // 07:30-19:30) считал алерты, созданные при прогоне демо вне
+                // РЕАЛЬНОГО окна смены (ночью/вечером). Иначе whereBetween их теряет.
+                $alert->created_at = Carbon::today()->setTimeFromTimeString(self::$simTime);
             }
         });
     }

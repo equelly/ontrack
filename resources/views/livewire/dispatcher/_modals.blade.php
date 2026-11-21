@@ -1,4 +1,4 @@
-    <!-- Модальное окно принудительной смены статуса -->
+ <!-- Модальное окно принудительной смены статуса -->
     @if($forceStatusTruckId)
         @php
             $truckToEdit = \App\Models\Truck::find($forceStatusTruckId);
@@ -112,6 +112,8 @@
                                 'waiting_loading'   => 'Ожидание погрузки',
                                 'waiting_unloading' => 'Ожидание разгрузки',
                                 'delayed'           => 'Задержка',
+                                'breakdown_truck'   => 'Ремонт',
+                                'breakdown_miner'   => 'Поломка забоя',
                             ];
                         @endphp
 
@@ -168,14 +170,14 @@
 
                         <div>
                             <h6 class="text-xs font-bold text-gray-500 uppercase mb-2 flex items-center gap-2">
-                                Потери времени (ожидание/задержки)
+                                Потери времени (ожидание/задержки/поломки)
                                 <span class="text-[10px] font-normal text-gray-400 normal-case">суммарно: {{ $tlTotalMin }} мин</span>
                             </h6>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-sm border">
                                     <thead class="bg-slate-50"><tr>
                                         <th class="p-2 text-left">Время</th>
-                                        <th class="p-2 text-left">Самосвал</th>
+                                        <th class="p-2 text-left">Объект</th>
                                         <th class="p-2 text-left">Тип</th>
                                         <th class="p-2 text-left">Место</th>
                                         <th class="p-2 text-right">Длительность, мин</th>
@@ -183,7 +185,7 @@
                                     <tbody>
                                         @foreach($timeLosses as $l)
                                             @php
-                                                $tlColor = $l['type'] === 'waiting_unloading' ? 'text-red-700' : 'text-amber-700';
+                                                $tlColor = in_array($l['type'], ['breakdown_truck', 'breakdown_miner', 'waiting_unloading']) ? 'text-red-700' : 'text-amber-700';
                                             @endphp
                                             <tr class="border-b">
                                                 <td class="p-2 font-mono text-gray-600">{{ $l['time'] ?? '—' }}</td>

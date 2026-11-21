@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use App\Enums\Berm\BermRequestStatus;
+use Carbon\Carbon;
 
 /**
  * BermRequest — запрос на обваловку зоны.
@@ -28,6 +29,31 @@ use App\Enums\Berm\BermRequestStatus;
 class BermRequest extends Model
 {
     use HasFactory;
+
+    /**
+     * Сменное sim-время (HH:MM) для маркировки запросов обваловки демо-смены.
+     * Вне симуляции = null → created_at реальный. Зеркалит AiAlert::setSimTime.
+     * Устанавливается ShiftSimulator в обработчике berm-события и сбрасывается
+     * после, чтобы отчёт (shiftBounds = сегодня 07:30-19:30) считал запросы,
+     * созданные при прогоне демо вне реального окна смены (ночью/вечером).
+     */
+    protected static ?string $simTime = null;
+
+    public static function setSimTime(?string $time): void
+    {
+        self::$simTime = $time;
+    }
+
+    protected static function booted(): void
+    {
+        // При создании запроса — если идёт демо-смена, ставим created_at в СИМ-время,
+        // чтобы он попал в окно shiftBounds отчёта (как completed_at у рейсов).
+        static::creating(function (self $request) {
+            if (self::$simTime !== null) {
+                $request->created_at = Carbon::today()->setTimeFromTimeString(self::$simTime);
+            }
+        });
+    }
 
     // ==========================================================
     // STATUS CONSTANTS — DEPRECATED, use App\Enums\Berm\BermRequestStatus

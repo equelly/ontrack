@@ -1,4 +1,4 @@
-        <div x-show="tab === 'analyticsTab'" x-cloak class="mt-4 space-y-6" id="analyticsTab"
+<div x-show="tab === 'analyticsTab'" x-cloak class="mt-4 space-y-6" id="analyticsTab"
              x-data="analyticsCharts"
              x-init="(() => {
                 if (tab === 'analyticsTab') {
@@ -15,7 +15,7 @@
 
             {{-- Данные для графиков передаются через скрытый JSON-блок, читаются из JS --}}
             <script type="application/json" id="analytics-data">
-                {{ json_encode($this->analytics_trends) }}
+                {!! json_encode($this->analytics_trends, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
             </script>
 
             {{-- KPI-карточки --}}
@@ -52,6 +52,40 @@
                 <span><i class="fas fa-clock text-blue-500 mr-1"></i> <strong>Смена:</strong> {{ $trends['shift']['label'] }}</span>
                 <span><i class="fas fa-pause-circle text-amber-500 mr-1"></i> <strong>Простои:</strong> {{ $kpi['pauses_count'] }} ({{ $kpi['total_pause_formatted'] }})</span>
                 <span class="ml-auto"><i class="fas fa-route text-emerald-500 mr-1"></i> <strong>Всего пробег:</strong> {{ $kpi['total_loaded_km'] + $kpi['total_empty_km'] }} км</span>
+            </div>
+
+            {{-- Графики Chart.js: JS-инициализация в <script> ниже, данные — из #analytics-data.
+                 Canvas нужны фиксированной высоты (maintainAspectRatio:false рендерит по родителю).
+                 wire:ignore — Livewire не морфит canvas-поддерево при обновлениях фильтров
+                 таблицы ниже (иначе Chart.js-инстанс остаётся на удалённом узле и график бланкнет);
+                 Alpine переинициализирует графики на переключении вкладки через $watch('tab'). --}}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" wire:ignore>
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-chart-column text-emerald-500"></i> Объём и рейсы по часам
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="volumeChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-amber-500"></i> Простои по типам
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="pausesChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden lg:col-span-2">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-route text-blue-500"></i> Пробег по часам (гружёный / холостой)
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="efficiencyChart"></canvas>
+                    </div>
+                </div>
             </div>
 
             {{-- Таблица скоростей --}}
@@ -128,9 +162,13 @@
                         const ctx = document.getElementById('volumeChart');
                         if (!ctx) return;
                         const data = this.getData();
-                        if (!data) return;
-
                         if (this.volumeChart) this.volumeChart.destroy();
+                        const vol = (data && data.hourly) ? (data.hourly.volume || []) : [];
+                        const trips = (data && data.hourly) ? (data.hourly.trips_count || []) : [];
+                        if (!vol.some(v => v > 0) && !trips.some(v => v > 0)) {
+                            ctx.parentElement.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-inbox text-2xl text-gray-300 mb-2"></i><p>Нет завершённых рейсов за смену</p><p class="text-xs mt-1 text-gray-400">Запустите <code class="bg-gray-100 px-1 rounded">php artisan demo:run-shift</code> и перезагрузите страницу</p></div>';
+                            return;
+                        }
                         this.volumeChart = new Chart(ctx, {
                             type: 'bar',
                             data: {
@@ -219,9 +257,13 @@
                         const ctx = document.getElementById('efficiencyChart');
                         if (!ctx) return;
                         const data = this.getData();
-                        if (!data) return;
-
                         if (this.efficiencyChart) this.efficiencyChart.destroy();
+                        const loaded = (data && data.hourly) ? (data.hourly.loaded_km || []) : [];
+                        const empty = (data && data.hourly) ? (data.hourly.empty_km || []) : [];
+                        if (!loaded.some(v => v > 0) && !empty.some(v => v > 0)) {
+                            ctx.parentElement.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-route text-2xl text-gray-300 mb-2"></i><p>Нет пробега за смену</p><p class="text-xs mt-1 text-gray-400">Запустите <code class="bg-gray-100 px-1 rounded">php artisan demo:run-shift</code> и перезагрузите страницу</p></div>';
+                            return;
+                        }
                         this.efficiencyChart = new Chart(ctx, {
                             type: 'bar',
                             data: {
@@ -251,13 +293,36 @@
                     },
 
                     initCharts() {
-                        if (typeof Chart === 'undefined') {
-                            console.warn('Chart.js не загружен');
+                        console.log('[analyticsCharts] initCharts вызван, tab =', this.tab);
+                        const start = () => {
+                            this.initVolumeChart();
+                            this.initPausesChart();
+                            this.initEfficiencyChart();
+                        };
+                        if (typeof Chart !== 'undefined') {
+                            start();
                             return;
                         }
-                        this.initVolumeChart();
-                        this.initPausesChart();
-                        this.initEfficiencyChart();
+                        // Chart.js не доехал через layout (в замкнутом контуре часто:
+                        // ASSET_URL/CSP/404 на /plugins/...). Подтягиваем локальный бандл
+                        // динамически и ретраим инициализацию.
+                        const url = '{{ asset('plugins/chart.js/chart.umd.min.js') }}';
+                        console.warn('[analyticsCharts] Chart не загружен, подтягиваем:', url);
+                        const showErr = (msg) => {
+                            ['volumeChart', 'pausesChart', 'efficiencyChart'].forEach(id => {
+                                const c = document.getElementById(id);
+                                if (c) c.parentElement.innerHTML = '<div class="text-center text-gray-500 text-sm py-8"><i class="fas fa-exclamation-triangle text-2xl text-amber-500 mb-2"></i><p>' + msg + '</p><p class="text-xs mt-1 break-all text-gray-400">' + url + '</p></div>';
+                            });
+                        };
+                        const s = document.createElement('script');
+                        s.src = url;
+                        s.onload = () => {
+                            console.log('[analyticsCharts] Chart.js динамически загружен');
+                            if (typeof Chart !== 'undefined') { start(); }
+                            else { showErr('Chart.js загрузился, но глобальная Chart не определена'); }
+                        };
+                        s.onerror = () => showErr('Chart.js не загрузился (404 / CSP / нет файла)');
+                        document.head.appendChild(s);
                     }
                 }));
             });
