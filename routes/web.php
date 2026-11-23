@@ -170,6 +170,16 @@ Route::get('/', [App\Http\Controllers\IndexController::class, 'index'])->name('w
 Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
 // =========================================
+// Лендинг (Минцифры) — gate доступа к демо-стенду
+// =========================================
+// Публичные роуты (без auth). Форма ввода пароля эксперта (EXPERT_GATE_PASSWORD).
+// После успеха — session('stand_access')=true, лендинг раскрывает блок 5 (демо-аккаунты).
+// Обычный контроллер + Blade (как /login) — без полностраничного Livewire-компонента,
+// т.к. layouts.landing использует @yield('content'), а Livewire v3 full-page — {{ $slot }}.
+Route::get('/stand/access', [App\Http\Controllers\StandAccessController::class, 'show'])->name('stand.access');
+Route::post('/stand/access', [App\Http\Controllers\StandAccessController::class, 'access'])->name('stand.access.store');
+
+// =========================================
 // Восстановление сессии при 419 Page Expired
 // =========================================
 // AJAX-логин — возвращает JSON с новым CSRF-токеном, не меняет URL.

@@ -59,6 +59,18 @@ protected function schedule(Schedule $schedule): void
         $schedule->command('maintenance:plan-balance')->dailyAt('07:30');
         $schedule->command('maintenance:plan-balance')->dailyAt('19:30');
 
+    // ==========================================
+    // Демо-стенд (Минцифры / эксперты)
+    // ==========================================
+
+    // Сброс операционных данных смены до эталонного состояния каждые 2 часа
+    // (обещание в блоке 5 лендинга). Справочники и пользователей НЕ трогает.
+    // Требует работающего cron: '* * * * * php artisan schedule:run'
+    $schedule->command('demo:reset')
+        ->everyTwoHours()
+        ->withoutOverlapping()
+        ->appendOutputTo(storage_path('logs/demo-reset.log'));
+
 }
 
     protected function commands(): void

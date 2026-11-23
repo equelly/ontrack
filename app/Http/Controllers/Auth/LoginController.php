@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Providers\RouteServiceProvider;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +47,40 @@ class LoginController extends Controller
     public function __construct()
     {
         $this->middleware('guest')->except('logout');
+    }
+
+    /**
+     * Выход из системы.
+     *
+     * Перекрывает стандартный AuthenticatesUsers::logout(): в демо-режиме
+     * (APP_DEMO_MODE=true) сохраняет доступ к демо-стенду (session
+     * 'stand_access') между сессиями аккаунтов — иначе после выхода пришлось
+     * бы заново вводить gating-пароль. Редирект на /#stand — сразу раскрывается
+     * блок демо-аккаунтов лендинга, можно выбрать другой АРМ без re-gating.
+     *
+     * В рабочем режиме (APP_DEMO_MODE=false) — стандартное поведение (редирект на /).
+     */
+    public function logout(Request $request)
+    {
+        $demoMode    = (bool) config('app.demo_mode');
+        $standAccess = $demoMode ? (bool) $request->session()->get('stand_access') : false;
+
+        $this->guard()->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        // Сохраняем доступ к стенду между аккаунтами — без повторного gating.
+        if ($demoMode && $standAccess) {
+            $request->session()->put('stand_access', true);
+        }
+
+        if ($response = $this->loggedOut($request)) {
+            return $response;
+        }
+
+        return $request->wantsJson()
+            ? null
+            : redirect($demoMode ? '/#stand' : '/');
     }
 
     /**

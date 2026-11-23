@@ -1,0 +1,413 @@
+@extends('layouts.landing')
+
+@section('content')
+
+@php
+    // Демо-аккаунты для блока демонстрационного стенда.
+    // Источник истины — DemoAccountsSeeder.
+    $demoAccounts = [
+        ['role' => 'АРМ Диспетчера',           'email' => 'demo_disp@mine.ru',     'icon' => 'fa-headset',        'desc' => 'Управление приоритетами, контроль WRR, реакция на рекомендации'],
+        ['role' => 'АРМ Горного мастера',      'email' => 'demo_master@mine.ru',    'icon' => 'fa-hard-hat',       'desc' => 'Контроль забоев, открытие/закрытие зон завозки'],
+        ['role' => 'АРМ Сервисной службы',     'email' => 'demo_service@mine.ru',   'icon' => 'fa-tools',          'desc' => 'Оценка критичности заявок, назначение времени ТО'],
+        ['role' => 'АРМ Водителя самосвала',   'email' => 'demo_driver@mine.ru',    'icon' => 'fa-truck',          'desc' => 'Получение маршрутов в real-time, подача заявок на обслуживание'],
+        ['role' => 'АРМ Машиниста экскаватора','email' => 'demo_excavator@mine.ru', 'icon' => 'fa-truck-loading',  'desc' => 'Получение заданий на погрузку, обратная связь по статусу забоя'],
+    ];
+@endphp
+
+<div class="simqa-page">
+
+    {{-- Первый экран --}}
+    <header class="sq-hero" style="--sq-hero-bg: url('{{ asset('dist/img/quarry.jpg') }}');">
+        <div class="sq-topbar">
+            <div class="simqa-container d-flex align-items-center justify-content-between py-3">
+                <a href="{{ url('/') }}" class="sq-brand">
+                    <span class="sq-brand-mark"><i class="fas fa-route"></i></span>
+                    <span>SiMqa</span>
+                </a>
+                <nav class="sq-nav" aria-label="Основная навигация">
+                    <a href="#purpose">О системе</a>
+                    <a href="#architecture">Архитектура</a>
+                    <a href="#tech">Технологии</a>
+                    <a href="#stand">Демо-стенд</a>
+                    <a href="#docs">Документация</a>
+                </nav>
+            </div>
+        </div>
+
+        <div class="simqa-container">
+            <div class="sq-hero-content">
+                <div class="sq-eyebrow">Создано для мастеров своего дела</div>
+                <h1>Управление<br><span>в движении.</span></h1>
+                <p class="sq-hero-lead">
+                    SiMqa — программная экосистема управления горнотранспортным комплексом в реальном времени.
+                    Двухуровневое распределение грузопотоков, синхронизированное с ТОиР через сквозную
+                    балансировку всей цепи.
+                </p>
+                <div class="sq-hero-actions">
+                    <a href="{{ route('stand.access') }}" class="sq-btn sq-btn-primary">
+                        <i class="fas fa-play-circle"></i> Открыть интерактивный стенд
+                    </a>
+                    <a href="#purpose" class="sq-btn sq-btn-outline">
+                        О системе <i class="fas fa-arrow-down"></i>
+                    </a>
+                </div>
+                <div class="sq-credentials">
+                    <span class="sq-credential"><i class="fas fa-certificate"></i> Роспатент № 2026692706</span>
+                    <span class="sq-credential"><i class="fas fa-flag"></i> Заявка в Единый реестр РФ ПО (Минцифры)</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    {{-- Назначение и задачи --}}
+    <section id="purpose" class="sq-section sq-anchor">
+        <div class="simqa-container">
+            <div class="sq-heading-row">
+                <div class="sq-kicker">Единый контур управления</div>
+                <h2 class="sq-section-title">Горнотранспортный комплекс<br>как единая система</h2>
+                <div class="sq-purpose-copy">
+                    <p>
+                        Программный комплекс предназначен для автоматизации диспетчерского управления,
+                        поддержания заданного химико-минералогического состава усреднённого потока добываемых
+                        полезных ископаемых в приёмных зонах и планирования грузопотоков и оптимизации
+                        технического обслуживания оборудования в карьерах открытого типа и на угольных разрезах.
+                    </p>
+                    <p>
+                        Система объединяет всех участников процесса — диспетчеров, горных мастеров, сервисную
+                        службу, машинистов экскаваторов и водителей самосвалов — в единый реактивный
+                        информационный контур.
+                    </p>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4">
+                <div>
+                    <div class="sq-kicker">Практический результат</div>
+                    <h3 class="h4 fw-bold mb-0">Ключевые задачи системы</h3>
+                </div>
+                <span class="text-muted small">Пять направлений сквозной оптимизации</span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <article class="sq-card">
+                        <div class="sq-icon"><i class="fas fa-clipboard-check"></i></div>
+                        <h3>Гарантия равномерной завозки горных пород</h3>
+                        <p>Обеспечение транспортом всех активных забоев и пунктов разгрузки с учётом типа и сортности породы (шихтовки).</p>
+                    </article>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <article class="sq-card">
+                        <div class="sq-icon teal"><i class="fas fa-clock"></i></div>
+                        <h3>Снижение простоев под погрузкой</h3>
+                        <p>Равномерное распределение самосвалов исключает образование очередей у экскаваторов и на пунктах разгрузки при недостатке самосвалов под другими экскаваторами и на разгрузке.</p>
+                    </article>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <article class="sq-card">
+                        <div class="sq-icon amber"><i class="fas fa-wrench"></i></div>
+                        <h3>Проактивное управление ТОиР</h3>
+                        <p>Превращение вынужденных технологических пауз смежных звеньев в полезные «окна» для проведения некритичного ремонта без снижения общего объёма добычи.</p>
+                    </article>
+                </div>
+                <div class="col-md-6 col-lg-6">
+                    <article class="sq-card">
+                        <div class="sq-icon green"><i class="fas fa-flask"></i></div>
+                        <h3>Управление качеством рудопотока (шихтовка и Fallback)</h3>
+                        <p>Система контролирует соответствие пород в забоях и пунктах разгрузки за счёт динамической корректировки в режиме реального времени с поддержкой одностороннего каскадного замещения, исключающего разубоживание сырья.</p>
+                    </article>
+                </div>
+                <div class="col-md-6 col-lg-6">
+                    <article class="sq-card">
+                        <div class="sq-icon violet"><i class="fas fa-user-cog"></i></div>
+                        <h3>Сохранение контроля за человеком</h3>
+                        <p>Система работает как интеллектуальный советчик, мгновенно пересчитывая математику маршрутов при ручных корректировках диспетчера.</p>
+                    </article>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- Архитектура --}}
+    <section id="architecture" class="sq-section sq-section-dark sq-anchor">
+        <div class="simqa-container">
+            <div class="sq-heading-row">
+                <div class="sq-kicker">Как устроена SiMqa</div>
+                <h2 class="sq-section-title">Архитектура и функциональные модули</h2>
+                <p class="sq-section-intro">
+                    Ядро системы построено на событиях реального времени (Event-Driven архитектура)
+                    и включает три ключевых контура.
+                </p>
+            </div>
+
+            <div class="sq-module">
+                <span class="sq-module-icon"><i class="fas fa-layer-group"></i></span>
+                <h3>Двухуровневое ядро распределения грузопотоков</h3>
+                <ul>
+                    <li class="mb-2"><strong>Первый уровень — Макро-балансировка.</strong>
+                        Циклический перебор направлений по приоритету «расстояние / объём» гарантирует, что ни один забой не останется без автотранспорта, а точки разгрузки без завозки горной массы.</li>
+                    <li><strong>Второй уровень — Микро-распределение.</strong>
+                        Алгоритм взвешенного кругового распределения назначает самосвалы пропорционально текущим весам маршрутов и производительности техники.</li>
+                </ul>
+            </div>
+
+            <div class="sq-module">
+                <span class="sq-module-icon"><i class="fas fa-bolt"></i></span>
+                <h3>Реактивный событийный контур</h3>
+                <p>
+                    Открытие или закрытие зоны для размещения пород, выход забоя из строя генерируют
+                    событие в реальном времени, мгновенно вовлекая изменения в пересчёт
+                    <strong>первого уровня балансировки</strong>.
+                </p>
+            </div>
+
+            <div class="sq-module">
+                <span class="sq-module-icon"><i class="fas fa-link"></i></span>
+                <h3>Модуль взаимной компенсации цепи «Выемка — Транспортировка — ТОиР»</h3>
+                <p>
+                    Накопление заявок на обслуживание от водителей и машинистов с оценкой критичности
+                    и времени устранения от сервисной службы. При возникновении дисбаланса (профиците
+                    самосвалов или экскаваторов) система определяет оптимальное окно для проведения ТО.
+                </p>
+            </div>
+
+            <div class="sq-module">
+                <span class="sq-module-icon"><i class="fas fa-flask"></i></span>
+                <h3>Интеллектуальное управление качеством рудопотока (шихтовка и Fallback)</h3>
+                <p>
+                    <strong>Система контролирует</strong> соответствие пород в забоях и пунктах разгрузки с поддержкой
+                    одностороннего каскадного замещения, исключающего разубоживание сырья. За счёт
+                    динамической корректировки алгоритм способен в реальном времени
+                    усреднять <strong>содержание полезного компонента</strong> (например, железа) <strong>и вредных примесей</strong>
+                    на приёмных бункерах ДСУ, балансируя рейсы из «богатых» и «бедных» забоев.
+                </p>
+            </div>
+
+            <div class="row g-3 mt-4">
+                <div class="col-md-6">
+                    <div class="sq-feature-panel">
+                        <div class="sq-icon"><i class="fas fa-desktop"></i></div>
+                        <h3>Пять специализированных рабочих мест (АРМ)</h3>
+                        <p class="mb-2">Единый интерфейс реального времени для:</p>
+                        <ol class="ps-3">
+                            <li>Диспетчера</li>
+                            <li>Горного мастера</li>
+                            <li>Сервисной службы</li>
+                            <li>Водителя самосвала</li>
+                            <li>Машиниста экскаватора</li>
+                        </ol>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="sq-feature-panel">
+                        <div class="sq-icon teal"><i class="fas fa-wifi"></i></div>
+                        <h3>Устойчивость к обрывам связи (offline-режим)</h3>
+                        <p class="mb-0">
+                            Клиентская часть автоматически информирует о потере сигнала, накапливает
+                            события (рейсы, статусы, заявки на ремонт и т.д.) в локальном кэше с
+                            сохранением временных меток и гарантированно синхронизирует их с базой
+                            данных PostgreSQL при восстановлении сети без потери данных.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sq-callout mt-4">
+                <i class="fas fa-check-circle fs-4"></i>
+                <span>Обновление клиентских рабочих мест не требуется.</span>
+            </div>
+        </div>
+    </section>
+
+    {{-- Технологии --}}
+    <section id="tech" class="sq-section sq-anchor">
+        <div class="simqa-container">
+            <div class="sq-heading-row">
+                <div class="sq-kicker">Надёжная технологическая основа</div>
+                <h2 class="sq-section-title">Технологический стек<br>и системные требования</h2>
+                <p class="sq-section-intro">
+                    Клиент-серверная архитектура позволяет развернуть систему в инфраструктуре предприятия
+                    и организовать работу как в закрытом контуре, так и для распределённых подразделений.
+                </p>
+            </div>
+            <div class="table-responsive">
+                <table class="sq-tech-table">
+                    <tbody>
+                        <tr>
+                            <td><i class="fas fa-server"></i> Архитектура развертывания</td>
+                            <td>Клиент-серверное веб-приложение. Развёртывание <strong>On-Premise</strong> на локальных серверах предприятия (без доступа в интернет — для КИИ и закрытых контуров), либо с регламентированным доступом через <strong>VPN/интернет</strong> для распределённых филиалов и удалённых АРМ.</td>
+                        </tr>
+                        <tr>
+                            <td><i class="fab fa-php"></i> Бэкенд и обработка событий</td>
+                            <td>PHP 8.x, фреймворк Laravel, WebSocket-сервер Laravel Reverb.</td>
+                        </tr>
+                        <tr>
+                            <td><i class="fas fa-laptop-code"></i> Фронтенд</td>
+                            <td>Livewire, Alpine.js (адаптивный интерфейс для промышленных планшетов и АРМ).</td>
+                        </tr>
+                        <tr>
+                            <td><i class="fas fa-database"></i> Поддерживаемые СУБД</td>
+                            <td>PostgreSQL (рекомендуется для КИИ и импортозамещения), MySQL.</td>
+                        </tr>
+                        <tr>
+                            <td><i class="fab fa-linux"></i> Операционная система сервера</td>
+                            <td><strong>Astra Linux, Ubuntu Server / Debian</strong> — опробовано и поддерживается. РЕД ОС, Alt Linux — в перспективе.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    {{-- Демонстрационный стенд --}}
+    <section id="stand" class="sq-section sq-section-soft sq-anchor">
+        <div class="simqa-container">
+            <div class="sq-heading-row">
+                <div class="sq-kicker">Попробуйте систему в работе</div>
+                <h2 class="sq-section-title">Интерактивный демонстрационный стенд</h2>
+                <p class="sq-section-intro">
+                    Протестируйте работу системы в режиме эмуляции реального времени.
+                    Откройте систему в нескольких вкладках браузера под разными ролями,
+                    чтобы увидеть мгновенный обмен событиями.
+                </p>
+            </div>
+
+            @if(session('stand_access'))
+                <div class="sq-demo-intro mb-4">
+                    <div class="d-flex align-items-start gap-3">
+                        <i class="fas fa-unlock-alt fs-3 mt-1" style="color:#65d8c9"></i>
+                        <div>
+                            <h3>Доступ к демонстрационному стенду открыт</h3>
+                            <p>Вы можете войти в любой АРМ — откройте систему в нескольких вкладках браузера под разными ролями, чтобы увидеть мгновенный обмен событиями.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    @foreach($demoAccounts as $a)
+                        <div class="col-md-6 col-lg-4">
+                            <article class="sq-role-card">
+                                <div class="sq-role-head">
+                                    <div class="sq-role-icon"><i class="fas {{ $a['icon'] }}"></i></div>
+                                    <h3>{{ $a['role'] }}</h3>
+                                </div>
+                                <p>{{ $a['desc'] }}</p>
+                                <div class="sq-login mb-3">
+                                    <div class="text-muted mb-1">Логин</div>
+                                    <code>{{ $a['email'] }}</code>
+                                    <div class="text-muted mt-2 mb-1">Пароль</div>
+                                    <code>demo12345</code>
+                                </div>
+                                <a href="{{ route('login', ['email' => $a['email']]) }}" class="sq-btn sq-btn-primary w-100">
+                                    <i class="fas fa-sign-in-alt"></i> Войти в АРМ
+                                </a>
+                            </article>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="alert alert-info border-0 mt-4 mb-0">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Данные на стенде автоматически обновляются до эталонного состояния каждые 2 часа.
+                </div>
+            @else
+                <div class="sq-demo-intro">
+                    <div class="row align-items-center g-4">
+                        <div class="col-lg">
+                            <h3><i class="fas fa-lock me-2" style="color:#65d8c9"></i>Доступ к стенду — по паролю</h3>
+                            <p>Демо-аккаунты и вход в АРМ открываются после ввода пароля эксперта. Пароль можно получить у правообладателя.</p>
+                        </div>
+                        <div class="col-lg-auto">
+                            <a href="{{ route('stand.access') }}" class="sq-btn sq-btn-primary">
+                                <i class="fas fa-key"></i> Ввести пароль доступа
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </section>
+
+    {{-- Документация и приобретение --}}
+    <section id="docs" class="sq-section sq-anchor">
+        <div class="simqa-container">
+            <div class="sq-heading-row">
+                <div class="sq-kicker">Следующий шаг</div>
+                <h2 class="sq-section-title">Документация и условия приобретения</h2>
+                <p class="sq-section-intro">
+                    Для ознакомления с техническими параметрами и порядком эксплуатации доступны
+                    следующие документы:
+                </p>
+            </div>
+
+            <div class="d-grid gap-2 mb-4">
+                <a href="{{ asset('docs/user-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
+                    <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство пользователя (PDF)</span>
+                    <span class="sq-status">в подготовке</span>
+                </a>
+                <a href="{{ asset('docs/admin-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
+                    <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство администратора и инструкция по развёртыванию (PDF)</span>
+                    <span class="sq-status">в подготовке</span>
+                </a>
+                <a href="{{ asset('docs/rostpatent-2026692706.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
+                    <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (PDF)</span>
+                    <span class="sq-status">в подготовке</span>
+                </a>
+            </div>
+
+            <div class="sq-license">
+                <div class="row g-4 align-items-start">
+                    <div class="col-lg-4">
+                        <div class="sq-kicker">Лицензирование</div>
+                        <h3>Стоимость и порядок предоставления прав</h3>
+                    </div>
+                    <div class="col-lg-8">
+                        <p>
+                            Программное обеспечение распространяется на условиях неисключительной лицензии
+                            (срочной или бессрочной) для развёртывания на инфраструктуре заказчика.
+                            Стоимость лицензии рассчитывается индивидуально в зависимости от количества
+                            подключаемых единиц горнотранспортного оборудования и состава модулей.
+                        </p>
+                        <p class="mb-0">
+                            Для получения коммерческого предложения, организации пилотного тестирования
+                            (в том числе на исторических данных заказчика) или обсуждения технологического
+                            партнёрства направьте запрос по контактным данным ниже.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- Подвал --}}
+    <footer class="sq-footer">
+        <div class="simqa-container">
+            <div class="row g-5">
+                <div class="col-lg-5">
+                    <a href="{{ url('/') }}" class="sq-brand mb-3">
+                        <span class="sq-brand-mark"><i class="fas fa-route"></i></span>
+                        <span>SiMqa</span>
+                    </a>
+                    <p class="mt-3 mb-0">
+                        Программная экосистема управления горнотранспортным комплексом в реальном времени.
+                    </p>
+                </div>
+                <div class="col-lg-6 offset-lg-1">
+                    <h3>Правообладатель и контакты</h3>
+                    <ul class="list-unstyled mb-0">
+                        <li class="mb-2"><i class="fas fa-user me-2"></i> Пустоселов Андрей Павлович</li>
+                        <li class="mb-2"><i class="fas fa-map-marker-alt me-2"></i> г. Губкин, Белгородская область, РФ</li>
+                        <li class="mb-2"><i class="fas fa-phone me-2"></i> <a href="tel:+79045368036">+7 (904) 536-80-36</a></li>
+                        <li class="mb-2"><i class="fas fa-envelope me-2"></i> <a href="mailto:pustoselov_andreI@mail.ru">pustoselov_andreI@mail.ru</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="sq-footer-bottom d-flex flex-wrap justify-content-between gap-2">
+                <p class="mb-0">© {{ date('Y') }} Пустоселов Андрей Павлович. Все права защищены.</p>
+                <p class="mb-0">Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (Роспатент).</p>
+            </div>
+        </div>
+    </footer>
+</div>
+
+@endsection

@@ -120,6 +120,15 @@ class MainDispatcherPanel extends Component
 
     public function openShiftReportModal(): void
     {
+        // Defence in depth: кнопка в Blade disabled, пока нет завершённого
+        // ShiftReport, но прямой AJAX-вызов это не останавливает.
+        if (!$this->latest_shift_report) {
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'message' => 'Отчёт по смене доступен после прогона демо-смены.',
+            ]);
+            return;
+        }
         $this->showShiftReportModal = true;
     }
 

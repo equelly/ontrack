@@ -328,5 +328,10 @@ class DatabaseSeeder extends Seeder
             'to2_interval_hours' => 500,
             'empty_run_coefficient' => 0.5,
         ]);
+
+        // Демо-аккаунты для лендинга (блок 5): demo_disp/master/service/driver/excavator
+        // Отдельный сидер — можно перезапускать независимо:
+        //   php artisan db:seed --class=DemoAccountsSeeder
+        $this->call(DemoAccountsSeeder::class);
     }
 }

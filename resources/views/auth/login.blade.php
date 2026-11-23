@@ -1,121 +1,102 @@
-@extends('layouts.app')
+@extends('layouts.landing')
 
 @section('content')
 
-          <!-- Full Page Intro -->
-          
-          <div class="view" style="background-image: url('dist/img/quarry.jpg'); background-repeat: no-repeat; background-size: cover; background-position: center center;">
-            <!-- Mask & flexbox options-->
-            
-              <!-- Content --><br>
-              <div class="container">
-                <!--Grid row-->
-                <div class="row mt-5">
-                  <!--Grid column-->
-                  <div class="col-md-6 mb-5 mt-md-0 mt-5 white-text text-center text-md-left">
-                    <h1 class="m-3 h1-responsive font-weight-bold wow fadeInLeft" data-wow-delay="0.3s">Система мониторинга сервиса</h1>
-                  
-					<hr class="bg-white wow fadeInLeft" data-wow-delay="0.3s">
-                    <div class="mb-4 wow fadeInLeft" data-wow-delay="0.3s">
-					<h2 class="text-light">Проект для взаимодействия между эксплуатационным персоналом и персоналом занятым обслуживанием и ремонтом оборудования.</h2>
-					
-					 <p class="text-light"># Получение и предоставление информации 24/7</p>
-                     <p class="text-light"># Ведение учета работ</p>
-	                 <p class="text-light"># Снижение аварийных простоев оборудования
-                    </p></div>
-                   
-                  </div>
-                  <!--Grid column-->
-                  <!--Grid column-->
-                   <div class="col-md-6 col-xl-5 mb-4">
-                   
-                    <form method="POST" action="{{ route('login') }}">
-                        @csrf
-                        <div class="card wow fadeInRight" data-wow-delay="0.3s">
-                        <div class="card-body">
-                                <div class="text-center">
-                                    <h2 class="text-light" id="demo">{{ __('Панель входа') }}</h2>
-                                    <hr style="background: white;">
-                                </div>
-                            <div class="md-form">
-                                <i class="fas fa-envelope prefix text-light active"></i>
-                                    <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required autocomplete="email" autofocus>
-                                        @error('email')
-                                            <span class="invalid-feedback" role="alert">
-                                                <strong>{{ $message }}</strong>
-                                            </span>
-                                        @enderror
-                                <label for="email" class="active">Ваш email</label>
-                            </div>
-                            <div class="md-form">
-                                <i class="fas fa-lock prefix text-light active"></i>
-                                        <input id="password" type="password" class="form-control @error('password') is-invalid @enderror" name="password" required autocomplete="current-password">
-                                        @error('password')
-                                            <span class="invalid-feedback" role="alert">
-                                                <strong>{{ $message }}</strong>
-                                            </span>
-                                        @enderror
-                                <label for="password">Пароль</label>
-                            </div>
-                            <div class="md-form">
-                                <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
+<div class="simqa-page">
 
-                                        <label class="form-check-label" for="remember">
-                                            {{ __('Запомнить меня') }}
-                                        </label>
+    {{-- Hero с карточкой входа (та же .sq-hero, что в landing.blade.php) --}}
+    <header class="sq-hero" style="--sq-hero-bg: url('{{ asset('dist/img/quarry.jpg') }}');">
+        <div class="sq-topbar">
+            <div class="simqa-container d-flex align-items-center justify-content-between py-3">
+                <a href="{{ url('/') }}" class="sq-brand">
+                    <span class="sq-brand-mark"><i class="fas fa-route"></i></span>
+                    <span>SiMqa</span>
+                </a>
+                <nav class="sq-nav" aria-label="Основная навигация">
+                    <a href="{{ url('/') }}"><i class="fas fa-arrow-left me-1"></i> На главную</a>
+                </nav>
+            </div>
+        </div>
+
+        <div class="simqa-container">
+            <div class="sq-auth-grid">
+                <div class="row align-items-center g-4">
+
+                    {{-- Левая колонка: брендинг (тот же язык, что в hero лендинга) --}}
+                    <div class="col-lg-7">
+                        <div class="sq-eyebrow">Вход в систему</div>
+                        <h1>Управление<br><span>в движении.</span></h1>
+                        <p class="sq-hero-lead">
+                            Программная экосистема управления горнотранспортным комплексом в реальном времени.
+                            Войдите в свой АРМ для работы с реактивными событиями грузопотоков и ТОиР —
+                            диспетчер, горный мастер, сервисная служба, водитель самосвала, машинист экскаватора.
+                        </p>
+                        <div class="sq-credentials">
+                            <span class="sq-credential"><i class="fas fa-certificate"></i> Роспатент № 2026692706</span>
+                            <span class="sq-credential"><i class="fas fa-flag"></i> Заявка в Единый реестр РФ ПО (Минцифры)</span>
+                        </div>
+                    </div>
+
+                    {{-- Правая колонка: карточка входа --}}
+                    <div class="col-lg-5">
+                        <div class="sq-auth-card">
+                            <div class="sq-auth-head">
+                                <span class="sq-auth-icon"><i class="fas fa-sign-in-alt"></i></span>
+                                <h2>Панель входа</h2>
+                            </div>
+
+                            <form method="POST" action="{{ route('login') }}">
+                                @csrf
+
+                                <div class="sq-field">
+                                    <label for="email">Email</label>
+                                    <div class="sq-input-wrap">
+                                        <i class="fas fa-envelope"></i>
+                                        <input id="email" type="email" name="email"
+                                               class="sq-input @error('email') is-invalid @enderror"
+                                               value="{{ old('email', request('email')) }}"
+                                               required autocomplete="email" autofocus>
                                     </div>
+                                    @error('email')
+                                        <span class="sq-error"><i class="fas fa-exclamation-circle"></i> {{ $message }}</span>
+                                    @enderror
                                 </div>
-                            <div class="md-form flex justify-content-between">
-                                
-                                    <button type="submit" class="btn btn-primary w-50">
-                                        {{ __('Вход') }}
-                                    </button>
 
+                                <div class="sq-field">
+                                    <label for="password">Пароль</label>
+                                    <div class="sq-input-wrap">
+                                        <i class="fas fa-lock"></i>
+                                        <input id="password" type="password" name="password"
+                                               class="sq-input @error('password') is-invalid @enderror"
+                                               required autocomplete="current-password">
+                                    </div>
+                                    @error('password')
+                                        <span class="sq-error"><i class="fas fa-exclamation-circle"></i> {{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="sq-auth-row">
+                                    <label class="sq-check" for="remember">
+                                        <input type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
+                                        <span>Запомнить меня</span>
+                                    </label>
                                     @if (Route::has('password.request'))
-                                        <a class="ml-4" href="{{ route('password.request') }}" style="color:aliceblue;">
-                                            {{ __('Забыли пароль?') }}
-                                        </a>
+                                        <a href="{{ route('password.request') }}" class="sq-link">Забыли пароль?</a>
                                     @endif
-                                
-                            </div>    
-                        </form>
+                                </div>
+
+                                <button type="submit" class="sq-btn sq-btn-primary w-100">
+                                    <i class="fas fa-sign-in-alt"></i> Войти
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </div>
-        </div>
-                </div>
-                 
-                  <!--Grid column-->
-               
-                <!--Grid row-->
-             
-              <!-- Content -->
-           
-            <!-- Mask & flexbox options-->
-          
-          <!-- Full Page Intro -->
-        </header>
-        <!-- Main navigation -->
-        <!--Main Layout-->
-        <main>
-          <div class="container">
-            <!--Grid row-->
-            <div class="row py-5">
-              <!--Grid column-->
-              <div class="col-md-12 text-center">
-                <p>Этот проект создан обеспечить связь и взаимодействие между эксплуатационным персоналом и персоналом 
-				занятым обслуживанием и ремонтом оборудования, для эффективного использования машин и механизмов
-				при ведении горных работ.Доступность и простота предоставления и получения информации, возможность ведения учета 
-				и отчета о выполненных работах и доставке ТМЦ - непосредственно "от первого лица". Легкость обработки полученой и 
-				накопленной информации в базе данных дает возможность определить частоту возникновения работ по видам, конкретной 
-				машине и по парку в целом.</p>
-			</div>
-              <!--Grid column-->
-            </div>
-            <!--Grid row-->
-          </div>
-        </main>
+    </header>
+
+</div>
 
 @endsection
-<!-- <?php phpinfo(); ?>  для получения служебной инфорамации при отладке приложения -->
