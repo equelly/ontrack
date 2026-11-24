@@ -246,8 +246,8 @@
                             <td>Livewire, Alpine.js (адаптивный интерфейс для промышленных планшетов и АРМ).</td>
                         </tr>
                         <tr>
-                            <td><i class="fas fa-database"></i> Поддерживаемые СУБД</td>
-                            <td>PostgreSQL (рекомендуется для КИИ и импортозамещения), MySQL.</td>
+                            <td><i class="fas fa-database"></i> СУБД</td>
+                            <td>PostgreSQL (рекомендуется для КИИ и импортозамещения).</td>
                         </tr>
                         <tr>
                             <td><i class="fab fa-linux"></i> Операционная система сервера</td>
@@ -343,15 +343,12 @@
             <div class="d-grid gap-2 mb-4">
                 <a href="{{ asset('docs/user-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство пользователя (PDF)</span>
-                    <span class="sq-status">в подготовке</span>
                 </a>
                 <a href="{{ asset('docs/admin-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство администратора и инструкция по развёртыванию (PDF)</span>
-                    <span class="sq-status">в подготовке</span>
                 </a>
                 <a href="{{ asset('docs/rostpatent-2026692706.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (PDF)</span>
-                    <span class="sq-status">в подготовке</span>
                 </a>
             </div>
 
@@ -398,7 +395,7 @@
                         <li class="mb-2"><i class="fas fa-user me-2"></i> Пустоселов Андрей Павлович</li>
                         <li class="mb-2"><i class="fas fa-map-marker-alt me-2"></i> г. Губкин, Белгородская область, РФ</li>
                         <li class="mb-2"><i class="fas fa-phone me-2"></i> <a href="tel:+79045368036">+7 (904) 536-80-36</a></li>
-                        <li class="mb-2"><i class="fas fa-envelope me-2"></i> <a href="mailto:pustoselov_andreI@mail.ru">pustoselov_andreI@mail.ru</a></li>
+                        <li class="mb-2"><i class="fas fa-envelope me-2"></i> <a href="mailto:pustoselov_andreI@mail.ru">pustoselov_andrei@mail.ru</a></li>
                     </ul>
                 </div>
             </div>

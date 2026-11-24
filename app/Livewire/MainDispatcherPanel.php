@@ -28,6 +28,7 @@ use App\Livewire\Traits\Dispatcher\WithRoutes;
 use App\Livewire\Traits\Dispatcher\WithSettings;
 use App\Livewire\Traits\Dispatcher\WithTrucks;
 use App\Livewire\Traits\Dispatcher\WithZones;
+use App\Livewire\Traits\Dispatcher\WithDemoControl;
 
 
 
@@ -35,7 +36,7 @@ use App\Livewire\Traits\Dispatcher\WithZones;
 #[Title('Панель диспетчера')]
 class MainDispatcherPanel extends Component
 {
-    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones;
+    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones, WithDemoControl;
 
     // Dependency Injection сервисов
     protected RouteAssignmentService $routeService;
