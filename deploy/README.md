@@ -88,7 +88,7 @@ crontab -e
 
 Добавить строку:
 ```
-* * * * * cd /var/www/ontrack && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /opt/lampp/htdocs/lavue && php artisan schedule:run >> /dev/null 2>&1
 ```
 
 ### 6. Проверка системы
@@ -128,7 +128,7 @@ docker compose up -d
 Сервисы:
 - `app` — PHP-FPM (порт 9000, для nginx)
 - `nginx` — reverse proxy (порт 8080 → http://localhost:8080)
-- `postgres` — база данных PostgreSQL (порт 5432)
+- `postgres` — база данных (порт 5432)
 - `redis` — кэш/очередь/сессии (порт 6379)
 - `supervisor` — queue workers + Reverb (порт 8081)
 
