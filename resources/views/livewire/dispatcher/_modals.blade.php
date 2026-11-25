@@ -1,4 +1,4 @@
- <!-- Модальное окно принудительной смены статуса -->
+    <!-- Модальное окно принудительной смены статуса -->
     @if($forceStatusTruckId)
         @php
             $truckToEdit = \App\Models\Truck::find($forceStatusTruckId);
@@ -49,7 +49,7 @@
                     <div><label class="block text-xs uppercase text-gray-500 mb-1">Перегрузка</label><select wire:model.live="editDumpId" class="w-full border-gray-300 rounded-md py-2 text-sm">@foreach($dumps as $dump)<option value="{{ $dump->id }}">{{ $dump->name_dump }} ({{ $editDistances[$dump->id] ?? '—' }} км)</option>@endforeach</select></div>
                     <div><label class="block text-xs uppercase text-gray-500 mb-1">Статус</label><label class="flex items-center gap-2"><input type="checkbox" wire:model.live="editActive" class="rounded text-emerald-600"> <span class="text-sm">{{ $editActive ? 'Активен' : 'Неактивен' }}</span></label></div>
                 </div>
-                <div class="p-4 border-t flex justify-end gap-2"><button wire:click="closeEditOrder" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Отмена</button><button wire:click="saveOrder" class="px-4 py-2 bg-emerald-600 text-white rounded-md uppercase text-sm hover:bg-emerald-700">Сохранить</button></div>
+                <div class="p-4 border-t flex justify-end gap-2"><button wire:click="closeEditOrder" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Отмена</button><button wire:click="saveRoute" class="px-4 py-2 bg-emerald-600 text-white rounded-md uppercase text-sm hover:bg-emerald-700">Сохранить</button></div>
             </div>
         </div>
     @endif
@@ -243,3 +243,7 @@
             </div>
         </div>
     @endif
+
+{{-- Модалки «Заявки» (создать + детали) — общий partial с панелью мастера (одно содержание) --}}
+{{-- @include('livewire.shared._order-modals') --}}
+

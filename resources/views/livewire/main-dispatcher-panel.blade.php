@@ -9,6 +9,13 @@
         @include('livewire.dispatcher._pauses-tab')
         @include('livewire.dispatcher._analytics-tab')
         @include('livewire.dispatcher._settings-tab')
+
+        {{-- Заявки — по образцу мастера: общий трейт WithRequests + общий partial.
+             Lazy-рендер через @if (как в master-panel.blade.php) — геттеры трейта
+             срабатывают только когда вкладка активна, без оверхеда на каждый запрос. --}}
+        @if($activeTab === 'requestsTab')
+            @include('livewire.master._requests-tab')
+        @endif
     </div>
     @include('livewire.dispatcher._modals')
     @include('livewire.dispatcher._scripts')

@@ -261,7 +261,7 @@
             </button>
             <button @click="tab='analyticsTab'" :class="tab === 'analyticsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Аналитика</button>
             <button @click="tab='settingsTab'" :class="tab === 'settingsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Настройки</button>
-            <a href="{{ route('order.index') }}" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all text-gray-600 hover:bg-gray-100 flex items-center">Заявки</a>
+            <button @click="tab='requestsTab'" :class="tab === 'requestsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center">Заявки</button>
         </div>
     </nav>
         <!-- Самосвалы -->

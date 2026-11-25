@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Traits\Master;
+namespace App\Livewire\Traits;
 
 
 use App\Models\Mashine;

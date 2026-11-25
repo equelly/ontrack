@@ -19,7 +19,7 @@
                     </small>
                 </div>
                 <div class="flex gap-2 w-full sm:w-auto flex-wrap">
-                    <button class="px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-blue-700 w-full sm:w-auto" wire:click="openCreateOrderModal">
+                    <button class="px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-blue-700 w-full sm:w-auto" wire:click="openCreateRouteModal">
                         <i class="fas fa-plus mr-1"></i> Добавить маршрут
                     </button>
                     {{-- Кнопка справки --}}
@@ -323,7 +323,7 @@
                                                     <button class="relative text-gray-600 hover:text-emerald-600 px-2 py-1 text-sm border rounded min-w-[32px] text-center inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed" wire:click="activateOrder({{ $order->id }})" wire:loading.attr="disabled" title="Активировать"><span wire:loading.class="invisible">▶</span><div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><svg class="animate-spin h-3 w-3 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div></button>
                                                 @endif
                                                 <button class="relative text-gray-600 hover:text-blue-600 px-2 py-1 text-sm border rounded min-w-[32px] text-center inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed" wire:click="openEditOrder({{ $order->id }})" wire:loading.attr="disabled" title="Редактировать"><span wire:loading.class="invisible">✎</span><div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><svg class="animate-spin h-3 w-3 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div></button>
-                                                <button class="relative text-gray-600 hover:text-red-600 px-2 py-1 text-sm border rounded min-w-[32px] text-center inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed" wire:click="deleteOrder({{ $order->id }})" wire:confirm="Удалить маршрут?" wire:loading.attr="disabled" title="Удалить"><span wire:loading.class="invisible">🗑</span><div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><svg class="animate-spin h-3 w-3 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div></button>
+                                                <button class="relative text-gray-600 hover:text-red-600 px-2 py-1 text-sm border rounded min-w-[32px] text-center inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed" wire:click="deleteRoute({{ $order->id }})" wire:confirm="Удалить маршрут?" wire:loading.attr="disabled" title="Удалить"><span wire:loading.class="invisible">🗑</span><div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><svg class="animate-spin h-3 w-3 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div></button>
                                             </div>
                                         </td>
                                     </tr>
@@ -345,7 +345,7 @@
 
         {{-- Модальное окно «Создать маршрут» --}}
         <div
-            x-data="{ open: @entangle('showCreateOrderModal') }"
+            x-data="{ open: @entangle('showCreateRouteModal') }"
             x-show="open"
             x-cloak
             x-transition.opacity
@@ -423,7 +423,7 @@
                                 </svg>
                             </div>
                         </button>
-                        <button type="button" wire:click="closeCreateOrderModal" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md font-medium transition">
+                        <button type="button" wire:click="closeCreateRouteModal" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md font-medium transition">
                             Отмена
                         </button>
                     </div>

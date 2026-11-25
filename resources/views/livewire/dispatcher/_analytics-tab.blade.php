@@ -1,4 +1,4 @@
-      <div x-show="tab === 'analyticsTab'" x-cloak class="mt-4 space-y-6" id="analyticsTab"
+        <div x-show="tab === 'analyticsTab'" x-cloak class="mt-4 space-y-6" id="analyticsTab"
              x-data="analyticsCharts"
              x-init="(() => {
                 if (tab === 'analyticsTab') {

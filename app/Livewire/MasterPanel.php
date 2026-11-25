@@ -12,7 +12,7 @@ use App\Livewire\Traits\Master\WithAlerts;
 use App\Livewire\Traits\Master\WithDashboard;
 use App\Livewire\Traits\Master\WithEquipment;
 use App\Livewire\Traits\Master\WithMaintenance;
-use App\Livewire\Traits\Master\WithRequests;
+use App\Livewire\Traits\WithRequests;
 use App\Livewire\Traits\Master\WithRocks;
 use App\Livewire\Traits\Master\WithDumps;
 use App\Livewire\Traits\Master\WithEvents;

@@ -54,7 +54,7 @@ trait WithRoutes
         $this->editDistances = [];
     }
 
-    public function saveOrder(): void
+    public function saveRoute(): void
     {
         if (!$this->editOrderId) {
             return;
@@ -133,7 +133,7 @@ trait WithRoutes
         }
     }
 
-    public function deleteOrder(int $orderId): void
+    public function deleteRoute(int $orderId): void
     {
         $order = MiningOrder::find($orderId);
         if (!$order) {
@@ -201,7 +201,7 @@ trait WithRoutes
         ]);
 
         $this->loadData();
-        $this->closeCreateOrderModal();
+        $this->closeCreateRouteModal();
 
         $minerName = $order->miner?->name_miner ?? '#'.$order->miner_id;
         $dumpName  = $order->dump?->name_dump ?? '#'.$order->dump_id;
@@ -215,19 +215,19 @@ trait WithRoutes
     /**
      * Открыть модальное окно создания маршрута.
      */
-    public function openCreateOrderModal(): void
+    public function openCreateRouteModal(): void
     {
         $this->reset(['newOrderMinerId', 'newOrderDumpId', 'newOrderRockId', 'newOrderDistanceKm']);
         $this->newOrderWeight = 100;
-        $this->showCreateOrderModal = true;
+        $this->showCreateRouteModal = true;
     }
 
     /**
      * Закрыть модальное окно создания маршрута.
      */
-    public function closeCreateOrderModal(): void
+    public function closeCreateRouteModal(): void
     {
-        $this->showCreateOrderModal = false;
+        $this->showCreateRouteModal = false;
         $this->reset(['newOrderMinerId', 'newOrderDumpId', 'newOrderRockId', 'newOrderDistanceKm', 'newOrderWeight']);
     }
 

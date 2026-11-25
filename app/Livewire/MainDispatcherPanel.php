@@ -17,7 +17,6 @@ use App\Services\RouteOptimizerService;
 use App\Services\ZoneStatusService;
 use App\Services\ShiftPlanningService;
 use Illuminate\Support\Facades\Log;
-use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
@@ -29,14 +28,14 @@ use App\Livewire\Traits\Dispatcher\WithSettings;
 use App\Livewire\Traits\Dispatcher\WithTrucks;
 use App\Livewire\Traits\Dispatcher\WithZones;
 use App\Livewire\Traits\Dispatcher\WithDemoControl;
+use App\Livewire\Traits\WithRequests;
 
 
 
-#[Layout('components.layouts.app')]
 #[Title('Панель диспетчера')]
 class MainDispatcherPanel extends Component
 {
-    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones, WithDemoControl;
+    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones, WithDemoControl, WithRequests;
 
     // Dependency Injection сервисов
     protected RouteAssignmentService $routeService;
@@ -84,7 +83,7 @@ class MainDispatcherPanel extends Component
     public array $editDistances = []; // Расстояния от забоя до перегрузок
 
     // Создание нового маршрута
-    public bool $showCreateOrderModal = false;
+    public bool $showCreateRouteModal = false;
     public ?int $newOrderMinerId = null;
     public ?int $newOrderDumpId = null;
     public ?int $newOrderRockId = null;
