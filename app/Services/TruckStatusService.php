@@ -573,10 +573,14 @@ class TruckStatusService
         // 7. Объём + качество зоны + закрытие при переполнении
         $zone = $trip->zone;
         if ($zone) {
-            $volumeInTrains = self::TRAIN_CAPACITY > 0
-                ? $loadVolume / self::TRAIN_CAPACITY
-                : 0.0;
-            $zone->increment('volume', $volumeInTrains);
+            // zones.volume хранится в м³ — как dumps.delivered_volume и
+            // trips.load_volume. «Вертушка» (TRAIN_CAPACITY) — только единица
+            // ОТОБРАЖЕНИЯ в UI мастера (÷ при показе, × при вводе) и в
+            // AnomalyDetectionService::intdiv($volume, 380). Раньше здесь
+            // писали loadVolume/380 («вертушки»), из-за чего колонка
+            // «Текущ. (верт.)» = round(volume/380) вечно округлялась в 0,
+            // а единицы конфликтовали с ручным вводом (×380) и сеятелем.
+            $zone->increment('volume', (float) $loadVolume);
             $zone = $zone->fresh();
 
             // Усреднение качества руды в зоне (A_c):

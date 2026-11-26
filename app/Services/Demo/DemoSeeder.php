@@ -129,6 +129,11 @@ class DemoSeeder
                 'current_accumulated' => null,
                 'accumulated_mass_t'  => 0,
                 'delivery'            => $row['delivery'] ?? true,
+                // Демо-зоны: capacity теперь в м³ (сценарий). Старые базы,
+                // посеянные до унификации единиц, имеют capacity=60 «поездов» —
+                // ре-сид приводит их к 22 800 м³. Пользовательские зоны без
+                // сценарной строки не трогаем (их capacity уже в м³).
+                'capacity'            => $row['capacity'] ?? $zone->capacity,
             ]);
         }
         foreach (Dump::all() as $dump) {

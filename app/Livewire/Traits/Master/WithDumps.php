@@ -23,7 +23,14 @@ trait WithDumps
     public function getDumpsProperty()
     {
         return Cache::remember('master_panel.dumps', 300, function () {
-            return Dump::with(['zones.rocks'])->orderBy('name_dump')->get();
+            // Порядок зон фиксируем по id (порядок создания). БЕЗ orderBy Postgres
+            // возвращает строки в физическом порядке кучи, а UPDATE зоны
+            // (increment объёма после рейса, правки полей) перемещает строку —
+            // из-за этого зоны «перескакивали» после каждого обновления данных.
+            // Отвалы — по имени, как и было.
+            return Dump::with(['zones' => fn ($q) => $q->orderBy('id'), 'zones.rocks'])
+                ->orderBy('name_dump')
+                ->get();
         });
     }
 
@@ -111,10 +118,34 @@ trait WithDumps
         // Запоминаем старое значение delivery — нужно для выбора ZoneOpened vs ZoneClosed
         $oldDelivery = $zone->delivery;
 
+        // === No-op guard: без реального изменения не дёргаем БД, события и уведомления.
+        // Инлайн-редакторы мастер-панели коммитятся на blur/Enter — защита от
+        // повторных коммитов того же значения (спам «Зона обновлена» + лишние
+        // RoutesUpdated/пересинхронизации на каждый чих).
         if ($field === 'delivery') {
-            $zone->delivery = filter_var($value, FILTER_VALIDATE_BOOLEAN);
-        } elseif (in_array($field, ['volume', 'capacity', 'name_zone'])) {
-            $zone->$field = $value;
+            $newValue = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+            if ($newValue === (bool) $zone->delivery) return;
+            $zone->delivery = $newValue;
+        } elseif (in_array($field, ['volume', 'capacity'])) {
+            if (!is_numeric($value)) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Объём и вместимость должны быть числом']);
+                return;
+            }
+            $newValue = (float) $value;
+            if ($newValue < 0) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Значение не может быть отрицательным']);
+                return;
+            }
+            if (abs($newValue - (float) $zone->$field) < 0.001) return; // не изменилось — молча
+            $zone->$field = $newValue;
+        } elseif ($field === 'name_zone') {
+            $newValue = trim((string) $value);
+            if ($newValue === '') {
+                $this->dispatch('notify', ['type' => 'error', 'message' => 'Название зоны не может быть пустым']);
+                return;
+            }
+            if ($newValue === $zone->name_zone) return; // не изменилось — молча
+            $zone->name_zone = $newValue;
         } elseif ($field === 'rock_id') {
             // Зона не может быть без породы — пустое значение игнорируем,
             // иначе sync([""]) падает с SQL ERROR invalid bigint: "" (Postgres).
@@ -124,7 +155,11 @@ trait WithDumps
                 $this->invalidateLivewireCache(['dumps']);
                 return;
             }
+            // Та же порода — молча, без sync/событий
+            if ((int) $value === (int) ($zone->rocks->first()?->id ?? 0)) return;
             $zone->rocks()->sync([(int) $value]);
+        } else {
+            return; // неизвестное поле — игнорируем
         }
 
         // Фиксируем, кто изменил зону
@@ -168,7 +203,10 @@ trait WithDumps
         // Сброс кеша перегрузок + Livewire getter activeRoutes (зона изменилась)
         $this->invalidateCache(['dumps']);
         $this->invalidateLivewireCache(['activeRoutes']);
-        $this->dispatch('notify', ['type' => 'success', 'message' => 'Зона обновлена']);
+        // Инлайн-правки НЕ тостят «Зона обновлена»: визуальный отклик — сама
+        // таблица (верт./т.м³/проценты синхронно обновились), уведомления —
+        // только об ошибках (см. guards выше). Иначе blur каждой ячейки
+        // плодил всплывашки.
     }
 
         public function deleteZone($zoneId)

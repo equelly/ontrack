@@ -8,14 +8,14 @@
             </div>
 
             @foreach($dumps as $dump)
-                <div wire:key="dump-{{ $loop->iteration }}" class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                <div wire:key="dump-{{ $dump->id }}" class="bg-white rounded-xl border shadow-sm overflow-hidden">
                     <div class="p-4 border-b bg-slate-50 flex justify-between items-center gap-2">
                         <div class="flex items-center gap-2 flex-1 min-w-0">
                             <h3 class="font-bold text-gray-800 uppercase text-sm truncate">{{ $dump->name_dump }}</h3>
                             {{-- Бейдж обваловки — компактный, в заголовке --}}
                             @if($this->activeBermRequests->isNotEmpty() && $this->activeBermRequests->contains('dump_id', $dump->id))
                                 @foreach($this->activeBermRequests->where('dump_id', $dump->id) as $berm)
-                                    <span wire:key="berm-{{ $loop->iteration }}" class="px-2 py-0.5 bg-orange-100 text-orange-800 text-xs font-bold rounded-full border border-orange-300 whitespace-nowrap flex items-center gap-1">
+                                    <span wire:key="berm-{{ $berm->id }}" class="px-2 py-0.5 bg-orange-100 text-orange-800 text-xs font-bold rounded-full border border-orange-300 whitespace-nowrap flex items-center gap-1">
                                         <i class="fas fa-mountain"></i>
                                         Обваловать {{ $berm->zone?->name_zone }}:
                                         <span class="text-emerald-600">{{ $berm->trucks_completed }}</span><span class="text-gray-400">/</span><span class="text-red-600">{{ $berm->trucks_needed }}</span>
@@ -90,7 +90,31 @@
                                     @endphp
                                 <tr wire:key="zone-{{ $zone->id }}" class="border-b {{ !$zone->delivery ? 'opacity-50 bg-slate-50' : '' }}">
                                     <td class="p-2">
-                                        <input type="text" wire:change="updateZoneField({{ $zone->id }}, 'name_zone', $event.target.value)" value="{{ $zone->name_zone }}" class="border-gray-300 rounded-md text-sm py-1 w-full">
+                                        {{-- Название зоны — буферизованный инлайн-редактор (Alpine).
+                                             Коммит ТОЛЬКО на blur/Enter и ТОЛЬКО при изменении — нет
+                                             roundtrip/уведомлений на пустые действия. Отображение
+                                             управляется x-model, поэтому морф Livewire не может
+                                             оставить в инпуте чужое или устаревшее значение. --}}
+                                        <div x-data="{
+                                                val: @js($zone->name_zone),
+                                                saved: @js($zone->name_zone),
+                                                get dirty() { return this.val !== this.saved },
+                                                commit() {
+                                                    if (! this.dirty) return;
+                                                    const v = this.val.trim();
+                                                    if (v === '') { this.val = this.saved; return }
+                                                    $wire.call('updateZoneField', {{ $zone->id }}, 'name_zone', v);
+                                                    this.saved = v;
+                                                    this.val = v;
+                                                }
+                                            }">
+                                            <input type="text" x-model="val" autocomplete="off"
+                                                   value="{{ $zone->name_zone }}"
+                                                   @blur="commit()"
+                                                   @keydown.enter.prevent="$event.target.blur()"
+                                                   class="w-full rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+                                                   :class="dirty && 'bg-amber-100 border-amber-400'">
+                                        </div>
                                         <div class="flex items-center gap-2">
                                                 <div class="w-24 bg-gray-200 rounded-full h-2.5">
                                                     <div class="h-2.5 rounded-full {{ $fillPercent > 90 ? 'bg-red-500' : ($fillPercent > 70 ? 'bg-amber-500' : 'bg-emerald-500') }}" style="width: {{ $fillPercent }}%"></div>
@@ -106,9 +130,9 @@
                                         @endif
                                     </td>
                                     <td class="p-2">
-                                        <select wire:key="zr-{{ $zone->id }}-{{ $zone->rocks->first()?->id ?? 0 }}"
+                                        <select wire:key="zr-{{ $zone->id }}"
                                                 wire:change="updateZoneField({{ $zone->id }}, 'rock_id', $event.target.value)"
-                                                class="border-gray-300 rounded-md text-sm py-1 w-full">
+                                                class="w-full rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100">
                                             @foreach($rocks as $rock)
                                                 <option value="{{ $rock->id }}" @if($zone->rocks->first()?->id == $rock->id) selected @endif>{{ $rock->name_rock }}</option>
                                             @endforeach
@@ -116,15 +140,62 @@
                                     </td>
                                     <td class="p-2">
                                         <div class="flex items-center gap-1">
-                                            <input type="number" wire:change="updateZoneField({{ $zone->id }}, 'volume', $event.target.value * 380)" value="{{ round($zone->volume / 380) }}" class="border-gray-300 rounded-md text-sm py-1 w-16 text-center" step="1">
+                                            {{-- Текущ. (верт.) — text + inputmode=numeric вместо type="number":
+                                                 у number-спиннера КАЖДЫЙ клик по стрелке стрелял change →
+                                                 roundtrip → уведомление. Теперь коммит на blur/Enter при
+                                                 изменении; ввод в «вертушках», на сервер уходит ×380 (м³). --}}
+                                            <div x-data="{
+                                                    val: '{{ (int) round($zone->volume / 380) }}',
+                                                    saved: '{{ (int) round($zone->volume / 380) }}',
+                                                    get dirty() { return String(this.val) !== String(this.saved) },
+                                                    commit() {
+                                                        if (! this.dirty) return;
+                                                        const n = parseInt(this.val, 10);
+                                                        if (isNaN(n) || n < 0) { this.val = this.saved; return }
+                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'volume', n * 380);
+                                                        this.saved = String(n);
+                                                        this.val = String(n);
+                                                    }
+                                                }">
+                                                <input type="text" inputmode="numeric" x-model="val" autocomplete="off"
+                                                       value="{{ (int) round($zone->volume / 380) }}"
+                                                       @blur="commit()"
+                                                       @keydown.enter.prevent="$event.target.blur()"
+                                                       class="w-16 text-center rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+                                                       :class="dirty && 'bg-amber-100 border-amber-400'">
+                                            </div>
                                             {{-- Класс whitespace-nowrap не даст тексту разорваться на две строки --}}
-                                            <span class="text-xs text-gray-400 whitespace-nowrap">({{ number_format($zone->volume / 1000, 0, '.', ' ') }}&nbsp;т.м³)</span>
+                                            <span class="text-xs text-gray-400 whitespace-nowrap">({{ number_format($zone->volume / 1000, 2, '.', ' ') }}&nbsp;т.м³)</span>
                                         </div>
                                     </td>
                                     <td class="p-2">
                                         <div class="flex items-center gap-1">
-                                            <input type="number" wire:change="updateZoneField({{ $zone->id }}, 'capacity', $event.target.value * 380)" value="{{ round($zone->capacity / 380) }}" class="border-gray-300 rounded-md text-sm py-1 w-16 text-center" step="1">
-                                            <span class="text-xs text-gray-400">({{ number_format($zone->capacity, 0) }})</span>
+                                            {{-- Вмест. (верт.) — формат один в один как «Текущ. (верт.)»:
+                                                 в инпуте вертушки (capacity / 380), в скобках т.м³.
+                                                 value-атрибут — фоллбэк до инициализации Alpine:
+                                                 инпут не бывает пустым даже без JS/при сбое Alpine. --}}
+                                            <div x-data="{
+                                                    val: '{{ (int) round($zone->capacity / 380) }}',
+                                                    saved: '{{ (int) round($zone->capacity / 380) }}',
+                                                    get dirty() { return String(this.val) !== String(this.saved) },
+                                                    commit() {
+                                                        if (! this.dirty) return;
+                                                        const n = parseInt(this.val, 10);
+                                                        if (isNaN(n) || n < 0) { this.val = this.saved; return }
+                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'capacity', n * 380);
+                                                        this.saved = String(n);
+                                                        this.val = String(n);
+                                                    }
+                                                }">
+                                                <input type="text" inputmode="numeric" x-model="val" autocomplete="off"
+                                                       value="{{ (int) round($zone->capacity / 380) }}"
+                                                       @blur="commit()"
+                                                       @keydown.enter.prevent="$event.target.blur()"
+                                                       class="w-16 text-center rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+                                                       :class="dirty && 'bg-amber-100 border-amber-400'">
+                                            </div>
+                                            {{-- Класс whitespace-nowrap не даст тексту разорваться на две строки --}}
+                                            <span class="text-xs text-gray-400 whitespace-nowrap">({{ number_format($zone->capacity / 1000, 2, '.', ' ') }}&nbsp;т.м³)</span>
                                         </div>
                                     </td>
                                     <td class="p-2 text-center">
