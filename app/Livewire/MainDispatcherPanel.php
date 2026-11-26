@@ -698,7 +698,7 @@ class MainDispatcherPanel extends Component
      */
     public function render()
     {
-        return view('livewire.main-dispatcher-panel', [
+        $data = [
             'trucks'      => $this->trucks,
             'miners'      => $this->miners,
             'dumps'       => $this->dumps,
@@ -706,6 +706,20 @@ class MainDispatcherPanel extends Component
             'rocks'       => $this->rocks,
             'orders'      => $this->orders,
             'bermZoneIds' => $this->bermZoneIds,
-        ]);
+        ];
+
+        // Вкладка «Заявки» — по образцу MasterPanel::render(): partial включается
+        // через @if($activeTab === 'requestsTab'), поэтому геттеры WithRequests
+        // (mashines/categories/users/allMashines/ordersCount) вычисляются ЛЕНИВО —
+        // только когда вкладка активна, без SQL на остальных вкладках.
+        if ($this->activeTab === 'requestsTab') {
+            $data['mashines']    = $this->mashines;
+            $data['categories']  = $this->categories;
+            $data['users']       = $this->users;
+            $data['allMashines'] = $this->allMashines;
+            $data['ordersCount'] = $this->ordersCount;
+        }
+
+        return view('livewire.main-dispatcher-panel', $data);
     }
 }

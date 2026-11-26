@@ -1,4 +1,4 @@
-    <!-- Глобальный индикатор загрузки — тонкая полоска наверху при любом Livewire-запросе -->
+<!-- Глобальный индикатор загрузки — тонкая полоска наверху при любом Livewire-запросе -->
     <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     
     <!-- Toast контейнер для уведомлений -->
@@ -261,7 +261,11 @@
             </button>
             <button @click="tab='analyticsTab'" :class="tab === 'analyticsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Аналитика</button>
             <button @click="tab='settingsTab'" :class="tab === 'settingsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Настройки</button>
-            <button @click="tab='requestsTab'" :class="tab === 'requestsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center">Заявки</button>
+            {{-- Заявки: вкладка рендерится на сервере через @if($activeTab === 'requestsTab'),
+                 поэтому переключение — как у мастера: wire:click (реальный round-trip).
+                 @click (Alpine) не годится: entangle без .live не шлёт запрос, и partial
+                 вкладки не появляется в DOM. После commit сервер морфит activeTab —
+                 подсветка кнопки (:class="tab === 'requestsTab'") обновится через entangle. --}}
+            <button wire:click="setActiveTab('requestsTab')" :class="tab === 'requestsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center">Заявки</button>
         </div>
     </nav>
-        <!-- Самосвалы -->

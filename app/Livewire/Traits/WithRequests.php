@@ -8,9 +8,16 @@ use App\Models\Order;
 use App\Models\Category;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Livewire\WithFileUploads;
 
 trait WithRequests
 {
+    // Загрузка фото в заявке (wire:model="newOrderImage" + temporaryUrl()).
+    // Без этого трейта Livewire бросает MissingFileUploadsTraitException
+    // при выборе файла в input. Подключён здесь — работает в обеих панелях
+    // (мастер + диспетчер), т.к. трейт общий.
+    use WithFileUploads;
+
     public $categoryId = '';
     public $userId = '';
     public $mashineId = '';

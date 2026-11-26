@@ -178,7 +178,7 @@
 
                         const pauses = data.pauses.data;
                         if (!pauses || !pauses.length) {
-                            ctx.parentElement.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-check-circle text-2xl text-emerald-400 mb-2"></i><p>Нет простоев за смену</p></div>';
+                            ctx.parentElement.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-check-circle text-2xl text-emerald-400 mb-2"><\/i><p>Нет простоев за смену<\/p><\/div>';
                             return;
                         }
 
@@ -480,5 +480,3 @@
             </div>
         </div>
         </div>
-
-        <!-- Настройки порогов и сервисных постов -->

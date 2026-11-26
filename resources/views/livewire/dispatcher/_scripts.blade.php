@@ -26,12 +26,14 @@
             });
         }
         setInterval(updateTripTimers, 1000);
-        document.addEventListener('livewire:update', updateTripTimers);
 
         document.addEventListener('livewire:init', () => {
             updateTripTimers();
 
-            
+            Livewire.hook('morphed', () => {
+                updateTripTimers();
+            });
+
             if (window.Echo) {
                 window.Echo.channel('dispatcher')
                     .listen('.truck-updated', (data) => { Livewire.dispatch('refresh-dispatcher-data'); })
