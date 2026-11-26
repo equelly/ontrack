@@ -29,16 +29,22 @@ return new class extends Migration
             ?: 2.7
         );
 
-        // zones.volume (м³) = SUM(завершённых рейсов: load_volume / density)
+        // zones.volume (м³) = SUM(завершённых рейсов: load_volume / density).
         // NULLIF(...,0) защищает от деления на ноль; COALESCE(r.density, ?) —
         // fallback для рейсов без rock_id или с rocks.density = null.
+        //
+        // Кросс-БД (PostgreSQL / MySQL / SQLite): БЕЗ алиаса целевой таблицы —
+        // SQLite не допускает алиас в UPDATE; в SET колонка без префикса (PG
+        // не принимает zones.volume, только volume). Ссылка zones.id в подзапросе
+        // — корреляция к текущей обновляемой строке (подзапрос читает truck_trips/
+        // rocks, не саму zones → нет конфликта «update + select from same table»).
         DB::statement("
-            UPDATE zones z
-            SET z.volume = COALESCE(
+            UPDATE zones
+            SET volume = COALESCE(
                 (SELECT SUM(tt.load_volume / NULLIF(COALESCE(r.density, ?), 0))
                  FROM truck_trips tt
                  LEFT JOIN rocks r ON r.id = tt.rock_id
-                 WHERE tt.zone_id = z.id
+                 WHERE tt.zone_id = zones.id
                    AND tt.completed_at IS NOT NULL
                    AND tt.load_volume IS NOT NULL
                    AND tt.load_volume > 0),
@@ -48,12 +54,12 @@ return new class extends Migration
 
         // dumps.delivered_volume (м³) — аналогично, по dump_id.
         DB::statement("
-            UPDATE dumps d
-            SET d.delivered_volume = COALESCE(
+            UPDATE dumps
+            SET delivered_volume = COALESCE(
                 (SELECT SUM(tt.load_volume / NULLIF(COALESCE(r.density, ?), 0))
                  FROM truck_trips tt
                  LEFT JOIN rocks r ON r.id = tt.rock_id
-                 WHERE tt.dump_id = d.id
+                 WHERE tt.dump_id = dumps.id
                    AND tt.completed_at IS NOT NULL
                    AND tt.load_volume IS NOT NULL
                    AND tt.load_volume > 0),
