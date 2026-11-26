@@ -15,6 +15,7 @@ use App\Events\ZoneChanged;
 use App\Events\NoZoneAvailable;
 use App\Domain\TruckStatus;
 use App\Enums\Truck\TruckStatus as TruckStatusEnum;
+use App\Support\VolumeConverter;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -531,11 +532,21 @@ class TruckStatusService
             return;
         }
 
-        // Безопасное получение planned_volume
+        // Безопасное получение planned_volume (масса рейса, ТОННЫ — m_рейс
+        // для QualityCalculator и accumulated_mass_t).
         $loadVolume = $trip->load_volume
             ?? $trip->miningOrder?->planned_volume
             ?? $truck->load_capacity
             ?? 0;
+
+        // Конверсия массы→объём для хранения: zones.volume / delivered_volume
+        // хранятся в м³, а load_volume — в тоннах. Плотность берём из породы
+        // рейса (rock_id ставится на погрузке во всех путях: ExcavatorPanel,
+        // ExcavatorController, onLoading); fallback — default_rock_density
+        // (настраивается в админке, VolumeConverter::defaultDensity()).
+        $rockDensity = $trip->rock?->density; // decimal:3 → string|null
+        $density = $rockDensity !== null ? (float) $rockDensity : VolumeConverter::defaultDensity();
+        $volumeM3 = VolumeConverter::tonsToM3((float) $loadVolume, $density);
 
         // === Данные рейса — атомарны со сменой статуса. changeStatus обёртывает
         // этот метод в DB::transaction для перехода →completed: сбой любого шага
@@ -566,31 +577,25 @@ class TruckStatusService
         // 5. Пробег и мото-часы
         $this->recordTripMetrics($truck, $trip);
 
-        // 6. Счётчики дампа
+        // 6. Счётчики дампа (delivered_volume — в м³, как zones.volume)
         $dump = $trip->dump;
         if ($dump) {
             $dump->increment('trips_count');
-            $dump->increment('delivered_volume', $loadVolume);
+            $dump->increment('delivered_volume', $volumeM3);
         }
 
         // 7. Объём + качество зоны + закрытие при переполнении
         $zone = $trip->zone;
         if ($zone) {
-            // zones.volume инкрементится значением $loadVolume. По миграции
-            // 2026_11_17 trips.load_volume и dumps.delivered_volume хранятся
-            // в ТОННАХ (масса, m_рейс для QualityCalculator); zones.capacity —
-            // в м³ (60 вертушек × vertushka_volume_m3). «Вертушка» — единица
-            // ОТОБРАЖЕНИЯ, читается из VolumeConverter (настраивается в админке,
-            // литерал 380 из кода убран). Раньше здесь писали loadVolume/380
-            // («вертушки»), из-за чего колонка «Текущ. (верт.)» вечно
-            // округлялась в 0, а единицы конфликтовали с ручным вводом (×380)
-            // и сеятелем.
-            //
-            // FIXME (Phase 2): инкремент сейчас пишет тонны в м³-колонку →
-            // fill_pct и пороги AnomalyDetection на смешанных единицах.
-            // Нужен VolumeConverter::tonsToM3($loadVolume, $trip->rock->density)
-            // здесь + миграция существующих zones.volume / delivered_volume.
-            $zone->increment('volume', (float) $loadVolume);
+            // zones.volume инкрементируется в М³ ($volumeM3 = load_volume /
+            // rock.density), консистентно с zones.capacity (м³). Масса рейса
+            // (load_volume, тонны) идёт ОТДЕЛЬНО в accumulated_mass_t и
+            // QualityCalculator (mass-weighted) ниже — там единицы корректны.
+            // «Вертушка» — единица ОТОБРАЖЕНИЯ, читается из VolumeConverter
+            // (настраивается в админке). Раньше здесь писали тонны в м³-колонку
+            // → fill_pct и пороги AnomalyDetection были на смешанных единицах
+            // (FIXME закрыт Phase 2; backfill-миграция пересчитала существующие).
+            $zone->increment('volume', $volumeM3);
             $zone = $zone->fresh();
 
             // Усреднение качества руды в зоне (A_c):

@@ -422,4 +422,29 @@ class SystemSetting extends Model
         static::setVertushkaVolumeM3($vertushkaM3);
         static::setTruckTripVolumeM3($truckTripM3);
     }
+
+    // ==========================================
+    // ПЛОТНОСТЬ ПОРОДЫ ПО УМОЛЧАНИЮ
+    // ==========================================
+    //
+    // Fallback для конверсии tons→м³ (VolumeConverter::tonsToM3) на инкременте
+    // zones.volume / delivered_volume, когда у рейса нет rock_id или у породы
+    // не задана density. Основной источник плотности — rocks.density (редактируется
+    // в разделе «Породы»); эта настройка покрывает только редкие null-случаи.
+
+    /**
+     * Плотность породы по умолчанию (т/м³).
+     * По умолчанию 2.7 — типичная объёмная плотность горной массы.
+     */
+    public static function getDefaultRockDensity(): float
+    {
+        return (float) static::get('default_rock_density', 2.7);
+    }
+
+    public static function setDefaultRockDensity(float $density): void
+    {
+        // Разумные пределы: 0.5–8 т/м³ (от угля до магнетитовой руды)
+        $density = max(0.5, min(8.0, $density));
+        static::set('default_rock_density', $density, 'Плотность породы по умолчанию (т/м³), fallback для tons→м³');
+    }
 }

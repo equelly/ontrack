@@ -32,6 +32,9 @@ class VolumeConverter
     /** Фолбэк для объёма рейса грузовика (≈ полная загрузка БелАЗ-75131 рудой). */
     public const TRUCK_TRIP_M3_FALLBACK = 33.0;
 
+    /** Фолбэк плотности породы (т/м³) — средняя горная масса, если у породы не задана. */
+    public const DEFAULT_DENSITY_FALLBACK = 2.7;
+
     /**
      * Объём одной вертушки (ж.д. состав) в м³ — из system_settings.
      */
@@ -76,6 +79,20 @@ class VolumeConverter
     public static function fromVertushki(float $vertushki): float
     {
         return $vertushki * self::vertushkaM3();
+    }
+
+    /**
+     * Плотность породы по умолчанию (т/м³) — из system_settings.
+     * Fallback для trips, у которых rock_id = null или rocks.density = null.
+     * Типичная горная масса ≈ 2.7 т/м³.
+     */
+    public static function defaultDensity(): float
+    {
+        try {
+            return (float) SystemSetting::get('default_rock_density', self::DEFAULT_DENSITY_FALLBACK);
+        } catch (\Throwable) {
+            return self::DEFAULT_DENSITY_FALLBACK;
+        }
     }
 
     /**

@@ -330,23 +330,29 @@
                     </div>
                 </section>
 
-                {{-- Транспортные сосуды --}}
+                {{-- Объёмы сосудов и плотность (конверсия единиц) --}}
                 <section class="bg-white rounded-xl border shadow-sm p-6">
-                    <h3 class="text-lg font-semibold text-gray-800">Транспортные сосуды</h3>
+                    <h3 class="text-lg font-semibold text-gray-800">Объёмы сосудов и плотность</h3>
                     <p class="text-sm text-gray-500 mb-4">
-                        Объёмы сосудов для пересчёта м³ ↔ вертушки/рейсы на лету. В БД все объёмы хранятся в м³;
-                        эти параметры задают единицу отображения. Меняются без правки кода и без миграции данных.
+                        Параметры конверсии для VolumeConverter: вертушки/рейсы — единица отображения (в БД объёмы в м³);
+                        плотность — для пересчёта массы рейса (тонны) в объём хранения (м³) при завершении рейса.
+                        Меняются без правки кода; для vessels миграция данных не нужна.
                     </p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <label class="block">
-                            <span class="text-sm font-medium text-gray-700">Объём вертушки (ж.д. состав), м³ (10–5000)</span>
+                            <span class="text-sm font-medium text-gray-700">Объём вертушки, м³ (10–5000)</span>
                             <input type="number" step="0.1" wire:model="settings.vertushka_volume_m3" min="10" max="5000" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
-                            <span class="text-xs text-gray-400 mt-1">Дефолт 380. Влияет на колонки «Текущ. (верт.)» / «Вмест. (верт.)» у мастера и в карточках отвалов.</span>
+                            <span class="text-xs text-gray-400 mt-1">Дефолт 380. Колонки «Текущ. (верт.)» / «Вмест. (верт.)» у мастера и в отвалax.</span>
                         </label>
                         <label class="block">
                             <span class="text-sm font-medium text-gray-700">Объём рейса грузовика, м³ (1–500)</span>
                             <input type="number" step="0.1" wire:model="settings.truck_trip_volume_m3" min="1" max="500" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
-                            <span class="text-xs text-gray-400 mt-1">Дефолт 33 (≈ полная загрузка БелАЗ-75131 рудой). Зарезервировано для отображения «рейсов».</span>
+                            <span class="text-xs text-gray-400 mt-1">Дефолт 33 (≈ БелАЗ-75131 рудой). Зарезервировано для «рейсов».</span>
+                        </label>
+                        <label class="block">
+                            <span class="text-sm font-medium text-gray-700">Плотность породы по умолчанию, т/м³ (0.5–8)</span>
+                            <input type="number" step="0.1" wire:model="settings.default_rock_density" min="0.5" max="8" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500">
+                            <span class="text-xs text-gray-400 mt-1">Дефолт 2.7. Fallback для tons→м³ если у породы не задана density (основная — в разделе «Породы»).</span>
                         </label>
                     </div>
                 </section>

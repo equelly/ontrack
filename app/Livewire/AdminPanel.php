@@ -126,6 +126,7 @@ class AdminPanel extends Component
             'avg_distance_threshold'         => SystemSetting::getAvgDistanceThreshold(),
             'vertushka_volume_m3'             => SystemSetting::getVertushkaVolumeM3(),
             'truck_trip_volume_m3'            => SystemSetting::getTruckTripVolumeM3(),
+            'default_rock_density'            => SystemSetting::getDefaultRockDensity(),
         ];
     }
 
@@ -148,6 +149,7 @@ class AdminPanel extends Component
             'settings.avg_distance_threshold'         => 'required|numeric|min:1|max:50',
             'settings.vertushka_volume_m3'             => 'required|numeric|min:10|max:5000',
             'settings.truck_trip_volume_m3'            => 'required|numeric|min:1|max:500',
+            'settings.default_rock_density'            => 'required|numeric|min:0.5|max:8',
         ]);
 
         SystemSetting::setMinerOverloadThreshold((int) $this->settings['miner_overload_threshold']);
@@ -163,6 +165,7 @@ class AdminPanel extends Component
         SystemSetting::setAvgDistanceThreshold((float) $this->settings['avg_distance_threshold']);
         SystemSetting::setVertushkaVolumeM3((float) $this->settings['vertushka_volume_m3']);
         SystemSetting::setTruckTripVolumeM3((float) $this->settings['truck_trip_volume_m3']);
+        SystemSetting::setDefaultRockDensity((float) $this->settings['default_rock_density']);
 
         // Перезагружаем форму — чтобы показать значения, клёмпнутые сеттерами.
         $this->loadSettings();
