@@ -3,6 +3,8 @@
 
 namespace App\Models;
 
+use App\Support\VolumeConverter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class TruckTrip extends Model
@@ -258,5 +260,47 @@ class TruckTrip extends Model
     public function getTransportingHours(): float
     {
         return $this->getTransportingSeconds() / 3600;
+    }
+
+    // ==========================================
+    // ОБЪЁМ РЕЙСА (м³)
+    // ==========================================
+
+    /**
+     * Объём рейса в м³: load_volume (тонны) / rock.density. Для аналитики и
+     * дашбордов (SUM по коллекциям, группировки в PHP-циклах).
+     * ВНИМАНИЕ: читает связь rock — вызывающий обязан eager-load 'rock',
+     * иначе N+1. Зеркало инкремента TruckStatusService::onCompleted
+     * (VolumeConverter::tripLoadM3).
+     */
+    public function volumeM3(): float
+    {
+        $density = $this->rock?->density;
+
+        return VolumeConverter::tripLoadM3(
+            (float) ($this->load_volume ?? 0),
+            $density !== null ? (float) $density : null,
+        );
+    }
+
+    /**
+     * Скалярная SUM объёмов рейсов (м³) для query-builder:
+     * SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, default), 0))
+     * через LEFT JOIN rocks. Клонируем $query — не мутируем (он может
+     * переиспользоваться для count / sum('distance_km') и т.п.). Один SQL, без N+1.
+     */
+    public static function sumVolumeM3(Builder $query): float
+    {
+        $default = VolumeConverter::defaultDensity();
+
+        $row = (clone $query)
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw(
+                'SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume',
+                [$default],
+            )
+            ->first();
+
+        return (float) ($row?->total_volume ?? 0);
     }
 }

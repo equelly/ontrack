@@ -327,11 +327,13 @@ class AnomalyDetectionService
             return;
         }
 
-        // Считаем скорость заполнения: объём за последний час
-        $recentVolume = DB::table('truck_trips')
-            ->where('zone_id', $zone->id)
-            ->where('completed_at', '>=', now()->subHour())
-            ->sum('load_volume');
+        // Считаем скорость заполнения: объём (м³) за последний час.
+        // load_volume — тонны; конвертируем через density, иначе
+        // $remainingCapacity (м³) / $recentVolume (тонны) даёт ложный прогноз.
+        $recentVolume = TruckTrip::sumVolumeM3(
+            TruckTrip::where('zone_id', $zone->id)
+                ->where('completed_at', '>=', now()->subHour())
+        );
 
         // Прогноз: через сколько часов зона переполнится
         $remainingCapacity = $zone->capacity - $zone->volume;

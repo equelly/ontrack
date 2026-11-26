@@ -63,9 +63,10 @@ class DriverController extends Controller
                 ->whereNotNull('completed_at')
                 ->whereDate('completed_at', today())
                 ->count(),
-            'total_volume' => \App\Models\TruckTrip::where('truck_id', $truck->id)
-                ->whereNotNull('completed_at')
-                ->sum('load_volume'),
+            'total_volume' => \App\Models\TruckTrip::sumVolumeM3(
+                \App\Models\TruckTrip::where('truck_id', $truck->id)
+                    ->whereNotNull('completed_at')
+            ),
             'total_distance' => \App\Models\TruckTrip::where('truck_id', $truck->id)
                 ->whereNotNull('completed_at')
                 ->join('miner_dump_distances', function($join) {

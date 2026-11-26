@@ -285,11 +285,11 @@ class ExcavatorController extends Controller
         $trips = TruckTrip::where('miner_id', $miner->id)
             ->whereNotNull('completed_at')
             ->where('completed_at', '>=', $shiftStart)
-            ->with('truck')
+            ->with(['truck', 'rock'])
             ->get();
 
         $tripsCount = $trips->count();
-        $totalVolume = $trips->sum('load_volume');
+        $totalVolume = $trips->sum(fn ($trip) => $trip->volumeM3());
 
         $avgLoadingTime = $trips->whereNotNull('started_at')->whereNotNull('completed_at')->avg(function ($trip) {
             return $trip->started_at->diffInSeconds($trip->completed_at) / 60;

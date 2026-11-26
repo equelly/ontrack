@@ -762,22 +762,22 @@ class ShiftSimulator
         $byRock = $trips->groupBy(fn ($t) => $t->rock_id)->map(fn ($g) => [
             'name'   => $g->first()->rock?->name_rock,
             'trips'  => $g->count(),
-            'volume' => (float) $g->sum('load_volume'),
+            'volume' => (float) $g->sum(fn ($t) => $t->volumeM3()),
         ])->all();
         $byDump = $trips->groupBy(fn ($t) => $t->dump_id)->map(fn ($g) => [
             'name'   => $g->first()->dump?->name_dump,
             'trips'  => $g->count(),
-            'volume' => (float) $g->sum('load_volume'),
+            'volume' => (float) $g->sum(fn ($t) => $t->volumeM3()),
         ])->all();
         $byMiner = $trips->groupBy(fn ($t) => $t->miner_id)->map(fn ($g) => [
             'name'  => $g->first()->miner?->name_miner,
             'cycles'=> $g->count(),
-            'volume'=> (float) $g->sum('load_volume'),
+            'volume'=> (float) $g->sum(fn ($t) => $t->volumeM3()),
         ])->all();
         $byTruck = $trips->groupBy(fn ($t) => $t->truck_id)->map(fn ($g) => [
             'name'   => $g->first()->truck?->number,
             'trips'  => $g->count(),
-            'volume' => (float) $g->sum('load_volume'),
+            'volume' => (float) $g->sum(fn ($t) => $t->volumeM3()),
         ])->all();
 
         $timeLosses  = $this->timeLosses;
@@ -786,7 +786,7 @@ class ShiftSimulator
 
         $totals = [
             'trips'              => $trips->count(),
-            'volume'             => (float) $trips->sum('load_volume'),
+            'volume'             => (float) $trips->sum(fn ($t) => $t->volumeM3()),
             'ai_alerts'          => DB::table('ai_alerts')->whereBetween('created_at', [$start, $end])->count(),
             'berm_requests'      => DB::table('berm_requests')->whereBetween('created_at', [$start, $end])->count(),
             'breakdowns_truck'   => $this->countEvents('Поломка самосвала'),

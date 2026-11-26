@@ -244,10 +244,11 @@ class DriverPanel extends Component
                 ->whereNotNull('completed_at')
                 ->whereDate('completed_at', today())
                 ->count(),
-            'today_volume' => (float) TruckTrip::where('truck_id', $this->truck->id)
-                ->whereNotNull('completed_at')
-                ->whereDate('completed_at', today())
-                ->sum('load_volume'),
+            'today_volume' => TruckTrip::sumVolumeM3(
+                TruckTrip::where('truck_id', $this->truck->id)
+                    ->whereNotNull('completed_at')
+                    ->whereDate('completed_at', today())
+            ),
             'avg_speed' => $this->calculateAverageSpeed() ?? '-',
             // Отчёт по экскаваторам и породам за смену
             'trips_by_miner_rock' => $this->getTripsByMinerRock(),
@@ -1270,7 +1271,7 @@ class DriverPanel extends Component
             }
 
             $grouped[$key]['trips']++;
-            $grouped[$key]['volume'] += (float) ($trip->load_volume ?? 0);
+            $grouped[$key]['volume'] += $trip->volumeM3();
         }
 
         // Сортировка по экскаватору, потом по породе

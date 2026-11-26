@@ -8,6 +8,7 @@ use App\Models\Miner;
 use App\Models\Rock;
 use App\Models\Zone;
 use App\Models\MiningOrder;
+use App\Support\VolumeConverter;
 
 trait WithDashboard
 {
@@ -22,7 +23,8 @@ trait WithDashboard
         // Скалярные агрегаты — быстро, без загрузки строк
         $agg = TruckTrip::whereBetween('created_at', [$start, $end])
             ->whereNotNull('completed_at')
-            ->selectRaw('SUM(load_volume) as total_volume, COUNT(*) as total_trips')
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw('SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume, COUNT(*) as total_trips', [VolumeConverter::defaultDensity()])
             ->first();
 
         // Для avg_speed / avg_distance нужны данные miningOrder и время перевозки —
@@ -69,7 +71,8 @@ trait WithDashboard
         // Грузим агрегаты и зоны с отвалами в два запроса, связываем в PHP.
         $rows = TruckTrip::whereBetween('created_at', [$start, $end])
             ->whereNotNull('zone_id')
-            ->selectRaw('zone_id, SUM(load_volume) as total_volume')
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw('zone_id, SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume', [VolumeConverter::defaultDensity()])
             ->groupBy('zone_id')
             ->get();
 
@@ -98,7 +101,8 @@ trait WithDashboard
 
         $rows = TruckTrip::whereBetween('created_at', [$start, $end])
             ->whereNotNull('zone_id')
-            ->selectRaw('miner_id, zone_id, rock_id, SUM(load_volume) as total_volume, COUNT(*) as trips_count')
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw('miner_id, zone_id, rock_id, SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume, COUNT(*) as trips_count', [VolumeConverter::defaultDensity()])
             ->groupBy('miner_id', 'zone_id', 'rock_id')
             ->get();
 

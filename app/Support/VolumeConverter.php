@@ -103,4 +103,18 @@ class VolumeConverter
     {
         return $density > 0 ? $tons / $density : 0.0;
     }
+
+    /**
+     * Масса рейса (тонны, truck_trips.load_volume) → м³ через плотность породы.
+     * Если $rockDensity = null (рейс без rock_id или rocks.density = null) —
+     * берём default_rock_density. Зеркало инкремента TruckStatusService::onCompleted
+     * (та же конверсия на границе записи), чтобы аналитика совпадала с
+     * zones.volume / dumps.delivered_volume.
+     */
+    public static function tripLoadM3(float $loadVolume, ?float $rockDensity): float
+    {
+        $density = $rockDensity !== null ? $rockDensity : self::defaultDensity();
+
+        return self::tonsToM3($loadVolume, $density);
+    }
 }

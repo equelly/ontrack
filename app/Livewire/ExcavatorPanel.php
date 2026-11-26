@@ -732,7 +732,7 @@ class ExcavatorPanel extends Component
         $trips = TruckTrip::where('miner_id', $this->miner->id)
             ->whereNotNull('completed_at')
             ->where('completed_at', '>=', $shiftStart)
-            ->with('truck')
+            ->with(['truck', 'rock'])
             ->get();
 
         Log::debug('getShiftStats trips for this miner', [
@@ -741,7 +741,7 @@ class ExcavatorPanel extends Component
         ]);
 
         $tripsCount = $trips->count();
-        $totalVolume = $trips->sum('load_volume');
+        $totalVolume = $trips->sum(fn ($trip) => $trip->volumeM3());
 
         $avgLoadingTime = $trips->whereNotNull('started_at')->whereNotNull('completed_at')->avg(function ($trip) {
             return $trip->started_at->diffInSeconds($trip->completed_at) / 60;
@@ -790,7 +790,7 @@ class ExcavatorPanel extends Component
             }
 
             $grouped[$key]['trips']++;
-            $grouped[$key]['volume'] += (float) ($trip->load_volume ?? 0);
+            $grouped[$key]['volume'] += $trip->volumeM3();
         }
 
         // Сортировка по грузовику, потом по породе

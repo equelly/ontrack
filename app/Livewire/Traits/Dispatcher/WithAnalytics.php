@@ -262,7 +262,7 @@ trait WithAnalytics
         }
 
         // Все завершённые рейсы за смену
-        $trips = TruckTrip::with(['miner', 'dump', 'miningOrder'])
+        $trips = TruckTrip::with(['miner', 'dump', 'miningOrder', 'rock'])
             ->whereNotNull('completed_at')
             ->where('completed_at', '>=', $shiftStart)
             ->get();
@@ -282,7 +282,7 @@ trait WithAnalytics
         foreach ($trips as $trip) {
             $tripHour = (int) $trip->completed_at->format('H');
             if (array_key_exists($tripHour, $volumeByHour)) {
-                $volumeByHour[$tripHour] += (float) ($trip->load_volume ?? 0);
+                $volumeByHour[$tripHour] += $trip->volumeM3();
                 $tripsByHour[$tripHour]++;
             }
         }
@@ -356,7 +356,7 @@ trait WithAnalytics
         $emptyKmByHour  = array_map(fn($v) => round($v, 1), $emptyKmByHour);
 
         // === 4. KPI ===
-        $totalVolume    = round($trips->sum('load_volume'), 1);
+        $totalVolume    = round($trips->sum(fn ($trip) => $trip->volumeM3()), 1);
         $totalTrips     = $trips->count();
         // loaded: trip->distance_km → MiningOrder->distance_km → MinerDumpDistance
         // (по miner_id+dump_id) → 0. Цепочка фолбэков идентична блоку «Рейсы парка
@@ -584,7 +584,7 @@ trait WithAnalytics
             $truckNumber = $trip->truck?->number ?? '—';
             $dumpName = $trip->dump?->name_dump ?? $trip->miningOrder?->dump?->name_dump ?? '—';
             $rockName = $trip->rock?->name_rock ?? '—';
-            $volume = (float) ($trip->load_volume ?? 0);
+            $volume = $trip->volumeM3();
 
             // Загружённый пробег: trip->distance_km → MiningOrder->distance_km → 0
             // (fallback нужен, т.к. в старых рейсах distance_km мог быть null)

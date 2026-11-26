@@ -30,7 +30,7 @@ class ShiftStatistics extends Component
             $query->where('driver_id', Auth::id());
 
             $tripsCount = $query->count();
-            $totalVolume = $query->sum('load_volume');
+            $totalVolume = TruckTrip::sumVolumeM3($query);
             $totalDistance = $query->sum('distance_km');
             $totalEmptyRun = $query->sum('empty_run_km');
 
@@ -40,14 +40,14 @@ class ShiftStatistics extends Component
             if ($userMinerId) {
                 $query->where('miner_id', $userMinerId);
                 $tripsCount = $query->count();
-                $totalVolume = $query->sum('load_volume');
+                $totalVolume = TruckTrip::sumVolumeM3($query);
                 $totalDistance = $query->sum('distance_km');
                 $totalEmptyRun = $query->sum('empty_run_km');
             }
         } else {
             // Для диспетчера и админа: считаем всё за смену
             $tripsCount = $query->count();
-            $totalVolume = $query->sum('load_volume');
+            $totalVolume = TruckTrip::sumVolumeM3($query);
             $totalDistance = $query->sum('distance_km');
             $totalEmptyRun = $query->sum('empty_run_km');
         }

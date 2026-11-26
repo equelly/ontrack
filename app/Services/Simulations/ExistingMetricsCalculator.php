@@ -31,7 +31,7 @@ class ExistingMetricsCalculator
             $this->config->shiftStart, $this->config->shiftEnd
         ])
             ->whereNotNull('completed_at')
-            ->with(['truck', 'miner'])
+            ->with(['truck', 'miner', 'rock'])
             ->get();
 
         $pauses = TripPause::whereBetween('started_at', [
@@ -52,7 +52,7 @@ class ExistingMetricsCalculator
 
         // === Рейсы и объём ===
         $tripsCount = $trips->count();
-        $totalVolume = round($trips->sum('load_volume'), 1);
+        $totalVolume = round($trips->sum(fn ($t) => $t->volumeM3()), 1);
 
         // === КИО самосвалов ===
         // busy_time = время всех рейсов (started_at → completed_at)
