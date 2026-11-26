@@ -11,6 +11,7 @@ use App\Models\Dump;
 use App\Models\MiningOrder;
 use App\Models\MinerDumpDistance;
 use App\Models\SystemSetting;
+use App\Support\VolumeConverter;
 use App\Events\RoutesUpdated;
 use App\Events\ZoneFillWarning;
 use Illuminate\Support\Facades\DB;
@@ -50,8 +51,10 @@ class AnomalyDetectionService
     /**
      * Порог ОБЪЁМА в зоне (в м³), ниже которого «необходимы действия».
      *
-     * 760 м³ = 2 «вертушки» по 380 м³ (типовая вместимость кузова
-     * самосвала-«вертушки» в горной промышленности).
+     * 760 м³ — фиксированный объёмный порог (≈ 2 «вертушки» при дефолтном
+     * vertushka_volume_m3 = 380; объём вертушки настраивается в админке,
+     * см. VolumeConverter, но порог намеренно привязан к м³, а не к числу
+     * вертушек — иначе при смене объёма вертушки менялась бы тревожная логика).
      *
      * ВАЖНО: Контекст — зоны не только наполняются самосвалами, но и
      * ОТГРУЖАЮТСЯ в ж/д транспорт или на конвейер. Отгрузка пока
@@ -481,7 +484,7 @@ class AnomalyDetectionService
                 ? AiAlert::SEVERITY_WARNING
                 : AiAlert::SEVERITY_CRITICAL;
 
-            $vertushkiLeft = $volume > 0 ? intdiv($volume, 380) : 0; // сколько «вертушек» ещё в зоне
+            $vertushkiLeft = $volume > 0 ? (int) VolumeConverter::toVertushki($volume, 0) : 0; // сколько «вертушек» ещё в зоне
 
             // Лаконичная рекомендация:
             // - delivery=true  → «зона подготовлена — нужно подвозить больше»

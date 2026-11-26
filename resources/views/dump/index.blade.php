@@ -3,7 +3,7 @@
 @section('title', 'Управление отвалами и породами')
 
 @php
-    $VERTUSHKA = 380; // 1 вертушка = 380 м³
+    $VERTUSHKA = \App\Support\VolumeConverter::vertushkaM3(); // 1 вертушка = N м³ (из system_settings)
 @endphp
 
 @section('content')

@@ -1,4 +1,9 @@
 <div wire:key="tab-dumps" class="mt-4 space-y-4">
+            @php
+                // Объём вертушки — единая точка (system_settings → VolumeConverter).
+                // Считаем один раз для partial, иначе N DB-запросов на строку зоны.
+                $vertushkaM3 = \App\Support\VolumeConverter::vertushkaM3();
+            @endphp
             <div class="bg-white p-4 rounded-xl border shadow-sm flex gap-2">
                 <input type="text" wire:model="newDumpName" placeholder="Название новой перегрузки" class="flex-1 border-gray-300 rounded-md shadow-sm py-2">
                 @error('newDumpName')
@@ -143,22 +148,22 @@
                                             {{-- Текущ. (верт.) — text + inputmode=numeric вместо type="number":
                                                  у number-спиннера КАЖДЫЙ клик по стрелке стрелял change →
                                                  roundtrip → уведомление. Теперь коммит на blur/Enter при
-                                                 изменении; ввод в «вертушках», на сервер уходит ×380 (м³). --}}
+                                                 изменении; ввод в «вертушках», на сервер уходит ×{{ $vertushkaM3 }} (м³). --}}
                                             <div x-data="{
-                                                    val: '{{ (int) round($zone->volume / 380) }}',
-                                                    saved: '{{ (int) round($zone->volume / 380) }}',
+                                                    val: '{{ (int) round($zone->volume / $vertushkaM3) }}',
+                                                    saved: '{{ (int) round($zone->volume / $vertushkaM3) }}',
                                                     get dirty() { return String(this.val) !== String(this.saved) },
                                                     commit() {
                                                         if (! this.dirty) return;
                                                         const n = parseInt(this.val, 10);
                                                         if (isNaN(n) || n < 0) { this.val = this.saved; return }
-                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'volume', n * 380);
+                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'volume', n * {{ $vertushkaM3 }});
                                                         this.saved = String(n);
                                                         this.val = String(n);
                                                     }
                                                 }">
                                                 <input type="text" inputmode="numeric" x-model="val" autocomplete="off"
-                                                       value="{{ (int) round($zone->volume / 380) }}"
+                                                       value="{{ (int) round($zone->volume / $vertushkaM3) }}"
                                                        @blur="commit()"
                                                        @keydown.enter.prevent="$event.target.blur()"
                                                        class="w-16 text-center rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
@@ -171,24 +176,24 @@
                                     <td class="p-2">
                                         <div class="flex items-center gap-1">
                                             {{-- Вмест. (верт.) — формат один в один как «Текущ. (верт.)»:
-                                                 в инпуте вертушки (capacity / 380), в скобках т.м³.
+                                                 в инпуте вертушки (capacity / {{ $vertushkaM3 }}), в скобках т.м³.
                                                  value-атрибут — фоллбэк до инициализации Alpine:
                                                  инпут не бывает пустым даже без JS/при сбое Alpine. --}}
                                             <div x-data="{
-                                                    val: '{{ (int) round($zone->capacity / 380) }}',
-                                                    saved: '{{ (int) round($zone->capacity / 380) }}',
+                                                    val: '{{ (int) round($zone->capacity / $vertushkaM3) }}',
+                                                    saved: '{{ (int) round($zone->capacity / $vertushkaM3) }}',
                                                     get dirty() { return String(this.val) !== String(this.saved) },
                                                     commit() {
                                                         if (! this.dirty) return;
                                                         const n = parseInt(this.val, 10);
                                                         if (isNaN(n) || n < 0) { this.val = this.saved; return }
-                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'capacity', n * 380);
+                                                        $wire.call('updateZoneField', {{ $zone->id }}, 'capacity', n * {{ $vertushkaM3 }});
                                                         this.saved = String(n);
                                                         this.val = String(n);
                                                     }
                                                 }">
                                                 <input type="text" inputmode="numeric" x-model="val" autocomplete="off"
-                                                       value="{{ (int) round($zone->capacity / 380) }}"
+                                                       value="{{ (int) round($zone->capacity / $vertushkaM3) }}"
                                                        @blur="commit()"
                                                        @keydown.enter.prevent="$event.target.blur()"
                                                        class="w-16 text-center rounded-md border border-sky-200 bg-sky-50/60 text-sm py-1 px-2 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"

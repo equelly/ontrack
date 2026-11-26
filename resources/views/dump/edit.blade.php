@@ -3,8 +3,8 @@
 @section('title', 'Редактирование зон и пород')
 
 @php
-    // Константа: 1 вертушка = 380 м³
-    $VERTUSHKA = 380;
+    // Объём вертушки — из system_settings (настраивается в админке).
+    $VERTUSHKA = \App\Support\VolumeConverter::vertushkaM3();
 @endphp
 
 @section('content')
@@ -19,7 +19,7 @@
 {{-- Информация о единицах измерения --}}
 <div class="alert alert-info py-2">
     <i class="fas fa-info-circle"></i> 
-    <strong>Единица измерения:</strong> вертушка = 380 м³ (железнодорожный состав)
+    <strong>Единица измерения:</strong> вертушка = {{ $VERTUSHKA }} м³ (железнодорожный состав)
 </div>
 
 <div class="row">
@@ -160,7 +160,7 @@
 @section('scripts')
 <script>
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-const VERTUSHKA = 380; // 1 вертушка = 380 м³
+const VERTUSHKA = {{ $VERTUSHKA }}; // 1 вертушка = N м³ (из system_settings)
 
 function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');

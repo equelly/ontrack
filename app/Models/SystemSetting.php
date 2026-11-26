@@ -361,4 +361,65 @@ class SystemSetting extends Model
         static::setServiceToBufferHours($toBufferHours);
         static::setServiceFuelingBufferPercent($fuelingBufferPercent);
     }
+
+    // ==========================================
+    // ТРАНСПОРТНЫЕ СОСУДЫ (объёмы вертушки / рейса грузовика)
+    // ==========================================
+    //
+    // Объёмы сосудов — операционный параметр, а не код: купили вертушки
+    // побольше / наняли самосвал 10 м³ вместо 7 м³ — меняем здесь, в админке,
+    // без релиза. Все объёмы в БД хранятся в м³; вертушки/рейсы считаются
+    // на лету через App\Support\VolumeConverter, который читает эти настройки.
+
+    /**
+     * Объём одной вертушки (ж.д. состав) в м³.
+     * По умолчанию 380 м³ — типовая вместимость состава.
+     */
+    public static function getVertushkaVolumeM3(): float
+    {
+        return (float) static::get('vertushka_volume_m3', 380.0);
+    }
+
+    public static function setVertushkaVolumeM3(float $m3): void
+    {
+        // Разумные пределы: 10–5000 м³ на состав
+        $m3 = max(10.0, min(5000.0, $m3));
+        static::set('vertushka_volume_m3', $m3, 'Объём одной вертушки (ж.д. состав), м³');
+    }
+
+    /**
+     * Объём одного рейса грузовика в м³.
+     * По умолчанию 33 м³ (≈ полная загрузка БелАЗ-75131 рудой плотности 2.7).
+     */
+    public static function getTruckTripVolumeM3(): float
+    {
+        return (float) static::get('truck_trip_volume_m3', 33.0);
+    }
+
+    public static function setTruckTripVolumeM3(float $m3): void
+    {
+        // Разумные пределы: 1–500 м³ на рейс
+        $m3 = max(1.0, min(500.0, $m3));
+        static::set('truck_trip_volume_m3', $m3, 'Объём одного рейса грузовика, м³');
+    }
+
+    /**
+     * Получить все настройки транспортных сосудов.
+     */
+    public static function getTransportVessels(): array
+    {
+        return [
+            'vertushka_volume_m3' => static::getVertushkaVolumeM3(),
+            'truck_trip_volume_m3' => static::getTruckTripVolumeM3(),
+        ];
+    }
+
+    /**
+     * Установить все настройки транспортных сосудов разом.
+     */
+    public static function setTransportVessels(float $vertushkaM3, float $truckTripM3): void
+    {
+        static::setVertushkaVolumeM3($vertushkaM3);
+        static::setTruckTripVolumeM3($truckTripM3);
+    }
 }

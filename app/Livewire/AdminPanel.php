@@ -124,6 +124,8 @@ class AdminPanel extends Component
             'service_to_buffer_hours'        => SystemSetting::getServiceToBufferHours(),
             'service_fueling_buffer_percent' => SystemSetting::getServiceFuelingBufferPercent(),
             'avg_distance_threshold'         => SystemSetting::getAvgDistanceThreshold(),
+            'vertushka_volume_m3'             => SystemSetting::getVertushkaVolumeM3(),
+            'truck_trip_volume_m3'            => SystemSetting::getTruckTripVolumeM3(),
         ];
     }
 
@@ -144,6 +146,8 @@ class AdminPanel extends Component
             'settings.service_to_buffer_hours'        => 'required|integer|min:0',
             'settings.service_fueling_buffer_percent' => 'required|integer|min:0|max:100',
             'settings.avg_distance_threshold'         => 'required|numeric|min:1|max:50',
+            'settings.vertushka_volume_m3'             => 'required|numeric|min:10|max:5000',
+            'settings.truck_trip_volume_m3'            => 'required|numeric|min:1|max:500',
         ]);
 
         SystemSetting::setMinerOverloadThreshold((int) $this->settings['miner_overload_threshold']);
@@ -157,6 +161,8 @@ class AdminPanel extends Component
         SystemSetting::setServiceToBufferHours((int) $this->settings['service_to_buffer_hours']);
         SystemSetting::setServiceFuelingBufferPercent((int) $this->settings['service_fueling_buffer_percent']);
         SystemSetting::setAvgDistanceThreshold((float) $this->settings['avg_distance_threshold']);
+        SystemSetting::setVertushkaVolumeM3((float) $this->settings['vertushka_volume_m3']);
+        SystemSetting::setTruckTripVolumeM3((float) $this->settings['truck_trip_volume_m3']);
 
         // Перезагружаем форму — чтобы показать значения, клёмпнутые сеттерами.
         $this->loadSettings();

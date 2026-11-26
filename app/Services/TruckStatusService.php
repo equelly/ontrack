@@ -21,7 +21,10 @@ use Illuminate\Support\Facades\Log;
 
 class TruckStatusService
 {
-    const TRAIN_CAPACITY = 380; // куб.м в одном ж.д. составе
+    // Объём вертушки (380 м³) больше не константа здесь — он настраивается
+    // через system_settings (vertushka_volume_m3) и читается централизованно
+    // из App\Support\VolumeConverter. См. миграцию
+    // 2026_11_26_120000_add_transport_vessel_volumes_to_system_settings.
 
     protected RouteAssignmentService $assignmentService;
 
@@ -573,13 +576,20 @@ class TruckStatusService
         // 7. Объём + качество зоны + закрытие при переполнении
         $zone = $trip->zone;
         if ($zone) {
-            // zones.volume хранится в м³ — как dumps.delivered_volume и
-            // trips.load_volume. «Вертушка» (TRAIN_CAPACITY) — только единица
-            // ОТОБРАЖЕНИЯ в UI мастера (÷ при показе, × при вводе) и в
-            // AnomalyDetectionService::intdiv($volume, 380). Раньше здесь
-            // писали loadVolume/380 («вертушки»), из-за чего колонка
-            // «Текущ. (верт.)» = round(volume/380) вечно округлялась в 0,
-            // а единицы конфликтовали с ручным вводом (×380) и сеятелем.
+            // zones.volume инкрементится значением $loadVolume. По миграции
+            // 2026_11_17 trips.load_volume и dumps.delivered_volume хранятся
+            // в ТОННАХ (масса, m_рейс для QualityCalculator); zones.capacity —
+            // в м³ (60 вертушек × vertushka_volume_m3). «Вертушка» — единица
+            // ОТОБРАЖЕНИЯ, читается из VolumeConverter (настраивается в админке,
+            // литерал 380 из кода убран). Раньше здесь писали loadVolume/380
+            // («вертушки»), из-за чего колонка «Текущ. (верт.)» вечно
+            // округлялась в 0, а единицы конфликтовали с ручным вводом (×380)
+            // и сеятелем.
+            //
+            // FIXME (Phase 2): инкремент сейчас пишет тонны в м³-колонку →
+            // fill_pct и пороги AnomalyDetection на смешанных единицах.
+            // Нужен VolumeConverter::tonsToM3($loadVolume, $trip->rock->density)
+            // здесь + миграция существующих zones.volume / delivered_volume.
             $zone->increment('volume', (float) $loadVolume);
             $zone = $zone->fresh();
 

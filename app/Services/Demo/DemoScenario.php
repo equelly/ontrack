@@ -2,6 +2,8 @@
 
 namespace App\Services\Demo;
 
+use App\Support\VolumeConverter;
+
 /**
  * DemoScenario — единый источник данных демо-карьера для Минцифры.
  *
@@ -109,20 +111,21 @@ final class DemoScenario
 
     /**
      * Зоны (7). dump — индекс в dumps(). delivery=false → зона закрыта, под обваловку.
-     * capacity в м³: 60 «поездов» × TRAIN_CAPACITY (380 м³) = 22 800 м³.
+     * capacity в м³: 60 «поездов» × vertushka_volume_m3 (VolumeConverter,
+     * дефолт 380 м³) = 22 800 м³. Объём вертушки настраивается в админке.
      * zones.volume тоже хранится в м³ (инкремент TruckStatusService),
      * «вертушки» — только единица отображения в UI мастера.
      */
     public static function zones(): array
     {
         return [
-            ['dump' => 0, 'name' => 'Зона 1', 'rock' => 'руда',     'capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],
-            ['dump' => 0, 'name' => 'Зона 2', 'rock' => 'вскрыша',  'capacity' => 60 * 380, 'volume' => 0,  'delivery' => false], // берм 11:15
-            ['dump' => 0, 'name' => 'Зона 3', 'rock' => 'песчаник', 'capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],
-            ['dump' => 1, 'name' => 'Зона 4', 'rock' => 'руда',     'capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],
-            ['dump' => 1, 'name' => 'Зона 5', 'rock' => 'известняк','capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],  // приём известняка (ЭКГ-12); берм 15:40
-            ['dump' => 1, 'name' => 'Зона 6', 'rock' => 'вскрыша',  'capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],
-            ['dump' => 2, 'name' => 'Зона 7', 'rock' => 'руда',     'capacity' => 60 * 380, 'volume' => 0,  'delivery' => true],
+            ['dump' => 0, 'name' => 'Зона 1', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
+            ['dump' => 0, 'name' => 'Зона 2', 'rock' => 'вскрыша',  'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => false], // берм 11:15
+            ['dump' => 0, 'name' => 'Зона 3', 'rock' => 'песчаник', 'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
+            ['dump' => 1, 'name' => 'Зона 4', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
+            ['dump' => 1, 'name' => 'Зона 5', 'rock' => 'известняк','capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],  // приём известняка (ЭКГ-12); берм 15:40
+            ['dump' => 1, 'name' => 'Зона 6', 'rock' => 'вскрыша',  'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
+            ['dump' => 2, 'name' => 'Зона 7', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
         ];
     }
 
