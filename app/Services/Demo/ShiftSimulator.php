@@ -2,6 +2,7 @@
 
 namespace App\Services\Demo;
 
+use App\Enums\Truck\TruckStatus;
 use App\Models\Miner;
 use App\Models\Truck;
 use App\Models\Zone;
@@ -69,6 +70,8 @@ class ShiftSimulator
     private array $minersByName = [];
     private array $zonesByName = [];
     private ?int $adminId = null;
+    /** miner_id => sim-минуты последнего назначения (для inter-assignment gap). */
+    private array $lastAssignedSimAt = [];
 
     public function run(Command $cmd, bool $noWait = false): ShiftReport
     {
@@ -89,8 +92,8 @@ class ShiftSimulator
             $this->advanceTrucks($sim);
             $this->processPendingFueling($sim, $label);
             $this->processPendingDelay($sim, $label);
-            $this->cleanupStaleTrips();
-            $this->assignFreeTrucks();
+            $this->cleanupStaleTrips($sim);
+            $this->assignFreeTrucks($sim);
 
             if ($tick > 0 && $tick % 12 === 0) {
                 $cmd->info("  ⏱ {$label} — тик {$tick}/" . DemoScenario::TOTAL_TICKS);
@@ -109,6 +112,11 @@ class ShiftSimulator
         // Закрываем «хвосты»: самосвалы, всё ещё ждущие в очереди к забою на
         // конец смены, — фиксируем потерю до момента закрытия смены.
         $this->flushWaitingLosses($this->tickToMinutes(DemoScenario::TOTAL_TICKS));
+
+        // Финал: закрыть застрявшие mid-фазе рейсы + самосвалы в free + убрать sim-clock
+        // файл — иначе активные рейсы дают growing JS-таймер (>3ч после прогона, simNow
+        // clamp к shiftEnd). См. finalizeShift().
+        $this->finalizeShift();
 
         return $this->buildReport();
     }
@@ -583,13 +591,82 @@ class ShiftSimulator
         }
     }
 
-    private function assignFreeTrucks(): void
+    private function assignFreeTrucks(int $sim): void
     {
+        // Запоминаем free/completed ДО назначения — чтобы gap-проверка применялась
+        // только к самосвалам, получившим маршрут в ЭТОМ тике (не к тем, что в to_miner
+        // с прошлых тиков — иначе их откатит повторно).
+        $freeIdsBefore = Truck::whereIn('status', ['free', 'completed'])->pluck('id')->all();
+
         try {
             app(RouteAssignmentService::class)->assignRoutesToAllFree();
         } catch (\Throwable $e) {
             Log::error('demo assignFreeTrucks: ' . $e->getMessage());
         }
+
+        // Inter-assignment gap per miner: assignRoutesToAllFree раздаёт ВСЕ free-самосвалы
+        // одним вызовом → на N забоев >N самосвалов = 2-3 на забой → очередь → таймер
+        // растёт >3ч. Откатываем (hard-delete trip + free) тех, чей забой получил
+        // маршрут < loading_time×1.5 сим-мин назад. Route scoring (last_assigned_at
+        // ~now → big recentPenalty) уведёт откатанный самосвал на другой забой след. тиком.
+        $this->enforceAssignmentGap($sim, $freeIdsBefore);
+    }
+
+    /** Gap между назначениями на один забой = loading_time × BUFFER_COEFFICIENT (1.5). */
+    private function enforceAssignmentGap(int $sim, array $justDispatchedIds): void
+    {
+        if (!$justDispatchedIds) {
+            return;
+        }
+        $justDispatched = Truck::whereIn('id', $justDispatchedIds)
+            ->where('status', 'to_miner') // только успешно назначенные в этом тике
+            ->get(['id']);
+        foreach ($justDispatched as $truck) {
+            $trip = $this->activeTripFor($truck);
+            if (!$trip || !$trip->miner_id) {
+                continue;
+            }
+            $minerId = $trip->miner_id;
+            $lastSim = $this->lastAssignedSimAt[$minerId] ?? null;
+            if ($lastSim === null) {
+                $this->lastAssignedSimAt[$minerId] = $sim;
+                continue;
+            }
+            $gap = $this->minerLoadingTimeMin($minerId) * RouteAssignmentService::BUFFER_COEFFICIENT;
+            if ($sim - $lastSim < $gap) {
+                try {
+                    $trip->delete();
+                    $truck->update(['status' => TruckStatus::Free]);
+                } catch (\Throwable $e) {
+                    Log::error('demo enforceAssignmentGap revert', ['truck' => $truck->id, 'err' => $e->getMessage()]);
+                }
+            } else {
+                $this->lastAssignedSimAt[$minerId] = $sim;
+            }
+        }
+    }
+
+    /** Время погрузки забоя в сим-минутах (target_load_time сек → мин, дефолт 5). */
+    private function minerLoadingTimeMin(int $minerId): float
+    {
+        $miner = Miner::find($minerId);
+        if ($miner && $miner->target_load_time && $miner->target_load_time > 0) {
+            return (float) $miner->target_load_time / 60;
+        }
+        return (float) RouteAssignmentService::DEFAULT_LOADING_TIME_MINUTES;
+    }
+
+    /**
+     * Финал смены: незавершённые рейсы (застрявшие mid-фазе) — hard-delete (не
+     * complete с load_volume=0 — иначе 0-объём рейсы засоряют аналитику и отчёт).
+     * Все самосвалы → free. Удалить файл run-started-at → JS simNow fallback на
+     * realNow → нет открытых sim-рейсов → таймер «—» (не growing >3ч после прогона).
+     */
+    private function finalizeShift(): void
+    {
+        TruckTrip::whereNull('completed_at')->delete();
+        Truck::query()->update(['status' => TruckStatus::Free->value]);
+        @unlink(storage_path('app/demo-run-started-at'));
     }
 
     // ===== сим-время / защита / диагностика =====
@@ -675,7 +752,7 @@ class ShiftSimulator
      * stale-рейсы (load_volume=0) — эмуляция решения диспетчера.
      * НЕ функциональная правка, только демо-чистка. Логируем, чтобы видеть частоту.
      */
-    private function cleanupStaleTrips(): void
+    private function cleanupStaleTrips(int $sim): void
     {
         $stuckIds = Truck::whereIn('status', ['free', 'completed'])->pluck('id');
         if ($stuckIds->isEmpty()) {
@@ -683,7 +760,7 @@ class ShiftSimulator
         }
         $count = TruckTrip::whereIn('truck_id', $stuckIds)
             ->whereNull('completed_at')
-            ->update(['completed_at' => now(), 'load_volume' => 0]);
+            ->update(['completed_at' => $this->simTime($sim), 'load_volume' => 0]);
         if ($count > 0) {
             Log::warning('demo cleanupStaleTrips: завершены stale-рейсы у free/completed', ['count' => $count]);
         }

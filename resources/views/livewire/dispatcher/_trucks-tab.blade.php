@@ -1,4 +1,9 @@
         <div x-show="tab === 'trucksTab'" x-cloak class="mt-4" id="trucksTab">
+            {{-- sim-часы для JS-таймера (WithDemoControl::getDemoSimClockProperty +
+                 _scripts.blade.php::updateTripTimers). Скрытый JSON-узел: run_started_at /
+                 shift_start / shift_end / compression. --}}
+            <span id="demo-sim-clock" hidden
+                  data-sim-clock="{{ json_encode($this->demo_sim_clock, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}"></span>
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">

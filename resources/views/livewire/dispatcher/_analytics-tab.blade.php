@@ -57,6 +57,41 @@
                 <span class="ml-auto"><i class="fas fa-route text-emerald-500 mr-1"></i> <strong>Всего пробег:</strong> {{ $kpi['total_loaded_km'] + $kpi['total_empty_km'] }} км</span>
             </div>
 
+            {{-- Графики Chart.js: JS-инициализация в <script> ниже, данные — из #analytics-data.
+                 Canvas нужны фиксированной высоты (maintainAspectRatio:false рендерит по родителю).
+                 wire:ignore — Livewire не морфит canvas-поддерево при обновлениях фильтров
+                 таблицы ниже (иначе Chart.js-инстанс остаётся на удалённом узле и график бланкнет);
+                 Alpine переинициализирует графики на переключении вкладки через $watch('tab')
+                 и на Livewire-morph (init() ниже) — иначе графики стейлые после Echo-refresh. --}}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" wire:ignore>
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-chart-column text-emerald-500"></i> Объём и рейсы по часам
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="volumeChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-amber-500"></i> Простои по типам
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="pausesChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border shadow-sm overflow-hidden lg:col-span-2">
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-route text-blue-500"></i> Пробег по часам (гружёный / холостой)
+                    </div>
+                    <div class="p-4" style="height: 320px;">
+                        <canvas id="efficiencyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
             {{-- Таблица скоростей --}}
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm">Средняя скорость по маршрутам <span class="text-gray-400 normal-case font-normal">(за смену)</span></div>
@@ -106,6 +141,21 @@
                     volumeChart: null,
                     pausesChart: null,
                     efficiencyChart: null,
+
+                    init() {
+                        // Перерисовка графиков после Livewire-morph (Echo→refresh-dispatcher-data):
+                        // canvas под wire:ignore сохраняется, но <script id="analytics-data">
+                        // обновляется — пересоздаём графики со свежими данными, пока вкладка видна.
+                        const self = this;
+                        if (window.Livewire) {
+                            window.Livewire.hook('morphed', () => {
+                                const el = document.getElementById('analyticsTab');
+                                if (el && getComputedStyle(el).display !== 'none') {
+                                    self.$nextTick(() => self.initCharts());
+                                }
+                            });
+                        }
+                    },
 
                     // Читает данные из скрытого JSON-блока <script id="analytics-data">
                     // Обновляется при Livewire-перерисовке (блок тоже перерисовывается)

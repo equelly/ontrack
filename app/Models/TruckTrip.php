@@ -3,6 +3,7 @@
 
 namespace App\Models;
 
+use App\Services\Demo\SimClock;
 use App\Support\VolumeConverter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -124,7 +125,7 @@ class TruckTrip extends Model
             return 0;
         }
 
-        $endTime = $this->completed_at ?? now();
+        $endTime = $this->completed_at ?? SimClock::now();
         $totalSeconds = $this->started_at->diffInSeconds($endTime);
         $pauseSeconds = $this->getTotalPauseSeconds();
 
@@ -162,7 +163,7 @@ class TruckTrip extends Model
             return 0;
         }
 
-        $endTime = $this->load_start ?? now();
+        $endTime = $this->load_start ?? SimClock::now();
         return (int) $this->wait_start->diffInSeconds($endTime);
     }
 
@@ -175,7 +176,7 @@ class TruckTrip extends Model
             return 0;
         }
 
-        $endTime = $this->loaded_at ?? now();
+        $endTime = $this->loaded_at ?? SimClock::now();
         return (int) $this->load_start->diffInSeconds($endTime);
     }
 

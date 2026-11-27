@@ -9,6 +9,7 @@ use App\Models\MiningOrder;
 use App\Models\TripPause;
 use App\Models\TruckPlannedTask;
 use App\Enums\Truck\TruckPlannedTaskType;
+use App\Services\Demo\DemoScenario;
 
 trait WithAnalytics
 {
@@ -172,24 +173,9 @@ trait WithAnalytics
      */
     public function getRouteSpeedsProperty(): array
     {
-        // Определяем начало текущей смены
-        $now = now();
-        $hour = $now->hour;
-        $minute = $now->minute;
-
-        // Дневная смена: 7:30 - 19:30, Ночная: 19:30 - 7:30
-        if ($hour > 7 && $hour < 19) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 7 && $minute >= 30) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 19 && $minute < 30) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour >= 19) {
-            $shiftStart = $now->copy()->setTime(19, 30, 0);
-        } else {
-            // Ночная смена (после полуночи до 7:30)
-            $shiftStart = $now->copy()->subDay()->setTime(19, 30, 0);
-        }
+        // Sim-окно смены (today 07:30) — симулятор ставит completed_at в сим-времени,
+        // не в реальном now(). См. getShiftStartForAnalytics().
+        $shiftStart = $this->getShiftStartForAnalytics();
 
         // Получаем завершённые рейсы за смену с данными о времени перевозки
         $trips = TruckTrip::with(['miner', 'dump', 'miningOrder'])
@@ -213,7 +199,7 @@ trait WithAnalytics
             $totalTransportingSeconds = 0;
 
             foreach ($routeTrips as $trip) {
-                $distance = $trip->miningOrder?->distance_km ?? 0;
+                $distance = (float) ($trip->distance_km ?? $trip->miningOrder?->distance_km ?? 0);
                 $totalDistance += $distance;
                 $totalTransportingSeconds += $trip->getTransportingSeconds();
             }
@@ -244,22 +230,9 @@ trait WithAnalytics
      */
     public function getAnalyticsTrendsProperty(): array
     {
-        // Получаем shift start (общая логика с getRouteSpeedsProperty)
-        $now = now();
-        $hour = $now->hour;
-        $minute = $now->minute;
-
-        if ($hour > 7 && $hour < 19) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 7 && $minute >= 30) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 19 && $minute < 30) {
-            $shiftStart = $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour >= 19) {
-            $shiftStart = $now->copy()->setTime(19, 30, 0);
-        } else {
-            $shiftStart = $now->copy()->subDay()->setTime(19, 30, 0);
-        }
+        // Sim-окно смены (today 07:30) — симулятор ставит completed_at в сим-времени,
+        // не в реальном now(). См. getShiftStartForAnalytics().
+        $shiftStart = $this->getShiftStartForAnalytics();
 
         // Все завершённые рейсы за смену
         $trips = TruckTrip::with(['miner', 'dump', 'miningOrder', 'rock'])
@@ -503,24 +476,18 @@ trait WithAnalytics
     }
 
     /**
-     * Начало текущей смены.
+     * Начало sim-окна смены для аналитики: today + DemoScenario::SHIFT_START (07:30).
+     *
+     * Симулятор ставит рейсам completed_at в СИМ-времени (today 07:30–19:30, см.
+     * ShiftSimulator::simTime()/stampTripTimes), а НЕ в реальном now(). Поэтому
+     * окно смены в аналитике тоже sim-выровнено — иначе вечером (реал ≥ 19:30)
+     * shiftStart уезжал на today 19:30 и все сим-рейсы (07:30–19:30) отфильтровывались
+     * `where('completed_at','>=',$shiftStart)` → аналитика была пустой «как будто
+     * прогона не было». Совпадает с ShiftSimulator::shiftBounds().
      */
     protected function getShiftStartForAnalytics(): \Carbon\Carbon
     {
-        $now = now();
-        $hour = $now->hour;
-
-        if ($hour > 7 && $hour < 19) {
-            return $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 7 && $now->minute >= 30) {
-            return $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour === 19 && $now->minute < 30) {
-            return $now->copy()->setTime(7, 30, 0);
-        } elseif ($hour >= 19) {
-            return $now->copy()->setTime(19, 30, 0);
-        } else {
-            return $now->copy()->subDay()->setTime(19, 30, 0);
-        }
+        return \Carbon\Carbon::today()->setTimeFromTimeString(DemoScenario::SHIFT_START);
     }
 
     /**

@@ -131,6 +131,11 @@
 <script src="{{ asset('plugins/jquery/jquery.slim.min.js') }}"></script>
 {{-- Bootstrap JS (локально, plugins/bootstrap 4.6.1 bundle — Popper уже внутри) --}}
 <script src="{{ asset('plugins/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+{{-- Chart.js v4.4.0 (локально) — графики аналитики dispatcher-панели.
+     Обычный (blocking) script в body — выполняется во время парсинга, ДО
+     deferred app.js (Vite: Livewire+Alpine), поэтому window.Chart готов
+     к моменту alpine:init. Тот же asset, что в components/layouts/app.blade.php. --}}
+<script src="{{ asset('plugins/chart.js/chart.umd.min.js') }}"></script>
 <script>
 // ✅ ФУНКЦИЯ ПЕРЕКЛЮЧЕНИЯ РЕЖИМА
 

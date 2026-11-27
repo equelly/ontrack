@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 
@@ -32,7 +33,7 @@ trait WithTrucks
                     },
                 ])
                 ->latest();
-        }])->get();
+        }])->orderBy('number')->get();
     }
 
     /**
@@ -215,7 +216,7 @@ trait WithTrucks
         if ($this->forceStatusNew === 'free') {
             $activeTrip = $truck->trips->first();
             if ($activeTrip) {
-                $activeTrip->update(['completed_at' => now()]);
+                $activeTrip->update(['completed_at' => SimClock::now()]);
             }
         }
 

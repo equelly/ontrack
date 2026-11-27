@@ -21,7 +21,7 @@ trait WithDashboard
         }
 
         // Скалярные агрегаты — быстро, без загрузки строк
-        $agg = TruckTrip::whereBetween('created_at', [$start, $end])
+        $agg = TruckTrip::whereBetween('truck_trips.created_at', [$start, $end])
             ->whereNotNull('completed_at')
             ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
             ->selectRaw('SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume, COUNT(*) as total_trips', [VolumeConverter::defaultDensity()])
@@ -30,7 +30,7 @@ trait WithDashboard
         // Для avg_speed / avg_distance нужны данные miningOrder и время перевозки —
         // подгружаем только завершённые рейсы с miningOrder (для расчёта distance/transporting)
         $trips = TruckTrip::with('miningOrder:id,distance_km')
-            ->whereBetween('created_at', [$start, $end])
+            ->whereBetween('truck_trips.created_at', [$start, $end])
             ->whereNotNull('completed_at')
             ->get(['id', 'mining_order_id', 'load_volume', 'loaded_at', 'unloading_started_at', 'completed_at']);
 
@@ -69,7 +69,7 @@ trait WithDashboard
         }
 
         // Грузим агрегаты и зоны с отвалами в два запроса, связываем в PHP.
-        $rows = TruckTrip::whereBetween('created_at', [$start, $end])
+        $rows = TruckTrip::whereBetween('truck_trips.created_at', [$start, $end])
             ->whereNotNull('zone_id')
             ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
             ->selectRaw('zone_id, SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume', [VolumeConverter::defaultDensity()])
@@ -99,7 +99,7 @@ trait WithDashboard
             return collect();
         }
 
-        $rows = TruckTrip::whereBetween('created_at', [$start, $end])
+        $rows = TruckTrip::whereBetween('truck_trips.created_at', [$start, $end])
             ->whereNotNull('zone_id')
             ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
             ->selectRaw('miner_id, zone_id, rock_id, SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as total_volume, COUNT(*) as trips_count', [VolumeConverter::defaultDensity()])

@@ -72,7 +72,15 @@
                     <div class="bg-white rounded-xl border shadow-sm p-4 relative {{ !$zone->delivery ? 'opacity-60' : '' }} {{ $isOverloaded ? 'border-red-500' : '' }}">
     
                         <!-- Индикатор загрузки ТОЛЬКО для этой зоны -->
-                        <div wire:loading wire:target="toggleZone({{ $zone->id }}, true) wire:target="toggleZone({{ $zone->id }}, false)" class="absolute inset-0 bg-white/70 rounded-xl flex items-center justify-center z-10">
+                        {{-- wire:target по ИМЕНИ метода (без args): Livewire матчит любой вызов
+                             toggleZone(id, true|false) → overlay показывается во время тогла.
+                             ВАЖНО: нельзя писать два wire:target в одном атрибуте
+                             (wire:target="toggleZone(id,true) wire:target="toggleZone(id,false)")
+                             — HTML-парсер режет это на невалидное имя атрибута `togglezone(id,`
+                             с апострофом → Livewire morph бросает DOMException на КАЖДОМ
+                             refresh-dispatcher-data → морф ВСЕГО компонента обрывается →
+                             статусы/таймер/аналитика стейлятся во время демо-смены. --}}
+                        <div wire:loading wire:target="toggleZone" class="absolute inset-0 bg-white/70 rounded-xl flex items-center justify-center z-10">
                             <i class="fas fa-spinner fa-spin text-emerald-600 text-2xl"></i>
                         </div>
 
@@ -83,7 +91,7 @@
                                 {{ $zone->delivery ? 'checked' : '' }} 
                                 wire:change="toggleZone({{ $zone->id }}, {{ $zone->delivery ? 'false' : 'true' }})"
                                 wire:loading.attr="disabled"
-                                wire:target="toggleZone({{ $zone->id }}, true) wire:target="toggleZone({{ $zone->id }}, false)" 
+                                wire:target="toggleZone"
                                 class="rounded text-emerald-600 focus:ring-emerald-500">
                             <span class="text-xs">{{ $zone->delivery ? 'Открыта' : 'Закрыта' }}</span>
                         </label>

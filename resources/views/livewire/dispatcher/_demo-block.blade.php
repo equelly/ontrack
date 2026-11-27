@@ -40,15 +40,31 @@
             {{ $demoRunning ? 'Прогон идёт…' : 'Запустить демо-смену' }}
         </button>
 
+        {{-- Остановить + сбросить демо-смену (экстренно): убивает фон demo:run-shift,
+             чистит PID/cache, запускает demo:reset. Когда прогон идёт — стоп; когда
+             не идёт — просто сброс данных (чистый слейт). Всегда кликабельна. --}}
+        <button type="button"
+                wire:click="stopDemoShift"
+                wire:confirm="Остановить демо-смену и сбросить данные? Фоновый прогон будет убит, рейсы/паузы/отчёт очищены."
+                wire:loading.attr="disabled"
+                wire:target="stopDemoShift"
+                class="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition flex items-center gap-2 whitespace-nowrap"
+                title="Остановить прогон и сбросить данные смены">
+            <i class="fas {{ $demoRunning ? 'fa-stop' : 'fa-rotate-left' }}"></i>
+            {{ $demoRunning ? 'Остановить' : 'Сброс' }}
+        </button>
+
         {{-- Отчёт по смене — внутри демо-блока (принадлежит демо-смене).
-             Недоступен, пока смену не прогнали: нет завершённого ShiftReport
-             (ShiftSimulator создаёт его в конце demo:run-shift). --}}
-        @php $hasShiftReport = $this->latest_shift_report !== null; @endphp
+             Кнопка ВСЕГДА кликабельна: openShiftReportModal() на каждом AJAX
+             делает fresh-проверку latest_shift_report и либо открывает модалку,
+             либо показывает warning-toast. Раньше был render-time disabled-gate
+             на $hasShiftReport — но ShiftReport создаётся в buildReport() в самом
+             конце demo:run-shift, ПОСЛЕ последнего Echo-события → панель не
+             ре-рендерилась → кнопка оставалась залоченной после прогона. --}}
         <button type="button"
                 wire:click="openShiftReportModal"
-                {{ $hasShiftReport ? '' : 'disabled' }}
-                class="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition flex items-center gap-2 whitespace-nowrap"
-                title="{{ $hasShiftReport ? 'Итоговый отчёт по смене' : 'Отчёт доступен после прогона демо-смены' }}">
+                class="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 transition flex items-center gap-2 whitespace-nowrap"
+                title="Итоговый отчёт по смене">
             <i class="fas fa-clipboard-list"></i> Отчёт по смене
         </button>
     </div>
