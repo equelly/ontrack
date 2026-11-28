@@ -199,8 +199,11 @@ trait WithAnalytics
             $totalTransportingSeconds = 0;
 
             foreach ($routeTrips as $trip) {
-                $distance = (float) ($trip->distance_km ?? $trip->miningOrder?->distance_km ?? 0);
-                $totalDistance += $distance;
+                // trip->distance_km → miningOrder → MinerDumpDistance → 0.
+                // ВАЖНО: проверка <= 0, а не ?? — колонка NOT NULL default 0,
+                // при записанном нуле ?? фолбэк не сработает и все маршруты
+                // покажут 0 км (см. tripDistanceKm).
+                $totalDistance += $this->tripDistanceKm($trip);
                 $totalTransportingSeconds += $trip->getTransportingSeconds();
             }
 
@@ -217,6 +220,32 @@ trait WithAnalytics
         })->sortBy('avg_speed')->values()->toArray(); // Сортируем по скорости (проблемные вверху)
 
         return $routeStats;
+    }
+
+    /**
+     * Дистанция рейса (км) с полным фолбэком:
+     * trip->distance_km → miningOrder->distance_km → MinerDumpDistance (miner+dump) → 0.
+     *
+     * Проверка <= 0, а НЕ ?? — колонка distance_km NOT NULL с default 0: при
+     * записанном нуле `??` не сработает и вернёт 0, хотя у заявки/в справочнике
+     * расстояние есть. Та же цепочка, что в KPI-блоке ниже и getStatsByPeriod —
+     * теперь единая для таблицы скоростей и почасовых графиков пробега.
+     */
+    protected function tripDistanceKm(\App\Models\TruckTrip $trip): float
+    {
+        $km = (float) ($trip->distance_km ?? 0);
+        if ($km <= 0 && $trip->miningOrder?->distance_km) {
+            $km = (float) $trip->miningOrder->distance_km;
+        }
+        if ($km <= 0 && $trip->miner_id && $trip->dump_id) {
+            $dist = \App\Models\MinerDumpDistance::where('miner_id', $trip->miner_id)
+                ->where('dump_id', $trip->dump_id)
+                ->value('distance_km');
+            if ($dist !== null) {
+                $km = (float) $dist;
+            }
+        }
+        return $km;
     }
 
     /**
@@ -263,24 +292,50 @@ trait WithAnalytics
         // Округляем объёмы
         $volumeByHour = array_map(fn($v) => round($v, 1), $volumeByHour);
 
-        // === 2. ПРОСТОИ ПО ТИПАМ (за смену) ===
-        $pauses = TripPause::where('started_at', '>=', $shiftStart)->get();
+        // === 2. ПРОСТОИ ПО ТИПАМ (за смену): САМОСВАЛЫ + ЗАБОИ ===
+        // Окно — с начала суток, а не с 07:30: ловит и сим-паузы текущего
+        // прогона (07:30–19:30), и REAL-паузы старых прогонов до unified-патча.
+        // В простой попадает ВСЁ кроме рабочего состояния: у самосвалов —
+        // очереди/поломки/задержки/заправка/ТО (trip_pauses), у забоев — всё
+        // кроме «в работе» (miner_pauses: поломка/обслуживание/разбор/подъезд).
+        $dayStart = $shiftStart->copy()->startOfDay();
+        $pauses = TripPause::where('started_at', '>=', $dayStart)->get();
         $pauseByType = [];
         foreach ($pauses as $pause) {
             $type = $pause->type; // TripPauseType enum (после cast)
             $seconds = $pause->getCurrentDuration();
-            // ВАЖНО: enum нельзя как array key — используем ->value
-            $typeKey = $type?->value ?? 'unknown';
+            // ВАЖНО: enum нельзя как array key — используем ->value; префикс
+            // 'truck|' не даёт склеиться с одноимённым типом забоя (Поломка ТС
+            // и Поломка экскаватора — разные сегменты диаграммы).
+            $typeKey = 'truck|' . ($type?->value ?? 'unknown');
             if (!isset($pauseByType[$typeKey])) {
                 $pauseByType[$typeKey] = [
                     'type'   => $type?->value,
-                    'label'  => TripPause::typeLabel($type),
+                    'label'  => TripPause::typeLabel($type) . ' (самосвал)',
                     'count'  => 0,
                     'seconds' => 0,
                 ];
             }
             $pauseByType[$typeKey]['count']++;
             $pauseByType[$typeKey]['seconds'] += $seconds;
+        }
+
+        // Простои забоев: MinerStatusService пишет их при уходе из статуса
+        // «в работе» (поломка/обслуживание/разбор/подъезд/переезд) и закрывает
+        // при возврате в работу.
+        $minerPauses = \App\Models\MinerPause::with('miner')->where('started_at', '>=', $dayStart)->get();
+        foreach ($minerPauses as $minerPause) {
+            $typeKey = 'miner|' . $minerPause->type;
+            if (!isset($pauseByType[$typeKey])) {
+                $pauseByType[$typeKey] = [
+                    'type'   => $minerPause->type,
+                    'label'  => \App\Models\MinerPause::typeLabel($minerPause->type) . ' (экскаватор)',
+                    'count'  => 0,
+                    'seconds' => 0,
+                ];
+            }
+            $pauseByType[$typeKey]['count']++;
+            $pauseByType[$typeKey]['seconds'] += $minerPause->getCurrentDuration();
         }
 
         // Сортируем по убыванию секунд
@@ -311,9 +366,9 @@ trait WithAnalytics
         foreach ($trips as $trip) {
             $tripHour = (int) $trip->completed_at->format('H');
             if (array_key_exists($tripHour, $loadedKmByHour)) {
-                // Источник правды — trip->distance_km (зафиксирован при создании рейса).
-                // Фолбэк на mining_order->distance_km — для старых рейсов без поля.
-                $tripDistance = (float) ($trip->distance_km ?? $trip->miningOrder?->distance_km ?? 0);
+                // Источник правды — trip->distance_km (зафиксирован при создании рейса),
+                // фолбэки — tripDistanceKm(): miningOrder → MinerDumpDistance.
+                $tripDistance = $this->tripDistanceKm($trip);
                 $loadedKmByHour[$tripHour] += $tripDistance;
                 // empty_run_km в БД должен быть = tripDistance (синхронизировано).
                 // Если не равно — расхождение данных в БД (был ручной ввод расстояния).
@@ -429,7 +484,7 @@ trait WithAnalytics
                 'avg_distance_actual'  => $avgActualDistance,
                 'total_pause_seconds' => $totalPauseSeconds,
                 'total_pause_formatted' => $this->formatSeconds($totalPauseSeconds),
-                'pauses_count'        => $pauses->count(),
+                'pauses_count'        => $pauses->count() + $minerPauses->count(),
                 // Индикатор качества данных — сколько trip'ов с расхождением между
                 // mining_orders.distance_km и truck_trips.empty_run_km.
                 // Должно быть 0 — они физически одно и то же расстояние.

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Services\Demo\SimClock;
 
 /**
  * MinerPause - история простоев забоя
@@ -62,9 +63,13 @@ class MinerPause extends Model
      */
     public function end(?int $endedBy = null): void
     {
+        // SimClock::now(): started_at в демо ставится в сим-времени — real-now
+        // давал бы отрицательные duration_seconds; вне демо = now().
+        $now = SimClock::now();
+
         $this->update([
-            'ended_at' => now(),
-            'duration_seconds' => $this->started_at->diffInSeconds(now()),
+            'ended_at' => $now,
+            'duration_seconds' => $this->started_at->diffInSeconds($now),
             'ended_by' => $endedBy,
         ]);
     }
@@ -78,7 +83,9 @@ class MinerPause extends Model
             return $this->duration_seconds;
         }
 
-        return $this->started_at->diffInSeconds(now());
+        // SimClock::now(): started_at в демо ставится в сим-времени (startPause),
+        // real-now давал бы отрицательную длительность; вне демо = now().
+        return $this->started_at->diffInSeconds(SimClock::now());
     }
 
     /**

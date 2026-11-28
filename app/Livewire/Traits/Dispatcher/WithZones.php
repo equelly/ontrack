@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use App\Models\Miner;
 use App\Models\Dump;
 use App\Models\Zone;
@@ -123,7 +124,8 @@ trait WithZones
                 ->first();
 
             if ($waitingPause) {
-                $waitingPause->update(['ended_at' => now()]);
+                // SimClock::now(): паузы рейсов в демо живут в сим-времени.
+                $waitingPause->update(['ended_at' => SimClock::now()]);
             }
 
             // Перезагружаем trip с обновлёнными данными для события

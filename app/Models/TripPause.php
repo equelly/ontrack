@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Enums\Trip\TripPauseType;
+use App\Services\Demo\SimClock;
 
 class TripPause extends Model
 {
@@ -100,7 +101,9 @@ class TripPause extends Model
             return;
         }
 
-        $now = now();
+        // SimClock::now(): started_at в демо ставится в сим-времени — real-now
+        // давал бы отрицательные duration_seconds; вне демо = now().
+        $now = SimClock::now();
         $duration = (int) $now->diffInSeconds($this->started_at);
 
         $this->update([
@@ -118,7 +121,9 @@ class TripPause extends Model
             return $this->duration_seconds ?? 0;
         }
 
-        return (int) now()->diffInSeconds($this->started_at);
+        // SimClock::now(): активная пауза в демо идёт по сим-часам (как и
+        // getNetTripSeconds у рейса), вне демо = now().
+        return (int) SimClock::now()->diffInSeconds($this->started_at);
     }
 
     /**

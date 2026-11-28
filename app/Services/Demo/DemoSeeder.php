@@ -67,7 +67,12 @@ class DemoSeeder
         $this->wipeAll();
 
         // MinerObserver создаёт MiningOrder при Miner::create — мешает ручному засеву.
+        // MinerDumpDistanceObserver — то же при создании дистанций (seedDistances):
+        // его заявки (active=false, zone_id/rock_id=null) перехватывают firstOrCreate
+        // в seedMiningOrders, и сценарные значения (active/зона/порода) молча не
+        // применяются. Чистим оба обсервера на время засева — в runtime они работают.
         Miner::flushEventListeners();
+        MinerDumpDistance::flushEventListeners();
 
         $rocks  = $this->seedRocks();
         $this->seedReferenceData();               // enum-справочники + fe/s для «руда»

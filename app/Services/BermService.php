@@ -7,6 +7,7 @@ use App\Enums\Truck\TruckStatus;
 use App\Models\BermRequest;
 use App\Models\Zone;
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Events\BermProgress;
@@ -340,7 +341,7 @@ class BermService
             TruckTrip::where('truck_id', $truck->id)
                 ->whereNull('completed_at')
                 ->update([
-                    'completed_at' => now(),
+                    'completed_at' => SimClock::now(),
                     'load_volume' => 0,
                 ]);
 
@@ -357,7 +358,9 @@ class BermService
                 'rock_id'         => $currentRock->id,
                 'mining_order_id' => $miningOrderId,
                 'distance_km'     => $loadedDistance,
-                'started_at'      => now(),
+                // SimClock::now(): в демо — сим-время (как у всех таймстампов
+                // рейсов), вне демо — обычный now().
+                'started_at'      => SimClock::now(),
                 'empty_run_km'    => $emptyRunKm,
             ]);
 

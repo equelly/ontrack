@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Miner;
+use App\Services\Demo\SimClock;
 use App\Models\Rock;
 use App\Models\Truck;
 use App\Models\TruckTrip;
@@ -173,7 +174,7 @@ class ExcavatorController extends Controller
         // Обновляем рейс - записываем ФАКТИЧЕСКУЮ породу
         $trip->update([
             'load_volume' => $volume,
-            'loaded_at' => now(),
+            'loaded_at' => SimClock::now(),
             'rock_id' => $actualRock?->id, // Фактическая порода из забоя
             // Снапшот качества забоя на момент погрузки (F_c) — для усреднения в зоне при разгрузке.
             'quality_snapshot' => $trip->miner?->quality_params,

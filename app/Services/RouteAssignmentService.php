@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use App\Models\MiningOrder;
 use App\Models\TruckTrip;
 use App\Models\Zone;
@@ -995,7 +996,7 @@ class RouteAssignmentService
             TruckTrip::where('truck_id', $truck->id)
                 ->whereNull('completed_at')
                 ->update([
-                    'completed_at' => now(),
+                    'completed_at' => SimClock::now(),
                     'load_volume' => 0,
                 ]);
 
@@ -1022,7 +1023,11 @@ class RouteAssignmentService
                 'rock_id' => $rockId,
                 'mining_order_id' => $order->id,
                 'distance_km' => $loadedDistance,
-                'started_at' => now(),
+                // SimClock::now(): в демо рейс стартует в СИМ-времени — real-now
+                // держался до первого stampTripTimes('to_miner') и таймер рейса
+                // показывал часы вместо минут (формат прыгал 00:00 ↔ 00:00:00).
+                // Вне демо SimClock::now() = now().
+                'started_at' => SimClock::now(),
                 'empty_run_km' => $emptyRunKm,  // может быть null — это ок
             ]);
 

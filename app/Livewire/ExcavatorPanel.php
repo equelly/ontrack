@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Miner;
+use App\Services\Demo\SimClock;
 use App\Models\Rock;
 use App\Models\Truck;
 use App\Models\TruckTrip;
@@ -461,7 +462,7 @@ class ExcavatorPanel extends Component
             // Обновляем рейс с породой
             $trip->update([
                 'load_volume' => $volume,
-                'loaded_at' => now(),
+                'loaded_at' => SimClock::now(),
                 'rock_id' => $actualRock?->id,
                 // Снапшот F_c на момент погрузки — per-rock: для фактической
                 // загруженной породы (селективная выемка), не для кэша текущей.
@@ -587,7 +588,7 @@ class ExcavatorPanel extends Component
                         // Сбрасываем зону в trip
                         $trip->update([
                             'load_volume' => $volume,
-                            'loaded_at' => now(),
+                            'loaded_at' => SimClock::now(),
                             'rock_id' => $actualRock?->id,
                             'zone_id' => null,
                             // Снапшот F_c per-rock (фактическая загруженная порода).

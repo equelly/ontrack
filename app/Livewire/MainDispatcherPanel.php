@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\Truck\TruckStatus;
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use App\Models\Miner;
 use App\Models\Dump;
 use App\Models\Zone;
@@ -313,7 +314,7 @@ class MainDispatcherPanel extends Component
             ->first();
 
         if ($activeTrip) {
-            $activeTrip->update(['completed_at' => now()]);
+            $activeTrip->update(['completed_at' => SimClock::now()]);
         }
 
         if (!$zone) {
@@ -336,7 +337,7 @@ class MainDispatcherPanel extends Component
                 'dump_id' => $order->dump_id,
                 'zone_id' => $zone->id,
                 'mining_order_id' => $order->id,
-                'started_at' => now()
+                'started_at' => SimClock::now()
             ]);
 
             $truck->update([

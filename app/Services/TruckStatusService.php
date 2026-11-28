@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Truck;
+use App\Services\Demo\SimClock;
 use App\Models\TruckTrip;
 use App\Models\TripPause;
 use App\Models\MiningOrder;
@@ -81,7 +82,9 @@ class TruckStatusService
             $truck->update([
                 'status' => $to,
                 'before_breakdown' => $fromValue,
-                'pause_started_at' => now(),
+                // SimClock::now(): в демо — simNow (таймер паузы на панели идёт по
+                // сим-часам), вне демо — обычный now().
+                'pause_started_at' => SimClock::now(),
             ]);
         } else {
             $truck->update(['status' => $to]);
@@ -184,10 +187,16 @@ class TruckStatusService
 
         $pause = TripPause::create([
             'truck_trip_id' => $trip->id,
+            // ВАЖНО: $trip->truck_id (не $truck_id — этой переменной в методе
+            // нет; регрессия ecc741a ломала create на NOT NULL truck_id →
+            // ВСЕ паузы молча не создавались → «Нет простоев за смену»).
             'truck_id'      => $trip->truck_id,
             'type'          => $type,
             'reason'        => $reason,
-            'started_at'    => now(),
+            // SimClock::now(): в демо паузы ставятся в сим-времени — иначе выборка
+            // «простои за смену» (сим-окно 07:30-19:30) их не видит («не было
+            // простоев»); вне демо — обычный now().
+            'started_at'    => SimClock::now(),
         ]);
 
         Log::info("Pause started for trip {$trip->id}", [
@@ -215,6 +224,60 @@ class TruckStatusService
         Log::info("Pause ended for trip {$trip->id}", [
             'pause_id' => $activePause->id,
             'type' => $activePause->type,
+            'duration' => $activePause->duration_seconds,
+        ]);
+
+        return $activePause;
+    }
+
+    /**
+     * Начать паузу самосвала ВНЕ рейса (заправка/ТО из статуса free —
+     * активного truck_trip в этот момент нет, truck_trip_id = null).
+     */
+    protected function startTruckPause(Truck $truck, TripPauseType $type, ?string $reason = null): ?TripPause
+    {
+        // Уже есть активная пауза (в т.ч. рейсовая) — не дублируем
+        $existing = TripPause::where('truck_id', $truck->id)->whereNull('ended_at')->first();
+        if ($existing) {
+            Log::warning("Truck {$truck->id} already has active pause", ['pause_id' => $existing->id]);
+            return $existing;
+        }
+
+        $pause = TripPause::create([
+            'truck_trip_id' => null,
+            'truck_id'      => $truck->id,
+            'type'          => $type,
+            'reason'        => $reason,
+            // SimClock::now(): как у рейсовых пауз — в демо сим-время.
+            'started_at'    => SimClock::now(),
+        ]);
+
+        Log::info("Truck pause started for truck {$truck->id}", [
+            'pause_id' => $pause->id,
+            'type'     => $type,
+        ]);
+
+        return $pause;
+    }
+
+    /**
+     * Завершить активную ВНЕРЕЙСОВУЮ паузу самосвала (заправка/ТО окончены,
+     * машина вернулась в работу). Рейсовые паузы закрываются своими путями
+     * (onLoading/onUnloading/resolveBreakdown/resumeFromDelay).
+     */
+    protected function endTruckPause(Truck $truck): ?TripPause
+    {
+        $activePause = TripPause::where('truck_id', $truck->id)->whereNull('ended_at')->first();
+
+        if (!$activePause || $activePause->truck_trip_id !== null) {
+            return null;
+        }
+
+        $activePause->end();
+
+        Log::info("Truck pause ended for truck {$truck->id}", [
+            'pause_id' => $activePause->id,
+            'type'     => $activePause->type,
             'duration' => $activePause->duration_seconds,
         ]);
 
@@ -267,7 +330,7 @@ class TruckStatusService
 
                 // Просто завершаем рейс с нулевым объёмом
                 $trip->update([
-                    'completed_at' => now(),
+                    'completed_at' => SimClock::now(),
                     'load_volume' => 0,
                 ]);
             }
@@ -362,6 +425,10 @@ class TruckStatusService
             return;
         }
 
+        // Начали грузиться — простой «ожидание погрузки» окончен
+        // (пауза открыта в onWaitingLoading).
+        $this->endActivePause($trip);
+
         $miner = $trip->miner;
         $currentZone = $trip->zone;
         $minerRock = $miner?->currentRock; // Используем ТЕКУЩУЮ породу забоя
@@ -451,8 +518,10 @@ class TruckStatusService
         }
 
         $trip->update([
-            'load_time' => now(),
-            'load_start' => now(),  // ← нужно для getAvgLoadTime ( Miner::getAvgLoadTime проверяет load_start && loaded_at)
+            // SimClock::now(): в демо load_start ставится в сим-времени — иначе
+            // getWaitSeconds (simNow − load_start) считает часы; вне демо — now().
+            'load_time' => SimClock::now(),
+            'load_start' => SimClock::now(),  // ← нужно для getAvgLoadTime ( Miner::getAvgLoadTime проверяет load_start && loaded_at)
         ]);
 
         // Уведомляем диспетчера об изменениях при загрузке
@@ -556,7 +625,7 @@ class TruckStatusService
 
         // 1. Завершение рейса
         $trip->update([
-            'completed_at' => now(),
+            'completed_at' => SimClock::now(),
             'load_volume'  => $loadVolume,
         ]);
 
@@ -857,7 +926,9 @@ class TruckStatusService
 
         // Рассчитываем мото-часы: время от начала до конца рейса минус паузы
         if ($trip->started_at) {
-            $tripDurationMinutes = now()->diffInMinutes($trip->started_at);
+            // SimClock::now(): started_at в демо — сим-время, real-now давал бы
+            // отрицательные/огромные мото-минуты.
+            $tripDurationMinutes = SimClock::now()->diffInMinutes($trip->started_at);
             $pauseMinutes = (int) ($trip->getTotalPauseSeconds() / 60);
             $workMinutes = max(0, $tripDurationMinutes - $pauseMinutes);
 
@@ -878,6 +949,11 @@ class TruckStatusService
 
     protected function onFree(Truck $truck): void
     {
+        // Возврат в работу после плановой остановки: внерейсовая пауза
+        // (заправка/ТО) закрывается здесь (в демо fueling → free). Сам «free» —
+        // переходное состояние между рейсами, отдельной паузой не считается.
+        $this->endTruckPause($truck);
+
         // Грузовик в отстое - не назначаем маршрут автоматически
         Log::info("Truck {$truck->id} is now in standby (free)");
     }
@@ -888,6 +964,10 @@ class TruckStatusService
     protected function onToMiner(Truck $truck, array $context = []): void
     {
         Log::info("Truck {$truck->id} getting route assignment", $context);
+
+        // Назначен маршрут = возврат в работу: закрываем внерейсовую паузу
+        // (заправка/ТО могли перейти сразу в to_miner, минуя free).
+        $this->endTruckPause($truck);
 
         // Назначаем маршрут
         $this->assignmentService->assignForTruck($truck);
@@ -902,6 +982,19 @@ class TruckStatusService
     protected function onPlannedStop(Truck $truck, string $type): void
     {
         $this->assignmentService->cancelCurrentTrip($truck);
+
+        // Плановая остановка самосвала (заправка/ТО) = простой ВНЕ рейса:
+        // активного truck_trip в этот момент нет → пауза с truck_trip_id = null.
+        // Закроется при возврате в работу (onFree / onToMiner).
+        $this->startTruckPause(
+            $truck,
+            match ($type) {
+                'fueling'     => TripPauseType::Fueling,
+                'maintenance' => TripPauseType::Maintenance,
+                default       => TripPauseType::Other,
+            },
+            $type,
+        );
 
         $order = MiningOrder::where('truck_id', $truck->id)->first();
 
@@ -923,11 +1016,28 @@ class TruckStatusService
     protected function onWaitingLoading(Truck $truck, array $context = []): void
     {
         Log::info("Truck {$truck->id} waiting for loading", $context);
+
+        // Очередь на погрузке — это простой рейса: фиксируем паузу
+        // (TripPauseType::WaitingLoading), чтобы она попала в аналитику
+        // «Простои по типам». Закроется в onLoading (endActivePause).
+        // Если уже есть активная пауза (поломка/задержка) — startPause
+        // вернёт её как есть (двойных пауз не будет).
+        $trip = $this->getActiveTrip($truck);
+        if ($trip) {
+            $this->startPause($trip, TripPauseType::WaitingLoading);
+        }
     }
 
     protected function onWaitingUnloading(Truck $truck, array $context = []): void
     {
         Log::info("Truck {$truck->id} waiting for unloading", $context);
+
+        // Очередь на выгрузке — аналогично: пауза WaitingUnloading,
+        // закроется в onUnloading (endActivePause).
+        $trip = $this->getActiveTrip($truck);
+        if ($trip) {
+            $this->startPause($trip, TripPauseType::WaitingUnloading);
+        }
     }
 
     protected function onUnloading(Truck $truck, array $context = []): void
@@ -935,8 +1045,21 @@ class TruckStatusService
         $trip = $this->getActiveTrip($truck);
 
         if ($trip) {
-            // Записываем время начала разгрузки для расчёта времени перевозки
-            $trip->update(['unloading_started_at' => now()]);
+            // Начали выгружаться — простой «ожидание выгрузки» окончен
+            // (пауза открыта в onWaitingUnloading).
+            $this->endActivePause($trip);
+
+            // НЕ затираем существующий unloading_started_at: в демо
+            // stampTripTimes('unloading') уже поставил ИДЕАЛЬНОЕ сим-время
+            // прибытия (loaded_at + расстояние/20) ДО смены статуса — по этой
+            // паре стампов считается скорость перевозки. Фактический
+            // SimClock::now() содержит очереди/квантование тактов, и при
+            // затирании перевозка раздувалась → скорость по маршрутам
+            // 0.1–13 км/ч вместо ~20. Ставим только если пусто (ручной режим:
+            // unloading_started_at всегда null → SimClock::now() = now()).
+            if (!$trip->unloading_started_at) {
+                $trip->update(['unloading_started_at' => SimClock::now()]);
+            }
 
             Log::info("Truck {$truck->id} started unloading", [
                 'trip_id' => $trip->id,

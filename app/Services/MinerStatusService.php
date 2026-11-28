@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Miner;
+use App\Services\Demo\SimClock;
 use App\Models\MinerPause;
 use App\Models\Truck;
 use App\Models\TruckTrip;
@@ -333,10 +334,12 @@ class MinerStatusService
      */
     protected function startPause(Miner $miner, string $type, ?int $startedBy = null): void
     {
+        // SimClock::now(): паузы забоя в демо — в сим-времени (как у пауз
+        // самосвалов), вне демо = now().
         MinerPause::create([
             'miner_id' => $miner->id,
             'type' => $type,
-            'started_at' => now(),
+            'started_at' => SimClock::now(),
             'started_by' => $startedBy ?? Auth::id(),
         ]);
 
@@ -354,9 +357,10 @@ class MinerStatusService
             ->first();
 
         if ($activePause) {
+            $now = SimClock::now();
             $activePause->update([
-                'ended_at' => now(),
-                'duration_seconds' => $activePause->started_at->diffInSeconds(now()),
+                'ended_at' => $now,
+                'duration_seconds' => $activePause->started_at->diffInSeconds($now),
                 'ended_by' => $endedBy ?? Auth::id(),
             ]);
 
@@ -551,7 +555,7 @@ class MinerStatusService
     protected function releaseTruckFromLoading(Truck $truck, TruckTrip $trip, Miner $miner): void
     {
         $trip->update([
-            'completed_at' => now(),
+            'completed_at' => SimClock::now(),
             'load_volume' => 0,
         ]);
 
@@ -575,7 +579,7 @@ class MinerStatusService
     protected function releaseTruckFromTrip(Truck $truck, TruckTrip $trip, Miner $miner): void
     {
         $trip->update([
-            'completed_at' => now(),
+            'completed_at' => SimClock::now(),
             'load_volume' => 0,
         ]);
 
