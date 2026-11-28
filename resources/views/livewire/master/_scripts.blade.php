@@ -64,6 +64,12 @@
                     Livewire.dispatch('notify', [{ type, message: data.message }]);
                 }
                 Livewire.dispatch('refresh-master-data');
+            })
+            // demo:reset завершился — данные смены очищены. Мастер тоже обновляет
+            // счётчики/статусы (иначе показывают старую смену до первого .truck-updated).
+            .listen('.shift-reset', () => {
+                console.log('[Echo master] .shift-reset');
+                Livewire.dispatch('refresh-master-data');
             });
 
         console.log('[Echo] Подписка на канал master активна');

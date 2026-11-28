@@ -2,11 +2,16 @@
 
 namespace App\Livewire\Traits\Dispatcher;
 
+use App\Events\ShiftReset;
 use App\Models\Truck;
 use App\Models\Rock;
 use App\Models\SystemSetting;
 use App\Models\ServicePost;
 use App\Models\TruckPlannedTask;
+use App\Models\TruckTrip;
+use App\Models\TripPause;
+use App\Models\MinerPause;
+use App\Models\ShiftReport;
 use App\Enums\Service\ServicePostType;
 use App\Enums\Truck\TruckPlannedTaskType;
 use App\Services\ServiceSchedulingService;
@@ -369,6 +374,12 @@ trait WithSettings
     public function runShiftPlanning(): void
     {
         try {
+            // Начало новой смены — сбросить аналитику прошлой смены (рейсы/простои/
+            // отчёты), чтобы графики/KPI начинались с чистого листа. Планирование
+            // (mining_orders) и справочники (trucks/zones) не трогаем. resetShiftAnalytics()
+            // broadcast'ит ShiftReset → master + графики сбросятся без F5.
+            $this->resetShiftAnalytics();
+
             $result = $this->planningService->planShift();
 
             $this->loadData();
@@ -390,6 +401,34 @@ trait WithSettings
                 'message' => 'Ошибка планирования: ' . $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Сброс данных аналитики за смену (НЕ демо): чистит trips/pauses/reports,
+     * оставляя справочники и планирование (mining_orders, trucks, zones).
+     *
+     * Привязан к «Планировать смену» (runShiftPlanning) — начало новой смены
+     * должно начинаться с чистой аналитики, иначе графики/KPI показывают
+     * прошлую смену. В отличие от demo:reset (DemoSeeder::resetOperational —
+     * migrate + truncate ВСЕХ operational таблиц + reseed runtime полей),
+     * этот метод чистит ТОЛЬКО analytics-подмножество: truck_trips, trip_pauses,
+     * miner_pauses, shift_reports. ai_alerts/berm_requests/truck_planned_tasks
+     * не трогаем (операционные, не аналитика; planned_tasks как раз planShift()).
+     *
+     * Порядок delete: паузы (FK на truck_trips) → рейсы → отчёты, чтобы не
+     * нарушать FK-constraints. broadcast ShiftReset → master + другие dispatcher
+     * инстансы сбросят графики без F5; своя панель обновится через loadData()
+     * в runShiftPlanning + analytics-refreshed event.
+     */
+    public function resetShiftAnalytics(): void
+    {
+        // Порядок: паузы (FK на truck_trips) → рейсы → отчёты.
+        TripPause::query()->delete();
+        MinerPause::query()->delete();
+        TruckTrip::query()->delete();
+        ShiftReport::query()->delete();
+
+        broadcast(new ShiftReset());
     }
 
     /**

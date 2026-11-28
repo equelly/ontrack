@@ -59,7 +59,14 @@
             if (window.Echo) {
                 window.Echo.channel('dispatcher')
                     .listen('.truck-updated', (data) => { Livewire.dispatch('refresh-dispatcher-data'); })
-                    .listen('.miner-productivity-updated', (eventData) => { Livewire.dispatch('miner-productivity-updated', { data: eventData }); });
+                    .listen('.miner-productivity-updated', (eventData) => { Livewire.dispatch('miner-productivity-updated', { data: eventData }); })
+                    // demo:reset завершился — данные смены очищены. Без этого графики
+                    // аналитики/KPI остаются со старыми данными прошлой смены (Chart.js
+                    // под wire:ignore не морфится, а .truck-updated новой смены придёт
+                    // только при первом рейсе — до этого графики стейлые). refresh →
+                    // loadData() → analytics_trends пересчитается пустым → morph-хук
+                    // переинитит графики по пустому #analytics-data.
+                    .listen('.shift-reset', () => { Livewire.dispatch('refresh-dispatcher-data'); });
             }
         });
     </script>

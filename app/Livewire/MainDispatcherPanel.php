@@ -192,6 +192,16 @@ class MainDispatcherPanel extends Component
     {
         // Сброс Livewire getter cache — без SQL!
         // Getters пересчитаются при следующем обращении из render()
+        //
+        // Livewire v3 кэширует computed (getFooProperty) ВНУТРИ snapshot компонента.
+        // На Echo-refresh (refresh-dispatcher-data / onTruckUpdated) компонент
+        // гидратируется из snapshot со СТЕЙЛЫМ кэшем всех getters. Без unset() обращение
+        // $this->foo в render/blade вернёт кэшированное значение из прошлого request,
+        // а не пересчитает — поэтому данные не обновляются без F5.
+        // trucks/zones ниже всегда были в списке → они живые; analytics-getters раньше
+        // НЕ сбрасывались → вкладка «Аналитика» стейлила до ручного обновления страницы.
+
+        // Core-данные (trucks/zones-tab)
         unset($this->trucks);
         unset($this->miners);
         unset($this->dumps);
@@ -199,6 +209,29 @@ class MainDispatcherPanel extends Component
         unset($this->rocks);
         unset($this->orders);
         unset($this->bermZoneIds);
+
+        // Analytics-getters (WithAnalytics) — иначе KPI/графики/таблица скоростей
+        // не обновляются на Echo-refresh при завершении рейсов в реальном времени.
+        unset($this->analytics_trends);
+        unset($this->route_speeds);
+        unset($this->empty_run_stats);
+        unset($this->pause_stats);
+        unset($this->planned_distance_stats);
+        unset($this->stats_by_period);
+        unset($this->stats_period_label);
+        unset($this->stats_totals);
+        unset($this->stats_miners_list);
+        unset($this->maintenance_stats_by_period);
+        unset($this->maintenance_stats_period_label);
+        unset($this->maintenance_stats_totals);
+        unset($this->maintenance_stats_trucks_list);
+
+        // Сигнал Alpine-компоненту analyticsCharts переинициализировать графики
+        // со свежими данными. Слушатель x-on:analytics-refreshed.window в
+        // _analytics-tab.blade.php → refreshCharts() → initCharts() читает свежий
+        // #analytics-data (data-json div, морфится Livewire). Надёжнее morph-хука
+        // (Livewire.hook('morphed') на Echo-refresh срабатывает не всегда).
+        $this->dispatch('analytics-refreshed');
     }
 
     public function updatedSelectedMinerId(?int $value): void

@@ -200,7 +200,7 @@
 
             <!-- ПРАВЫЙ БЛОК: Планировать смену, Обновить, Пользователь, Выход -->
             <div class="flex items-center gap-4">
-                <button wire:click="runShiftPlanning" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
+                <button wire:click="runShiftPlanning" wire:confirm="Запланировать смену? Данные аналитики прошлой смены (рейсы, простои, отчёты) будут сброшены." wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
                     <span wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-calendar-check mr-1"></i> Планировать смену</span>
                     <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

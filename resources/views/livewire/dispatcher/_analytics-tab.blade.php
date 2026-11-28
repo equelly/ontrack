@@ -1,5 +1,6 @@
         <div x-show="tab === 'analyticsTab'" x-cloak class="mt-4 space-y-6" id="analyticsTab"
              x-data="analyticsCharts"
+             x-on:analytics-refreshed.window="refreshCharts()"
              x-init="(() => {
                 if (tab === 'analyticsTab') {
                     $nextTick(() => initCharts());
@@ -13,10 +14,13 @@
         >
             {{-- Chart.js подключается в layout (components/layouts/app.blade.php) --}}
 
-            {{-- Данные для графиков передаются через скрытый JSON-блок, читаются из JS --}}
-            <script type="application/json" id="analytics-data">
-                {!! json_encode($this->analytics_trends, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
-            </script>
+            {{-- Данные для графиков: data-атрибут обычного <div> (морфится Livewire).
+                 ВНИМАНИЕ: <script type="application/json"> Livewire v3 НЕ морфит
+                 (пропускает <script> в morph-engine) → getData() всегда возвращал
+                 стейлый JSON → графики заморожены, хотя KPI-карточки (обычные <p>)
+                 обновлялись. data-атрибут морфится надёжно → свежие данные на каждом
+                 Echo-refresh / reset / plan-shift. --}}
+            <div id="analytics-data" data-json="{{ json_encode($this->analytics_trends, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}" style="display:none"></div>
 
             {{-- KPI-карточки --}}
             @php $trends = $this->analytics_trends; $kpi = $trends['kpi']; @endphp
@@ -77,7 +81,7 @@
                     <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
                         <i class="fas fa-chart-pie text-amber-500"></i> Простои по типам
                     </div>
-                    <div class="p-4" style="height: 320px;">
+                    <div class="p-4" style="height: 320px;" id="pausesChart-wrap">
                         <canvas id="pausesChart"></canvas>
                     </div>
                 </div>
@@ -143,9 +147,11 @@
                     efficiencyChart: null,
 
                     init() {
-                        // Перерисовка графиков после Livewire-morph (Echo→refresh-dispatcher-data):
-                        // canvas под wire:ignore сохраняется, но <script id="analytics-data">
-                        // обновляется — пересоздаём графики со свежими данными, пока вкладка видна.
+                        // Backup-триггер re-init: morph-хук. canvas под wire:ignore
+                        // сохраняется, #analytics-data (data-атрибут div) морфится —
+                        // пересоздаём графики пока вкладка видна. Основной триггер —
+                        // analytics-refreshed event (refreshCharts ниже), надёжнее:
+                        // Livewire.hook('morphed') на Echo-refresh срабатывает не всегда.
                         const self = this;
                         if (window.Livewire) {
                             window.Livewire.hook('morphed', () => {
@@ -157,13 +163,23 @@
                         }
                     },
 
-                    // Читает данные из скрытого JSON-блока <script id="analytics-data">
-                    // Обновляется при Livewire-перерисовке (блок тоже перерисовывается)
+                    // Триггерится Livewire-событием analytics-refreshed (dispatch из
+                    // loadData() на каждом Echo-refresh / reset / plan-shift). Слушатель
+                    // x-on:analytics-refreshed.window на #analyticsTab (строка 3).
+                    refreshCharts() {
+                        const el = document.getElementById('analyticsTab');
+                        if (el && getComputedStyle(el).display !== 'none') {
+                            this.$nextTick(() => this.initCharts());
+                        }
+                    },
+
+                    // Читает данные из data-атрибута #analytics-data (div, морфится
+                    // Livewire). Раньше был <script> — v3 не морфит <script> → стейло.
                     getData() {
                         const el = document.getElementById('analytics-data');
                         if (!el) return null;
                         try {
-                            return JSON.parse(el.textContent);
+                            return JSON.parse(el.dataset.json);
                         } catch (e) {
                             console.error('Не удалось распарсить analytics-data', e);
                             return null;
@@ -219,18 +235,40 @@
                     },
 
                     initPausesChart() {
-                        const ctx = document.getElementById('pausesChart');
-                        if (!ctx) return;
+                        // canvas под wire:ignore (строка 66) — Livewire не морфит
+                        // canvas-поддерево. Предыдущий рендер «Нет простоев» заменял
+                        // canvas на message-div → getElementById('pausesChart') = null
+                        // на следующем refresh → ранний return → график навсегда stuck
+                        // на «Нет простоев» даже когда паузы пришли в real-time.
+                        // Фикс: обёртка #pausesChart-wrap стабильна под wire:ignore —
+                        // всегда пересоздаём из неё свежий canvas перед инициализацией.
+                        const wrap = document.getElementById('pausesChart-wrap');
+                        if (!wrap) return;
+
+                        // Сначала гасим старый Chart.js-инстанс (освобождаем canvas),
+                        // потом меняем DOM — иначе destroy() ссылается на удалённый canvas.
+                        if (this.pausesChart) {
+                            this.pausesChart.destroy();
+                            this.pausesChart = null;
+                        }
+
                         const data = this.getData();
                         if (!data) return;
 
-                        if (this.pausesChart) this.pausesChart.destroy();
-
-                        const pauses = data.pauses.data;
+                        const pauses = data.pauses?.data;
                         if (!pauses || !pauses.length) {
-                            ctx.parentElement.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-check-circle text-2xl text-emerald-400 mb-2"><\/i><p>Нет простоев за смену<\/p><\/div>';
+                            // Нет пауз — message вместо canvas. Обёртка #pausesChart-wrap
+                            // сохраняется (wire:ignore) → следующий refresh пересоздаст
+                            // canvas из неё (см. ниже).
+                            wrap.innerHTML = '<div class="text-center text-gray-400 text-sm py-8"><i class="fas fa-check-circle text-2xl text-emerald-400 mb-2"><\/i><p>Нет простоев за смену<\/p><\/div>';
                             return;
                         }
+
+                        // Свежий canvas — пересоздаём ПОСЛЕ проверки пауз (если пауз
+                        // нет, canvas не нужен). Под wire:ignore morph его не вернёт,
+                        // поэтому пересоздаём явно каждый refresh.
+                        wrap.innerHTML = '<canvas id="pausesChart"></canvas>';
+                        const ctx = document.getElementById('pausesChart');
 
                         const colors = [
                             'rgba(239, 68, 68, 0.7)',   // red

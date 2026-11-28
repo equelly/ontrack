@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Events\ShiftReset;
 use App\Services\Demo\DemoSeeder;
 use Illuminate\Console\Command;
 
@@ -22,6 +23,14 @@ class DemoReset extends Command
     {
         $this->info('▶ Сброс операционных данных смены...');
         $seeder->resetOperational();
+
+        // Сигнал панелям (dispatcher + master) что данные очищены — иначе графики
+        // аналитики/KPI остаются со старыми данными до первого .truck-updated новой
+        // смены (а это уже первая точка, не «пусто»). Echo .shift-reset → refresh.
+        // Должно идти ПОСЛЕ resetOperational() (данные уже удалены → analytics_trends
+        // пересчитается пустым). См. ShiftReset event.
+        broadcast(new ShiftReset());
+
         $this->info('✓ Готово.');
         $this->info('  — очищено: рейсы, паузы, оповещения, обваловки, отчёты, заявки ТО');
         $this->info('  — сброшено: статусы самосвалов/забоев, топливо, объёмы зон');
