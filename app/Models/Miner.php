@@ -303,11 +303,29 @@ class Miner extends Model
     }
 
     /**
-     * Количество самосвалов сейчас у забоя (на погрузке или ожидающих)
+     * Количество самосвалов, обслуживающих цикл этого забоя прямо сейчас:
+     * едут к забою, грузятся, везут породу к отвалу, разгружаются, возвращаются.
+     *
+     * ВАЖНО: считаем ВЕСЬ активный цикл, не только «физически на забое»
+     * (to_miner/waiting_loading/loading). Раньше transporting/waiting_unloading/
+     * unloading НЕ учитывались → в любой момент ~2/3 флота в рейсе к отвалу →
+     * current сильнозанижен, а в моменты «все в рейсе» → current=0 → алерт
+     * «Балансировка парка» показывал ФАКТ=0 / ПЕРЕКОС=-8 при полностью работающем
+     * парке (бага 27.11: «все автомобили в работе, но ФАКТ 0»). recommended
+     * считается по полному циклу (avgTripTime/loadTime), значит current должен
+     * быть той же размерности — иначе вечный ложный «дефицит» и алерт висит всю
+     * смену. free/breakdown/maintenance/fueling/delayed не считаем (не в цикле).
      */
     public function getCurrentTrucksCount(): int
     {
-        return Truck::whereIn('status', ['to_miner', 'waiting_loading', 'loading'])
+        return Truck::whereIn('status', [
+                Truck::STATUS_TO_MINER,
+                Truck::STATUS_WAITING_LOADING,
+                Truck::STATUS_LOADING,
+                Truck::STATUS_TRANSPORTING,
+                Truck::STATUS_WAITING_UNLOADING,
+                Truck::STATUS_UNLOADING,
+            ])
             ->whereHas('trips', function ($q) {
                 $q->where('miner_id', $this->id)
                   ->whereNull('completed_at');
