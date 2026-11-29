@@ -68,6 +68,18 @@
                         $statusLabels = ['available' => 'Доступна', 'busy' => 'Занята', 'overloaded' => 'ПЕРЕГРУЖЕНА', 'full' => 'Заполнена'];
                         $statusColor = $statusColors[$loadStats['status']] ?? 'slate';
                         $statusLabel = $statusLabels[$loadStats['status']] ?? $loadStats['status'];
+                        // Цвет ползунка заполнения = порода зоны (primary rock). Каждый тип
+                        // породы — свой цвет, чтобы визуально различать зоны на вкладке.
+                        // Ширина ползунка = реальный % заполнения (volume/capacity), перегруз
+                        // показан рамкой карточки ($isOverloaded → border-red-500).
+                        $rockBarColors = [
+                            'руда'      => 'bg-red-500',
+                            'вскрыша'   => 'bg-emerald-500',
+                            'песчаник'  => 'bg-amber-500',
+                            'известняк' => 'bg-sky-500',
+                        ];
+                        $primaryRockName = $zone->rocks->first()?->name_rock;
+                        $barColorClass = $rockBarColors[$primaryRockName] ?? 'bg-slate-400';
                     @endphp
                     <div class="bg-white rounded-xl border shadow-sm p-4 relative {{ !$zone->delivery ? 'opacity-60' : '' }} {{ $isOverloaded ? 'border-red-500' : '' }}">
     
@@ -129,20 +141,15 @@
                         <div class="mt-2">
                             <div class="flex justify-between text-xs mb-1">
                                 <span class="text-gray-500">Заполнение</span>
-                                <span class="font-medium">{{ number_format($zone->volume, 0) }} / {{ number_format($zone->capacity, 0) }}</span>
+                                <span class="font-medium">{{ number_format($zone->volume, 0) }} / {{ number_format($zone->capacity, 0) }} ({{ (int)round($fillPercent) }}%)</span>
                             </div>
                             <div class="w-full bg-gray-200 rounded-full h-2.5">
-                                <div 
-                                    x-data="{ fillPercent: 75 }" 
-                                    class="h-2.5 rounded-full"
-                                    :class="{
-                                        'bg-red-500': fillPercent < 40,
-                                        'bg-amber-500': fillPercent >= 40 && fillPercent < 80,
-                                        'bg-emerald-500': fillPercent >= 80
-                                    }"
-                                    :style="`width: ${fillPercent}%`"
-                                    >
-                                </div>
+                                {{-- Ширина = реальный % заполнения (PHP, обновляется при Livewire-морфе
+                                    на refresh-dispatcher-data). Цвет = порода зоны ($barColorClass).
+                                    Раньше был хардкод x-data="{ fillPercent: 75 }" → у всех зон 75% + amber
+                                    (75 попадает в диапазон 40-80), и Alpine-стейт не переинициализируется
+                                    при real-time refresh → ползунок «висел» на 75% всю смену. --}}
+                                <div class="h-2.5 rounded-full transition-all duration-300 {{ $barColorClass }}" style="width: {{ (int)round($fillPercent) }}%"></div>
 
                             </div>
                         </div>
