@@ -148,6 +148,9 @@ class DemoSeeder
         // MiningOrders: освобождаем truck-привязки, активность сохраняем.
         MiningOrder::query()->update(['truck_id' => null, 'zone_id' => null]);
 
+        // Демо-заявки на ТО — материал MaintenancePlannerService.
+        $this->seedServiceOrders();
+
         $this->assignInitialRoutes();
     }
 
@@ -334,6 +337,73 @@ class DemoSeeder
                     ['distance_km' => $km]
                 );
             }
+        }
+    }
+
+    /**
+     * Демо-заявки на обслуживание — материал для MaintenancePlannerService:
+     * «осмотренные» (критичность и оценка времени уже стоят), статус new.
+     * Метка «ДЕМО:» в content — маркер чистки при следующем ресете;
+     * заявки, созданные руками, resetOperational не трогает.
+     */
+    private function seedServiceOrders(): void
+    {
+        try {
+            DB::table('orders')
+                ->where('content', 'like', 'ДЕМО:%')
+                ->delete();
+
+            $user = \App\Models\User::orderBy('id')->first();
+            if (!$user) {
+                return;
+            }
+
+            $mashineIds = \App\Models\Mashine::orderBy('id')->pluck('id');
+            if ($mashineIds->count() < 3) {
+                return;
+            }
+
+            // 90 + 45 + 45 = 180 мин = 3.0 ч: зажигает сценарий B (>=3 заявок,
+            // >2 ч) — критичная и пара мелких, и окно для ТО при любом перекосе.
+            $inspected = [
+                [
+                    'mashine_id'        => $mashineIds[0],
+                    'content'           => 'ДЕМО: течь гидравлического масла на стреле',
+                    'status'            => \App\Models\Order::STATUS_NEW,
+                    'work_type'         => \App\Models\Order::WORK_MECHANIC,
+                    'priority'          => \App\Models\Order::PRIORITY_CRITICAL,
+                    'estimated_minutes' => 90,
+                ],
+                [
+                    'mashine_id'        => $mashineIds[1],
+                    'content'           => 'ДЕМО: порез боковины шины переднего колеса',
+                    'status'            => \App\Models\Order::STATUS_NEW,
+                    'work_type'         => \App\Models\Order::WORK_TIRE_SERVICE,
+                    'priority'          => \App\Models\Order::PRIORITY_MEDIUM,
+                    'estimated_minutes' => 45,
+                ],
+                [
+                    'mashine_id'        => $mashineIds[2],
+                    'content'           => 'ДЕМО: плановое ТО-1 по наработке моточасов',
+                    'status'            => \App\Models\Order::STATUS_NEW,
+                    'work_type'         => \App\Models\Order::WORK_TO1,
+                    'priority'          => \App\Models\Order::PRIORITY_MEDIUM,
+                    'estimated_minutes' => 45,
+                ],
+            ];
+
+            foreach ($inspected as $fields) {
+                \App\Models\Order::create($fields + [
+                    'user_id_req'  => $user->id,
+                    'inspector_id' => $user->id,
+                    'inspected_at' => now(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning(
+                'DemoSeeder: демо-заявки не посеяны',
+                ['error' => $e->getMessage()]
+            );
         }
     }
 
