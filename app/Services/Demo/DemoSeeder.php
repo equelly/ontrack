@@ -5,6 +5,7 @@ namespace App\Services\Demo;
 use App\Models\Rock;
 use App\Models\Miner;
 use App\Models\Dump;
+use App\Models\Mashine;
 use App\Models\Zone;
 use App\Models\Truck;
 use App\Models\TruckModel;
@@ -48,9 +49,9 @@ class DemoSeeder
         // pivots
         'miner_rock', 'rock_zone',
         // сущности
-        'zones', 'dumps', 'trucks', 'truck_models', 'miners', 'rocks',
+        'zones', 'dumps', 'trucks', 'truck_models', 'miners', 'rocks', 'mashines',
         // пользователи и инфраструктура
-        'users', 'service_posts', 'system_settings',
+        'users', 'service_posts', 'system_settings', 'orders',
     ];
 
     /** Операционные таблицы для мягкого сброса (demo:reset). */
@@ -87,7 +88,9 @@ class DemoSeeder
         $this->seedDistances($miners, $dumps);
         $this->seedMiningOrders($miners, $dumps, $zones, $rocks);
         $this->seedUsers($trucks, $miners);
+        $this->seedMashines($trucks, $miners);
         $this->seedServiceInfrastructure();
+        $this->seedServiceOrders();
         $this->seedInitialState();
 
         return [
@@ -263,6 +266,18 @@ class DemoSeeder
         return $miners->keyBy('name_miner');
     }
 
+    private function seedMashines($trucks, $miners): void
+    {
+        foreach ($trucks as $truck) {
+            Mashine::firstOrCreate(['number' => $truck->number]);
+        }
+
+        foreach ($miners as $miner) {
+            Mashine::firstOrCreate(['number' => $miner->name_miner]);
+        }
+    }
+
+
     private function seedMinerRockQuality($miners, $rocks): void
     {
         foreach (DemoScenario::minerRockQuality() as $minerIdx => $params) {
@@ -367,8 +382,8 @@ class DemoSeeder
             // >2 ч) — критичная и пара мелких, и окно для ТО при любом перекосе.
             $inspected = [
                 [
-                    'mashine_id'        => $mashineIds[0],
-                    'content'           => 'ДЕМО: течь гидравлического масла на стреле',
+                    'mashine_id'        => $mashineIds[9],
+                    'content'           => 'ДЕМО: трещина на верхней секции стрелы',
                     'status'            => \App\Models\Order::STATUS_NEW,
                     'work_type'         => \App\Models\Order::WORK_MECHANIC,
                     'priority'          => \App\Models\Order::PRIORITY_CRITICAL,
@@ -376,7 +391,7 @@ class DemoSeeder
                 ],
                 [
                     'mashine_id'        => $mashineIds[1],
-                    'content'           => 'ДЕМО: порез боковины шины переднего колеса',
+                    'content'           => 'ДЕМО: износ тяги рулевой рейки',
                     'status'            => \App\Models\Order::STATUS_NEW,
                     'work_type'         => \App\Models\Order::WORK_TIRE_SERVICE,
                     'priority'          => \App\Models\Order::PRIORITY_MEDIUM,
@@ -384,7 +399,7 @@ class DemoSeeder
                 ],
                 [
                     'mashine_id'        => $mashineIds[2],
-                    'content'           => 'ДЕМО: плановое ТО-1 по наработке моточасов',
+                    'content'           => 'ДЕМО: плановое ТО-0 после капитального ремонта',
                     'status'            => \App\Models\Order::STATUS_NEW,
                     'work_type'         => \App\Models\Order::WORK_TO1,
                     'priority'          => \App\Models\Order::PRIORITY_MEDIUM,
