@@ -443,8 +443,7 @@ class ZoneStatusService
         $query = MiningOrder::with(['miner', 'zone', 'dump', 'rock'])
             ->where('active', true)
             ->whereHas('miner', function ($q) {
-                $q->where('status', Miner::STATUS_ACTIVE)
-                    ->where('active', true);
+                $q->where('status', Miner::STATUS_ACTIVE);
             });
 
         if ($excludeOrder) {

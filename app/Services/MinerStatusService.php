@@ -44,7 +44,6 @@ class MinerStatusService
         // 1. Найти ВСЕ активные забои (не важно какая порода)
         $alternativeMiners = Miner::where('id', '!=', $miner->id)
             ->where('status', Miner::STATUS_ACTIVE)
-            ->where('active', true)
             ->get();
 
         if ($alternativeMiners->isEmpty()) {
@@ -156,8 +155,7 @@ class MinerStatusService
      */
     public function findAlternativeMiner(?Miner $excludeMiner = null): ?Miner
     {
-        $query = Miner::where('status', Miner::STATUS_ACTIVE)
-            ->where('active', true);
+        $query = Miner::where('status', Miner::STATUS_ACTIVE);
 
         if ($excludeMiner) {
             $query->where('id', '!=', $excludeMiner->id);
