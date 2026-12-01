@@ -45,8 +45,23 @@ class TruckStatusService
         $from      = $truck->status;  // enum (после cast) или string
         $fromValue = $from instanceof \App\Enums\Truck\TruckStatus ? $from->value : $from;
 
-        if (!$this->canTransition($from, $to)) {
+        // 'force' в context — принудительная смена (диспетчер): граф переходов не проверяем
+        if (empty($context['force']) && !$this->canTransition($from, $to)) {
             throw new DomainException("Переход {$fromValue} → {$toValue} запрещён");
+        }
+
+        // Выход из поломки/задержки (не в другую поломку/задержку): закрываем активные
+        // паузы, чтобы «время задержки» не шло бесконечно. Штатные выходы
+        // (resolveBreakdown/resumeFromDelay) закрывают паузы сами, но прямой
+        // переход через changeStatus (в т.ч. принудительный) оставлял их висеть.
+        $leavingStop = in_array($fromValue, ['breakdown', 'delayed'], true)
+            && !in_array($toValue, ['breakdown', 'delayed'], true);
+        if ($leavingStop) {
+            $trip = $this->getActiveTrip($truck);
+            if ($trip) {
+                $this->endActivePause($trip);
+            }
+            $this->endTruckPause($truck);
         }
 
         // 'completed': смена статуса + закрытие рейса (completed_at/паузы/топливо/
@@ -85,6 +100,13 @@ class TruckStatusService
                 // SimClock::now(): в демо — simNow (таймер паузы на панели идёт по
                 // сим-часам), вне демо — обычный now().
                 'pause_started_at' => SimClock::now(),
+            ]);
+        } elseif ($leavingStop) {
+            // Вышли из поломки/задержки: снимаем маркеры приостановки
+            $truck->update([
+                'status' => $to,
+                'before_breakdown' => null,
+                'pause_started_at' => null,
             ]);
         } else {
             $truck->update(['status' => $to]);

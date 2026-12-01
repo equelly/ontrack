@@ -3,8 +3,10 @@
 namespace App\Livewire\Traits\Dispatcher;
 
 use App\Enums\Truck\TruckStatus;
+use App\Models\MiningOrder;
 use App\Models\Truck;
 use App\Services\Demo\SimClock;
+use App\Services\TruckStatusService;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 
@@ -220,30 +222,78 @@ trait WithTrucks
         }
 
         $oldStatus = $this->truckStatusValue($truck->status);
+        $target = $this->forceStatusNew;
+        $previousStatus = $truck->before_breakdown;
 
-        // Если переводим в свободный - завершаем текущий рейс
-        if ($this->forceStatusNew === 'free') {
-            $activeTrip = $truck->trips->first();
-            if ($activeTrip) {
-                $activeTrip->update(['completed_at' => SimClock::now()]);
+        try {
+            if ($oldStatus === 'breakdown' && $target === 'free') {
+                // Поломка → отстой: сервис сам отменит рейс (пауза, объём 0, заявка)
+                app(TruckStatusService::class)->resolveBreakdown($truck, false);
+            } elseif ($oldStatus === 'breakdown' && $target === $previousStatus) {
+                // «Вернуться к …» из поломки: пауза закрывается, рейс продолжается
+                app(TruckStatusService::class)->resolveBreakdown($truck, true);
+            } elseif ($oldStatus === 'delayed' && $target === $previousStatus) {
+                // «Вернуться к …» из задержки
+                app(TruckStatusService::class)->resumeFromDelay($truck);
+            } else {
+                // «В отстой» из работающего статуса: onFree рейс не закрывает —
+                // закрываем сами, по образцу отмены в resolveBreakdown
+                // (паузы закрыты, объём не начисляется, заявка освобождена)
+                if ($target === 'free') {
+                    $activeTrip = $truck->trips()->whereNull('completed_at')->latest('id')->first();
+                    if ($activeTrip) {
+                        foreach ($activeTrip->pauses()->whereNull('ended_at')->get() as $pause) {
+                            $pause->end();
+                        }
+                        $activeTrip->update([
+                            'completed_at' => SimClock::now(),
+                            'load_volume'  => 0,
+                        ]);
+                        MiningOrder::where('truck_id', $truck->id)->update([
+                            'truck_id' => null,
+                            'zone_id'  => null,
+                        ]);
+                    }
+                }
+
+                // Основной путь через сервис: паузы, before_breakdown, broadcast
+                app(TruckStatusService::class)->changeStatus($truck, $target, [
+                    'force'  => true, // диспетчер принудительно — граф переходов не проверяем
+                    'reason' => 'dispatcher',
+                ]);
             }
+        } catch (\Throwable $e) {
+            Log::error('DISPATCHER FORCE STATUS CHANGE failed', [
+                'truck_id'   => $truck->id,
+                'old_status' => $oldStatus,
+                'new_status' => $target,
+                'error'      => $e->getMessage(),
+            ]);
+            $this->dispatch('notify', [
+                'type'    => 'error',
+                'message' => "Не удалось изменить статус: {$e->getMessage()}",
+            ]);
+            return;
         }
 
-        $truck->update(['status' => $this->forceStatusNew]);
-
         Log::warning('DISPATCHER FORCE STATUS CHANGE', [
-            'truck_id' => $truck->id,
+            'truck_id'     => $truck->id,
             'truck_number' => $truck->number,
-            'old_status' => $oldStatus,
-            'new_status' => $this->forceStatusNew,
+            'old_status'   => $oldStatus,
+            'new_status'   => $target,
         ]);
 
         $this->closeForceStatusModal();
         $this->loadData();
 
+        // Уведомление с человеческими подписями, а не сырыми ключами статусов
+        $oldLabel = $oldStatus ? (TruckStatus::tryFrom($oldStatus)?->label() ?? $oldStatus) : '';
+        $newLabel = $this->available_statuses[$target]
+            ?? (TruckStatus::tryFrom($target)?->label() ?? $target);
+
         $this->dispatch('notify', [
-            'type' => 'warning',
-            'message' => "Статус {$truck->number} изменён: {$oldStatus} → {$this->forceStatusNew}",
+            'type'    => 'warning',
+            'message' => "Статус {$truck->number} изменён: {$oldLabel} → {$newLabel}",
         ]);
     }
 
