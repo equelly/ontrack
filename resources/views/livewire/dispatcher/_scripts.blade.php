@@ -202,15 +202,42 @@
                 },
             };
 
-            // Перехват клика по строке самосвала при офлайне (capture — раньше
-            // wire:click): локальная модалка вместо упавшего серверного вызова
+        });
+
+        // Перехват клика по строке самосвала/забоя при офлайне (capture —
+        // раньше wire:click): локальная модалка вместо упавшего вызова.
+        //
+        // ВАЖНО: регистрация на верхнем уровне script-блока, синхронно при
+        // парсинге HTML — это РАНЬШЕ отложенных модулей (Vite-бандл с
+        // легаси-перехватчиком offline-queue.js грузится в <head> как
+        // module и ждёт конца парсинга). Зарегистрированный первым
+        // capture-обработчик + stopImmediatePropagation не пускают клик по
+        // строке в легаси-очередь («Действие "А004АЕ" сохранено в очередь»)
+        // даже со старым бандлом. Ссылки на DispatcherForceStatus/Livewire
+        // разрешаются в момент клика (к тому моменту всё загружено).
+        // Флаг-замок: script-блок исполняется заново при морфинге Livewire.
+        if (!window.DispatcherForceStatusGuard) {
+            window.DispatcherForceStatusGuard = true;
             document.addEventListener('click', (e) => {
                 if (navigator.onLine) return;
-                const row = e.target.closest('tr[data-truck-id]');
+                // Клик по контролу внутри строки — не наш (пусть работает)
+                if (e.target.closest('button, a, select, input')) return;
+                const row = e.target.closest('tr[data-truck-id], tr[data-miner-id]');
                 if (!row) return;
-                e.stopPropagation();
                 e.preventDefault();
-                window.DispatcherForceStatus.openLocal(row);
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                if (row.dataset.truckId !== undefined) {
+                    window.DispatcherForceStatus?.openLocal(row);
+                } else if (window.Livewire) {
+                    // Смена статуса забоя требует серверной проверки
+                    // canSafelyStop (переназначение самосвалов) — офлайн
+                    // честно говорим, что действие невозможно до связи.
+                    Livewire.dispatch('notify', {
+                        type: 'info',
+                        message: 'Нет связи: смена статуса забоя будет доступна после восстановления связи.',
+                    });
+                }
             }, true);
-        });
+        }
     </script>

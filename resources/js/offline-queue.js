@@ -505,6 +505,13 @@ document.addEventListener('click', (e) => {
     const button = e.target.closest('[wire\\:click]');
     if (!button) return;
 
+    // Строки таблиц (самосвалы/забои) — открытие модалки смены статуса:
+    // это чистый UI, а не действие системы. Офлайн панель рисует модалку
+    // локально (DispatcherForceStatus.openLocal) и в очередь не ставит.
+    if (button.tagName === 'TR' || button.closest('tr[data-truck-id], tr[data-miner-id]')) {
+        return;
+    }
+
     // Не перехватываем если есть wire:confirm — Livewire сам покажет confirm
     if (button.hasAttribute('wire:confirm')) {
         // Даже offline — confirm должен сработать (но потом всё равно в очередь)

@@ -47,7 +47,7 @@
                                     ];
                                     $statusColor = $bsToTailwind[$miner->getStatusClass()] ?? 'slate';
                                 @endphp
-                                <tr class="border-b hover:bg-slate-50 cursor-pointer" wire:click="openMinerStatusModal({{ $miner->id }})" wire:key="miner-row-{{ $miner->id }}" title="Изменить статус">
+                                <tr class="border-b hover:bg-slate-50 cursor-pointer" data-miner-id="{{ $miner->id }}" data-miner-name="{{ $miner->name_miner }}" wire:click="openMinerStatusModal({{ $miner->id }})" wire:key="miner-row-{{ $miner->id }}" title="Изменить статус">
                                     <td class="p-3">
                                         <span class="font-bold text-gray-800">{{ $miner->name_miner }}</span>
                                         @if($miner->status !== 'active' && $miner->status_changed_at)
