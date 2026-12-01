@@ -177,6 +177,10 @@
                                             <span class="px-2 py-0.5 text-xs font-medium rounded-md {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">
                                                 {{ \App\Models\TripPause::typeLabel($activePause->type) }}
                                             </span>
+                                            {{-- Тикающий таймер паузы (как таймер рейса): JS в _scripts,
+                                                 data-pause-start — момент инициализации паузы --}}
+                                            <small class="font-monospace pause-timer ml-1 {{ $truck->status === TruckStatusEnum::Breakdown ? 'text-red-600' : 'text-amber-600' }}"
+                                                   data-pause-start="{{ $activePause->started_at->toISOString() }}">00:00</small>
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif

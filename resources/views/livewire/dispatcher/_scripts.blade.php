@@ -46,6 +46,21 @@
                 else { timeStr = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`; }
                 el.textContent = timeStr;
             });
+
+            // Таймер активной паузы в колонке «Задержка»: тикает с момента
+            // инициализации паузы (simNow — сим-часы, как у таймера рейса).
+            document.querySelectorAll('.pause-timer').forEach(el => {
+                const pauseStartStr = el.dataset.pauseStart;
+                if (!pauseStartStr) return;
+                const pauseStart = new Date(pauseStartStr);
+                const seconds = Math.max(0, Math.floor((simNow - pauseStart) / 1000));
+                const h = Math.floor(seconds / 3600);
+                const m = Math.floor((seconds % 3600) / 60);
+                const s = seconds % 60;
+                el.textContent = h > 0
+                    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+                    : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            });
         }
         setInterval(updateTripTimers, 1000);
 
