@@ -45,6 +45,16 @@ class TruckStatusService
         $from      = $truck->status;  // enum (после cast) или string
         $fromValue = $from instanceof \App\Enums\Truck\TruckStatus ? $from->value : $from;
 
+        // Идемпотентность: повторная доставка Той же смены статуса (обрыв связи,
+        // повторный клик, replay из кэша) — уже применена: выходим тихо, ничего
+        // не перезаписываем (паузы/before_breakdown/pause_started_at не трогаем,
+        // уведомления не дублируем). Раньше такой повтор бросал DomainException
+        // «Переход X → X запрещён» и ломал панель водителя.
+        if ($fromValue === $toValue) {
+            Log::info("TruckStatusService: idempotent no-op (truck {$truck->id} уже в статусе {$toValue})");
+            return;
+        }
+
         // 'force' в context — принудительная смена (диспетчер): граф переходов не проверяем
         if (empty($context['force']) && !$this->canTransition($from, $to)) {
             throw new DomainException("Переход {$fromValue} → {$toValue} запрещён");
@@ -92,14 +102,19 @@ class TruckStatusService
             return;
         }
 
+        // Время действия из офлайн-очереди (null = «сейчас»): клик диспетчера
+        // мог случиться до восстановления связи — пауза начинается с момента
+        // клика, а не с момента replay.
+        $actionAt = $this->contextActionAt($context);
+
         // Сохраняем предыдущий статус при поломке/задержке
         if ($toValue === 'breakdown' || $toValue === 'delayed') {
             $truck->update([
                 'status' => $to,
                 'before_breakdown' => $fromValue,
-                // SimClock::now(): в демо — simNow (таймер паузы на панели идёт по
-                // сим-часам), вне демо — обычный now().
-                'pause_started_at' => SimClock::now(),
+                // $actionAt ?? SimClock::now(): в демо — simNow (таймер паузы на
+                // панели идёт по сим-часам), вне демо — обычный now().
+                'pause_started_at' => $actionAt ?? SimClock::now(),
             ]);
         } elseif ($leavingStop) {
             // Вышли из поломки/задержки: снимаем маркеры приостановки
@@ -124,7 +139,7 @@ class TruckStatusService
 
         switch ($toValue) {
             case 'breakdown':
-                $this->onBreakdown($truck);
+                $this->onBreakdown($truck, $actionAt);
                 break;
 
             case 'free':
@@ -133,7 +148,7 @@ class TruckStatusService
 
             case 'maintenance':
             case 'fueling':
-                $this->onPlannedStop($truck, $toValue);
+                $this->onPlannedStop($truck, $toValue, $actionAt);
                 break;
 
             case 'waiting_loading':
@@ -196,9 +211,37 @@ class TruckStatusService
        ========================= */
 
     /**
+     * Время действия из контекста (офлайн-очередь): клик мог случиться до
+     * восстановления связи — пауза должна начаться с момента клика, а не с
+     * момента replay. Отметки в будущем и старше суток — мусор, игнорируем.
+     */
+    protected function contextActionAt(array $context): ?\Carbon\Carbon
+    {
+        if (empty($context['client_action_at'])) {
+            return null;
+        }
+
+        try {
+            $ts = \Carbon\Carbon::parse($context['client_action_at']);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $now = SimClock::now();
+        if ($ts->gt($now) || $ts->lt($now->copy()->subDay())) {
+            Log::warning('client_action_at вне допустимого окна — игнорируем', [
+                'client_action_at' => $context['client_action_at'],
+            ]);
+            return null;
+        }
+
+        return $ts;
+    }
+
+    /**
      * Начать паузу рейса
      */
-    protected function startPause(TruckTrip $trip, TripPauseType $type, ?string $reason = null): TripPause
+    protected function startPause(TruckTrip $trip, TripPauseType $type, ?string $reason = null, ?\Carbon\Carbon $startedAt = null): TripPause
     {
         // Проверяем, нет ли уже активной паузы
         $existingPause = $trip->pauses()->whereNull('ended_at')->first();
@@ -215,10 +258,11 @@ class TruckStatusService
             'truck_id'      => $trip->truck_id,
             'type'          => $type,
             'reason'        => $reason,
+            // $startedAt — время клика из офлайн-очереди (replay), по умолчанию
             // SimClock::now(): в демо паузы ставятся в сим-времени — иначе выборка
             // «простои за смену» (сим-окно 07:30-19:30) их не видит («не было
             // простоев»); вне демо — обычный now().
-            'started_at'    => SimClock::now(),
+            'started_at'    => $startedAt ?? SimClock::now(),
         ]);
 
         Log::info("Pause started for trip {$trip->id}", [
@@ -256,7 +300,7 @@ class TruckStatusService
      * Начать паузу самосвала ВНЕ рейса (заправка/ТО из статуса free —
      * активного truck_trip в этот момент нет, truck_trip_id = null).
      */
-    protected function startTruckPause(Truck $truck, TripPauseType $type, ?string $reason = null): ?TripPause
+    protected function startTruckPause(Truck $truck, TripPauseType $type, ?string $reason = null, ?\Carbon\Carbon $startedAt = null): ?TripPause
     {
         // Уже есть активная пауза (в т.ч. рейсовая) — не дублируем
         $existing = TripPause::where('truck_id', $truck->id)->whereNull('ended_at')->first();
@@ -270,8 +314,9 @@ class TruckStatusService
             'truck_id'      => $truck->id,
             'type'          => $type,
             'reason'        => $reason,
-            // SimClock::now(): как у рейсовых пауз — в демо сим-время.
-            'started_at'    => SimClock::now(),
+            // $startedAt (офлайн-очередь) ?? SimClock::now(): как у рейсовых
+            // пауз — в демо сим-время.
+            'started_at'    => $startedAt ?? SimClock::now(),
         ]);
 
         Log::info("Truck pause started for truck {$truck->id}", [
@@ -414,7 +459,7 @@ class TruckStatusService
        ОБРАБОТЧИКИ СТАТУСОВ
        ========================= */
 
-    protected function onBreakdown(Truck $truck): void
+    protected function onBreakdown(Truck $truck, ?\Carbon\Carbon $actionAt = null): void
     {
         $trip = $this->getActiveTrip($truck);
 
@@ -423,9 +468,9 @@ class TruckStatusService
             'before_breakdown' => $truck->before_breakdown,
         ]);
 
-        // Начинаем паузу
+        // Начинаем паузу (с момента клика при replay из офлайн-очереди)
         if ($trip) {
-            $this->startPause($trip, TripPauseType::Breakdown);
+            $this->startPause($trip, TripPauseType::Breakdown, null, $actionAt);
         }
 
         // Уведомляем водителя
@@ -1001,7 +1046,7 @@ class TruckStatusService
         }
     }
 
-    protected function onPlannedStop(Truck $truck, string $type): void
+    protected function onPlannedStop(Truck $truck, string $type, ?\Carbon\Carbon $actionAt = null): void
     {
         $this->assignmentService->cancelCurrentTrip($truck);
 
@@ -1016,6 +1061,7 @@ class TruckStatusService
                 default       => TripPauseType::Other,
             },
             $type,
+            $actionAt,
         );
 
         $order = MiningOrder::where('truck_id', $truck->id)->first();
@@ -1112,9 +1158,9 @@ class TruckStatusService
             'pause_type' => $pauseType,
         ]);
 
-        // Начинаем паузу
+        // Начинаем паузу (с момента клика при replay из офлайн-очереди)
         if ($trip) {
-            $this->startPause($trip, $pauseType, $context['reason'] ?? null);
+            $this->startPause($trip, $pauseType, $context['reason'] ?? null, $this->contextActionAt($context));
         }
     }
 }

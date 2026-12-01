@@ -4,6 +4,10 @@
                  shift_start / shift_end / compression. --}}
             <span id="demo-sim-clock" hidden
                   data-sim-clock="{{ json_encode($this->demo_sim_clock, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}"></span>
+            {{-- Статусы для офлайн-модалки смены статуса: JS рисует select сам,
+                 без сервера — открытие модалки это UI, а не действие системы --}}
+            <span id="dispatcher-statuses-json" hidden
+                  data-statuses='{{ json_encode($this->available_statuses, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}'></span>
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
@@ -60,10 +64,12 @@
                                     
                                     $activePause = null;
                                     if (in_array($statusValue, ['delayed', 'breakdown']) && $trip) {
-                                        $activePause = $trip->pauses->first();
+                                        // Паузы грузятся ВСЕ (в т.ч. завершённые — для вычета
+                                        // из времени рейса), активную ищем явно, а не first()
+                                        $activePause = $trip->pauses->first(fn ($p) => $p->ended_at === null);
                                     }
                                 @endphp
-                                <tr class="border-b hover:bg-slate-50 cursor-pointer {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}" wire:click="openForceStatusModal({{ $truck->id }})" wire:key="truck-row-{{ $truck->id }}" title="Изменить статус">
+                                <tr class="border-b hover:bg-slate-50 cursor-pointer {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}" data-truck-id="{{ $truck->id }}" data-truck-number="{{ $truck->number }}" data-status="{{ $statusValue }}" data-status-label="{{ $status['label'] }}" data-before-breakdown="{{ $truck->before_breakdown ?? '' }}" data-before-breakdown-label="{{ $truck->before_breakdown ? ($statusLabels[$truck->before_breakdown]['label'] ?? $truck->before_breakdown) : '' }}" wire:click="openForceStatusModal({{ $truck->id }})" wire:key="truck-row-{{ $truck->id }}" title="Изменить статус">
                                     <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
                                     <td class="p-3 text-gray-500">{{ $truck->load_capacity }}т</td>
                                     <td class="p-3">
@@ -153,7 +159,10 @@
                                                 $activePauseStart = null;
                                                 foreach ($trip->pauses as $pause) {
                                                     if ($pause->ended_at) {
-                                                        $completedPauseSeconds += $pause->duration_seconds ?? 0;
+                                                        // duration_seconds может быть null у старых пауз —
+                                                        // считаем по ended_at (сим-время, как в end())
+                                                        $completedPauseSeconds += $pause->duration_seconds
+                                                            ?? (int) $pause->ended_at->diffInSeconds($pause->started_at);
                                                     } else {
                                                         $activePauseStart = $pause->started_at;
                                                     }

@@ -31,9 +31,11 @@ trait WithTrucks
                     'miner.currentRock',
                     'dump',
                     'miningOrder.rock',
-                    'pauses' => function ($q) {
-                        $q->whereNull('ended_at');
-                    },
+                    // ВСЕ паузы (включая завершённые): колонка «Время» вычитает
+                    // длительность завершённых пауз из времени рейса. Раньше
+                    // грузились только активные → data-pause-seconds всегда 0 →
+                    // после закрытия паузы таймер «доскакивал» вверх.
+                    'pauses',
                 ])
                 ->latest();
         }])->orderBy('number')->get();
@@ -209,21 +211,40 @@ trait WithTrucks
         $this->forceStatusNew = null;
     }
 
-    public function forceChangeStatus(): void
+    public function forceChangeStatus(?int $truckId = null, ?string $status = null, ?string $clientActionAt = null): void
     {
-        if (!$this->forceStatusTruckId || !$this->forceStatusNew) {
+        // Явные аргументы (JS-сабмит онлайн / replay офлайн-очереди) важнее
+        // свойств компонента (классический wire:click без аргументов)
+        $truckId ??= $this->forceStatusTruckId;
+        $status ??= $this->forceStatusNew;
+        if (!$truckId || !$status) {
+            // «Оставить текущий» = пустой выбор: тихо закрываем модалку
+            $this->closeForceStatusModal();
             return;
         }
 
-        $truck = Truck::find($this->forceStatusTruckId);
+        $truck = Truck::find($truckId);
         if (!$truck) {
             $this->dispatch('notify', ['type' => 'error', 'message' => 'Самосвал не найден']);
             return;
         }
 
         $oldStatus = $this->truckStatusValue($truck->status);
-        $target = $this->forceStatusNew;
+        $target = $status;
         $previousStatus = $truck->before_breakdown;
+
+        // Идемпотентность: целевой статус уже установлен (повторный клик /
+        // replay из кэша после обрыва связи) — ничего не трогаем, friendly-тост
+        if ($target === $oldStatus) {
+            $label = $this->available_statuses[$target]
+                ?? (TruckStatus::tryFrom($target)?->label() ?? $target);
+            $this->closeForceStatusModal();
+            $this->dispatch('notify', [
+                'type'    => 'info',
+                'message' => "Статус {$truck->number} уже: {$label}",
+            ]);
+            return;
+        }
 
         try {
             if ($oldStatus === 'breakdown' && $target === 'free') {
@@ -260,6 +281,9 @@ trait WithTrucks
                 app(TruckStatusService::class)->changeStatus($truck, $target, [
                     'force'  => true, // диспетчер принудительно — граф переходов не проверяем
                     'reason' => 'dispatcher',
+                    // Время клика из офлайн-очереди (ISO): пауза начнётся с него,
+                    // а не с момента replay после восстановления связи
+                    'client_action_at' => $clientActionAt,
                 ]);
             }
         } catch (\Throwable $e) {

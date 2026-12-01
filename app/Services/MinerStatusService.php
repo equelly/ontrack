@@ -215,6 +215,13 @@ class MinerStatusService
     {
         $oldStatus = $miner->status;
 
+        // Идемпотентность: повторная доставка того же статуса (обрыв связи,
+        // повторный клик, replay из кэша) — уже применена: проверки безопасности
+        // и повторная остановка не нужны, тихий успех.
+        if ($oldStatus === $newStatus) {
+            return $this->idempotentNoOp($miner, $newStatus);
+        }
+
         Log::info('=== MinerStatusService::changeStatusWithCheck START ===', [
             'miner_id' => $miner->id,
             'miner_name' => $miner->name_miner,
@@ -254,6 +261,13 @@ class MinerStatusService
     protected function doChangeStatus(Miner $miner, string $newStatus, ?int $changedBy = null): array
     {
         $oldStatus = $miner->status;
+
+        // Идемпотентность: тот же статус — уже применён; закрывать/открывать
+        // паузы, деактивировать маршруты, гонять оптимизатор и рассылать
+        // уведомления повторно не нужно.
+        if ($oldStatus === $newStatus) {
+            return $this->idempotentNoOp($miner, $newStatus);
+        }
 
         DB::transaction(function () use ($miner, $newStatus, $oldStatus, $changedBy) {
             // Управляем записями пауз
@@ -324,6 +338,27 @@ class MinerStatusService
             'message' => "Статус изменён: {$miner->getStatusLabel()}",
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
+        ];
+    }
+
+    /**
+     * Идемпотентный ответ на повторную доставку уже применённого статуса:
+     * ничего не делаем (паузы/маршруты/уведомления не трогаем), но возвращаем
+     * успех — повтор после обрыва связи не должен выглядеть ошибкой.
+     */
+    protected function idempotentNoOp(Miner $miner, string $status): array
+    {
+        Log::info('MinerStatusService: idempotent no-op', [
+            'miner_id' => $miner->id,
+            'status'   => $status,
+        ]);
+
+        return [
+            'success'    => true,
+            'message'    => "Статус уже установлен: {$miner->getStatusLabel()}",
+            'idempotent' => true,
+            'old_status' => $status,
+            'new_status' => $status,
         ];
     }
 

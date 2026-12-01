@@ -107,6 +107,103 @@
 
     <script>
         document.addEventListener('livewire:init', () => {
+            // === Сетевой статус: обрыв/восстановление связи ===
+            // Оборудование остаётся «в системе» при обрыве: статусы/рейсы/паузы
+            // живут на сервере, а не в браузере — водителю/оператору индикация.
+            // Повторный клик после реконнекта безопасен: серверная смена
+            // статуса идемпотентна (TruckStatusService/MinerStatusService).
+
+            // === Офлайн-очередь действий ===
+            // В очередь попадает только действие, меняющее состояние системы
+            // (установка статуса), с фиксацией времени клика. Открытие модалок —
+            // локальный UI: сервера не требует и в очередь не идёт.
+            window.OfflineActionQueue = {
+                key: 'lavue:offq:v1',
+
+                // «Бизнес-время» сейчас: на страницах с сим-часами
+                // (#demo-sim-clock) — simNow (как таймеры), иначе реальное.
+                // Это время фиксируется в очереди и станет started_at паузы.
+                now() {
+                    const el = document.getElementById('demo-sim-clock');
+                    if (el && el.dataset.simClock) {
+                        try {
+                            const c = JSON.parse(el.dataset.simClock);
+                            if (c && c.run_started_at && c.shift_start && c.shift_end) {
+                                const sStart = new Date(c.shift_start).getTime();
+                                const sEnd = new Date(c.shift_end).getTime();
+                                let s = sStart + (Date.now() - new Date(c.run_started_at).getTime()) * (c.compression || 60);
+                                s = Math.max(sStart, Math.min(s, sEnd));
+                                return new Date(s).toISOString();
+                            }
+                        } catch (e) { /* fallback на реальное время */ }
+                    }
+                    return new Date().toISOString();
+                },
+
+                items() {
+                    try { return JSON.parse(localStorage.getItem(this.key) || '[]'); }
+                    catch (e) { return []; }
+                },
+                save(items) { localStorage.setItem(this.key, JSON.stringify(items)); },
+
+                enqueue(item) {
+                    // item: {component, method, args, label}
+                    item.id = 'offq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+                    item.created_at = new Date().toISOString();
+                    const items = this.items();
+                    items.push(item);
+                    this.save(items);
+                    Livewire.dispatch('notify', {
+                        type: 'info',
+                        message: 'Нет связи: «' + item.label + '» — в очередь. Применится при восстановлении связи (' + items.length + ' в очереди).',
+                    });
+                },
+
+                async flush() {
+                    if (!navigator.onLine) return;
+                    const items = this.items();
+                    if (!items.length) return;
+                    const remaining = [];
+                    for (const item of items) {
+                        const comp = Livewire.all().find(c => c.name === item.component);
+                        if (!comp) { remaining.push(item); continue; } // панель не открыта — ждём
+                        try {
+                            await comp.call(item.method, ...item.args);
+                            Livewire.dispatch('notify', {
+                                type: 'success',
+                                message: 'Из офлайн-очереди применено: «' + item.label + '».',
+                            });
+                        } catch (e) {
+                            // Сеть снова отвалилась — оставим до следующего online
+                            remaining.push(item);
+                        }
+                    }
+                    this.save(remaining);
+                },
+            };
+
+            // Остались действия с прошлой сессии (страницу открыли уже онлайн)?
+            setTimeout(() => { if (navigator.onLine) window.OfflineActionQueue.flush(); }, 1500);
+
+            window.addEventListener('offline', () => {
+                Livewire.dispatch('notify', {
+                    type: 'info',
+                    message: 'Нет связи с сервером. Оборудование продолжает работать — статусы сохраняются на сервере.',
+                });
+            });
+            window.addEventListener('online', () => {
+                Livewire.dispatch('notify', {
+                    type: 'success',
+                    message: 'Связь восстановлена — данные обновляются.',
+                });
+                // Replay офлайн-очереди: статусы, назначенные без связи,
+                // применяются с фиксацией времени клика
+                window.OfflineActionQueue.flush();
+                // Пропущенные realtime-события Echo не ретранслируются —
+                // тянем свежие данные сами (слушатель есть у панели диспетчера).
+                Livewire.dispatch('refresh-dispatcher-data');
+            });
+
             Livewire.on('notify', (data) => {
                 const event = Array.isArray(data) ? data[0] : data;
                 if (!event || !event.message) return;

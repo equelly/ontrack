@@ -83,5 +83,134 @@
                     // переинитит графики по пустому #analytics-data.
                     .listen('.shift-reset', () => { Livewire.dispatch('refresh-dispatcher-data'); });
             }
+
+            // === Офлайн: локальная модалка смены статуса ===
+            // Клик по строке (openForceStatusModal) — серверный вызов и без
+            // сети умирает. Открытие модалки — чистый UI: офлайн рисуем её
+            // локально из data-атрибутов строки; в очередь (с фиксацией
+            // времени) идёт только «Изменить статус».
+            window.DispatcherForceStatus = {
+                local: null,
+
+                labels() {
+                    const el = document.getElementById('dispatcher-statuses-json');
+                    try { return JSON.parse(el.dataset.statuses) || {}; }
+                    catch (e) { return {}; }
+                },
+
+                component() {
+                    return Livewire.all().find(c => c.name === 'main-dispatcher-panel') || null;
+                },
+
+                openLocal(row) {
+                    this.closeLocal();
+                    const labels = this.labels();
+                    const currentLabel = row.dataset.statusLabel || row.dataset.status;
+                    const prevKey = row.dataset.beforeBreakdown || '';
+                    const prevLabel = row.dataset.beforeBreakdownLabel || '';
+                    this.local = { truckId: row.dataset.truckId, number: row.dataset.truckNumber };
+
+                    const modal = document.createElement('div');
+                    modal.id = 'force-status-modal-local';
+                    modal.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4';
+                    modal.style.display = 'flex';
+                    // Закрывающие теги экранированы как <\/div>: Livewire при
+                    // проверке единственного корня компонента парсит его HTML
+                    // через DOMDocument (libxml), и закрывающий тег внутри
+                    // JS-строки ломает дерево («Multiple root elements»)
+                    modal.innerHTML = `
+                        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
+                            <div class="p-4 border-b flex justify-between items-center">
+                                <h5 class="font-bold text-gray-800 uppercase"><i class="fas fa-exclamation-triangle text-amber-500 mr-2"><\/i> Изменить статус: ${row.dataset.truckNumber}<\/h5>
+                                <button data-close="1" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;<\/button>
+                            <\/div>
+                            <div class="p-4">
+                                <select id="force-status-select" class="w-full border-gray-300 rounded-md py-2 text-sm">
+                                    ${prevKey ? `<option value="${prevKey}">Вернуться к "${prevLabel}"<\/option>` : ''}
+                                    <option value="" selected>Оставить "${currentLabel}"<\/option>
+                                    ${Object.entries(labels).map(([k, v]) => `<option value="${k}">${v}<\/option>`).join('')}
+                                <\/select>
+                            <\/div>
+                            <div class="p-4 border-t flex justify-end gap-2 items-center">
+                                <span class="mr-auto text-xs text-amber-600"><i class="fas fa-ban mr-1"><\/i>нет связи — уйдёт в очередь<\/span>
+                                <button data-close="1" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Отмена<\/button>
+                                <button data-submit="1" disabled class="px-4 py-2 bg-amber-500 text-white rounded-md uppercase text-sm hover:bg-amber-600">Изменить<\/button>
+                            <\/div>
+                        <\/div>`;
+
+                    const select = modal.querySelector('select');
+                    const submitBtn = modal.querySelector('[data-submit]');
+                    select.addEventListener('change', () => { submitBtn.disabled = !select.value; });
+                    modal.addEventListener('click', (ev) => {
+                        if (ev.target.closest('[data-close]')) { this.closeLocal(); return; }
+                        if (ev.target.closest('[data-submit]') && select.value) { this.submit(select.value, modal); }
+                    });
+                    document.body.appendChild(modal);
+                },
+
+                closeLocal() {
+                    document.getElementById('force-status-modal-local')?.remove();
+                    this.local = null;
+                },
+
+                // Сабмит локальной модалки: онлайн — сразу на сервер,
+                // офлайн — в очередь с фиксацией времени клика
+                submit(status, modalEl) {
+                    if (!this.local || !status) return;
+                    const truckId = Number(this.local.truckId);
+                    const label = 'Статус ' + this.local.number + ' → ' + (this.labels()[status] || status);
+                    if (navigator.onLine) {
+                        const comp = this.component();
+                        if (comp) { comp.call('forceChangeStatus', truckId, status, window.OfflineActionQueue.now()); }
+                        if (modalEl) modalEl.remove();
+                        this.local = null;
+                        return;
+                    }
+                    window.OfflineActionQueue.enqueue({
+                        component: 'main-dispatcher-panel',
+                        method: 'forceChangeStatus',
+                        args: [truckId, status, window.OfflineActionQueue.now()],
+                        label: label,
+                    });
+                    if (modalEl) modalEl.remove();
+                    this.local = null;
+                },
+
+                // Сабмит СЕРВЕРНОЙ модалки (кнопка «Изменить» в _modals):
+                // онлайн — прямой вызов метода; связь пропала между открытием
+                // и сабмитом — в очередь, модалку прячем локально (сервер
+                // закроет её сам при replay)
+                submitServerModal() {
+                    const select = document.getElementById('force-status-select');
+                    const comp = this.component();
+                    if (!select || !comp || !select.value) return;
+                    const truckId = Number(comp.get('forceStatusTruckId'));
+                    const status = select.value;
+                    if (!truckId) return;
+                    if (!navigator.onLine) {
+                        window.OfflineActionQueue.enqueue({
+                            component: 'main-dispatcher-panel',
+                            method: 'forceChangeStatus',
+                            args: [truckId, status, window.OfflineActionQueue.now()],
+                            label: 'Смена статуса на «' + (this.labels()[status] || status) + '»',
+                        });
+                        const modalEl = select.closest('.fixed');
+                        if (modalEl) modalEl.style.display = 'none';
+                        return;
+                    }
+                    comp.call('forceChangeStatus', truckId, status, window.OfflineActionQueue.now());
+                },
+            };
+
+            // Перехват клика по строке самосвала при офлайне (capture — раньше
+            // wire:click): локальная модалка вместо упавшего серверного вызова
+            document.addEventListener('click', (e) => {
+                if (navigator.onLine) return;
+                const row = e.target.closest('tr[data-truck-id]');
+                if (!row) return;
+                e.stopPropagation();
+                e.preventDefault();
+                window.DispatcherForceStatus.openLocal(row);
+            }, true);
         });
     </script>

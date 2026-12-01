@@ -24,7 +24,7 @@
                     <button wire:click="closeForceStatusModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
                 </div>
                 <div class="p-4">
-                    <select wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
+                    <select id="force-status-select" wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
                         @if($previousStatus)<option value="{{ $previousStatusKey }}">Вернуться к "{{ $previousStatus['label'] }}"</option>@endif
                         <option value="">Оставить "{{ $currentStatus['label'] ?? '' }}"</option>
                         @foreach($this->available_statuses as $statusKey => $statusLabel)<option value="{{ $statusKey }}">{{ $statusLabel }}</option>@endforeach
@@ -32,7 +32,7 @@
                 </div>
                 <div class="p-4 border-t flex justify-end gap-2">
                     <button wire:click="closeForceStatusModal" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Отмена</button>
-                    <button wire:click="forceChangeStatus" wire:loading.attr="disabled" class="px-4 py-2 bg-amber-500 text-white rounded-md uppercase text-sm hover:bg-amber-600" @if(!$forceStatusNew) disabled @endif>Изменить</button>
+                    <button onclick="window.DispatcherForceStatus?.submitServerModal()" wire:loading.attr="disabled" class="px-4 py-2 bg-amber-500 text-white rounded-md uppercase text-sm hover:bg-amber-600" @if(!$forceStatusNew) disabled @endif>Изменить</button>
                 </div>
             </div>
         </div>
