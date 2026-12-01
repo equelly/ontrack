@@ -1,0 +1,173 @@
+diff --git a/resources/js/bootstrap.js b/resources/js/bootstrap.js
+index 8e24e7b..62d85fe 100644
+--- a/resources/js/bootstrap.js
++++ b/resources/js/bootstrap.js
+@@ -39,30 +39,41 @@ import Echo from 'laravel-echo';
+ import Pusher from 'pusher-js';
+ window.Pusher = Pusher;
+ 
+-window.Echo = new Echo({
+-    broadcaster: 'reverb',
+-    key: import.meta.env.VITE_REVERB_APP_KEY,
+-    wsHost: import.meta.env.VITE_REVERB_HOST || 'localhost',
+-    wsPort: import.meta.env.VITE_REVERB_PORT || 8080,
+-    wssPort: import.meta.env.VITE_REVERB_PORT || 8080,
+-    forceTLS: false,
+-    disableStats: true,
+-    encrypted: false,
+-    enabledTransports: ['ws', 'wss'],
++// Defensive: если VITE_REVERB_APP_KEY не задан в .env — НЕ инстанциируем Echo.
++// Иначе new Echo({key: undefined}) → new Pusher(undefined,…) бросает
++// "You must pass your app key when you instantiate Pusher" (uncaught) и
++// ломает загрузку остальных модулей бандла. Realtime-обновления отключаются,
++// но Livewire-формы (включая смену статуса) работают штатно.
++// Для realtime: добавь REVERB_APP_KEY + VITE_REVERB_* в .env (см. .env.example)
++// и запусти `php artisan reverb:start`.
++const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
++if (reverbKey) {
++    window.Echo = new Echo({
++        broadcaster: 'reverb',
++        key: reverbKey,
++        wsHost: import.meta.env.VITE_REVERB_HOST || 'localhost',
++        wsPort: import.meta.env.VITE_REVERB_PORT || 8080,
++        wssPort: import.meta.env.VITE_REVERB_PORT || 8080,
++        forceTLS: false,
++        disableStats: true,
++        encrypted: false,
++        enabledTransports: ['ws', 'wss'],
+ 
+-    // ---------------------------
+-    // Обязательный POST и CSRF для Laravel
+-    // ---------------------------
+-    authEndpoint: '/broadcasting/auth',
+-    auth: {
+-        headers: {
+-            'X-CSRF-TOKEN': csrfToken,
++        // ---------------------------
++        // Обязательный POST и CSRF для Laravel
++        // ---------------------------
++        authEndpoint: '/broadcasting/auth',
++        auth: {
++            headers: {
++                'X-CSRF-TOKEN': csrfToken,
++            },
++            withCredentials: true, // чтобы куки отправлялись
+         },
+-        withCredentials: true, // чтобы куки отправлялись
+-    },
+-});
+-
+-console.log('✅ Echo + Reverb инициализирован');
++    });
++    console.log('✅ Echo + Reverb инициализирован');
++} else {
++    console.warn('⚠️ VITE_REVERB_APP_KEY не задан в .env — Echo/Reverb отключен (realtime недоступен, Livewire-формы работают). Скопируй REVERB_APP_KEY + VITE_REVERB_* из .env.example.');
++}
+ 
+ // ---------------------------
+ // OfflineQueue — буферизация действий водителя при отсутствии связи
+diff --git a/resources/views/components/layouts/app.blade.php b/resources/views/components/layouts/app.blade.php
+index fc2adc6..17c58c8 100644
+--- a/resources/views/components/layouts/app.blade.php
++++ b/resources/views/components/layouts/app.blade.php
+@@ -1,9 +1,11 @@
++@props(['title' => 'SiMqa'])
++
+ <!DOCTYPE html>
+ <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+ <head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+-    <title>@yield('title', 'SiMqa')</title>
++    <title>{{ $title }}</title>
+ 
+     <!-- CSRF-токен для Livewire и fetch -->
+     <meta name="csrf-token" content="{{ csrf_token() }}">
+diff --git a/resources/views/dispatcher/index.blade.php b/resources/views/dispatcher/index.blade.php
+index 5beb91c..409f369 100644
+--- a/resources/views/dispatcher/index.blade.php
++++ b/resources/views/dispatcher/index.blade.php
+@@ -1,6 +1,3 @@
+-@extends('layouts.app', ['hideNav' => true])
+-@section('title', 'Панель диспетчера')
+-
+-@section('content')
++<x-layouts.app title="Панель диспетчера">
+     @livewire('main-dispatcher-panel')
+-@endsection
++</x-layouts.app>
+diff --git a/resources/views/livewire/dispatcher/_modals.blade.php b/resources/views/livewire/dispatcher/_modals.blade.php
+index 01aaa3c..24832da 100644
+--- a/resources/views/livewire/dispatcher/_modals.blade.php
++++ b/resources/views/livewire/dispatcher/_modals.blade.php
+@@ -24,7 +24,7 @@
+                     <button wire:click="closeForceStatusModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
+                 </div>
+                 <div class="p-4">
+-                    <select id="force-status-select" wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
++                    <select id="force-status-select" data-truck-id="{{ $forceStatusTruckId }}" wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
+                         @if($previousStatus)<option value="{{ $previousStatusKey }}">Вернуться к "{{ $previousStatus['label'] }}"</option>@endif
+                         <option value="">Оставить "{{ $currentStatus['label'] ?? '' }}"</option>
+                         @foreach($this->available_statuses as $statusKey => $statusLabel)<option value="{{ $statusKey }}">{{ $statusLabel }}</option>@endforeach
+diff --git a/resources/views/livewire/dispatcher/_scripts.blade.php b/resources/views/livewire/dispatcher/_scripts.blade.php
+index f5d20ce..f037803 100644
+--- a/resources/views/livewire/dispatcher/_scripts.blade.php
++++ b/resources/views/livewire/dispatcher/_scripts.blade.php
+@@ -84,6 +84,13 @@ function updateTripTimers() {
+                     .listen('.shift-reset', () => { Livewire.dispatch('refresh-dispatcher-data'); });
+             }
+ 
++            // window.OfflineActionQueue определяется в component-layout
++            // (components/layouts/app.blade.php) внутри livewire:init. Т.к.
++            // dispatcher/index.blade.php рендерится через <x-layouts.app>,
++            // OfflineActionQueue доступен к моменту клика по «Изменить статус».
++            // Polyfill здесь не нужен — он «оживлял» legacy-layout (views/layouts/app),
++            // от которого уходим.
++
+             // === Офлайн: локальная модалка смены статуса ===
+             // Клик по строке (openForceStatusModal) — серверный вызов и без
+             // сети умирает. Открытие модалки — чистый UI: офлайн рисуем её
+@@ -99,7 +106,20 @@ function updateTripTimers() {
+                 },
+ 
+                 component() {
+-                    return Livewire.all().find(c => c.name === 'main-dispatcher-panel') || null;
++                    // v3: $wire-прокси НЕ имеет свойства .name (как в v2) —
++                    // find(c => c.name === 'main-dispatcher-panel') ненадёжен и
++                    // мог возвращать null → submitServerModal молча выходил на
++                    // `if (!comp) return`. Надёжный путь: по wire:id ближайшего
++                    // предка модалки (Livewire.find), затем фоллбэки по имени/first.
++                    const sel = document.getElementById('force-status-select');
++                    const wireEl = sel?.closest('[wire\\:id]');
++                    if (wireEl) {
++                        const byId = Livewire.find(wireEl.getAttribute('wire:id'));
++                        if (byId) return byId;
++                    }
++                    return Livewire.all().find(c => c.name === 'main-dispatcher-panel')
++                        || Livewire.first()
++                        || null;
+                 },
+ 
+                 openLocal(row) {
+@@ -182,11 +202,17 @@ function updateTripTimers() {
+                 // закроет её сам при replay)
+                 submitServerModal() {
+                     const select = document.getElementById('force-status-select');
+-                    const comp = this.component();
+-                    if (!select || !comp || !select.value) return;
+-                    const truckId = Number(comp.get('forceStatusTruckId'));
++                    if (!select) { console.error('[forceStatus] #force-status-select не найден — модалка не открыта?'); return; }
+                     const status = select.value;
+-                    if (!truckId) return;
++                    if (!status) { console.warn('[forceStatus] статус не выбран (select.value пуст) — кнопка должна быть disabled'); return; }
++                    // truckId из DOM (data-truck-id на <select>), а НЕ из comp.get('forceStatusTruckId'):
++                    // .get() — v2-API, в v3 $wire это Proxy (свойства — напрямую comp.X), вызов .get()
++                    // бросает TypeError → submitServerModal молча падал, forceChangeStatus не вызывался
++                    // (в storage/logs нет записей DISPATCHER FORCE STATUS CHANGE — ни success, ни failed).
++                    const truckId = Number(select.dataset.truckId);
++                    if (!truckId) { console.error('[forceStatus] truckId не задан в data-truck-id', select); return; }
++                    const comp = this.component();
++                    if (!comp) { console.error('[forceStatus] Livewire-компонент main-dispatcher-panel не найден (Livewire.find/Livewire.all)'); return; }
+                     if (!navigator.onLine) {
+                         window.OfflineActionQueue.enqueue({
+                             component: 'main-dispatcher-panel',

@@ -99,7 +99,20 @@
                 },
 
                 component() {
-                    return Livewire.all().find(c => c.name === 'main-dispatcher-panel') || null;
+                    // v3: $wire-прокси НЕ имеет свойства .name (как в v2) —
+                    // find(c => c.name === 'main-dispatcher-panel') ненадёжен и
+                    // мог возвращать null → submitServerModal молча выходил на
+                    // `if (!comp) return`. Надёжный путь: по wire:id ближайшего
+                    // предка модалки (Livewire.find), затем фоллбэки по имени/first.
+                    const sel = document.getElementById('force-status-select');
+                    const wireEl = sel?.closest('[wire\\:id]');
+                    if (wireEl) {
+                        const byId = Livewire.find(wireEl.getAttribute('wire:id'));
+                        if (byId) return byId;
+                    }
+                    return Livewire.all().find(c => c.name === 'main-dispatcher-panel')
+                        || Livewire.first()
+                        || null;
                 },
 
                 openLocal(row) {
@@ -182,11 +195,17 @@
                 // закроет её сам при replay)
                 submitServerModal() {
                     const select = document.getElementById('force-status-select');
-                    const comp = this.component();
-                    if (!select || !comp || !select.value) return;
-                    const truckId = Number(comp.get('forceStatusTruckId'));
+                    if (!select) { console.error('[forceStatus] #force-status-select не найден — модалка не открыта?'); return; }
                     const status = select.value;
-                    if (!truckId) return;
+                    if (!status) { console.warn('[forceStatus] статус не выбран (select.value пуст) — кнопка должна быть disabled'); return; }
+                    // truckId из DOM (data-truck-id на <select>), а НЕ из comp.get('forceStatusTruckId'):
+                    // .get() — v2-API, в v3 $wire это Proxy (свойства — напрямую comp.X), вызов .get()
+                    // бросает TypeError → submitServerModal молча падал, forceChangeStatus не вызывался
+                    // (в storage/logs нет записей DISPATCHER FORCE STATUS CHANGE — ни success, ни failed).
+                    const truckId = Number(select.dataset.truckId);
+                    if (!truckId) { console.error('[forceStatus] truckId не задан в data-truck-id', select); return; }
+                    const comp = this.component();
+                    if (!comp) { console.error('[forceStatus] Livewire-компонент main-dispatcher-panel не найден (Livewire.find/Livewire.all)'); return; }
                     if (!navigator.onLine) {
                         window.OfflineActionQueue.enqueue({
                             component: 'main-dispatcher-panel',

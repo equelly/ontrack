@@ -24,7 +24,7 @@
                     <button wire:click="closeForceStatusModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
                 </div>
                 <div class="p-4">
-                    <select id="force-status-select" wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
+                    <select id="force-status-select" data-truck-id="{{ $forceStatusTruckId }}" wire:model.live="forceStatusNew" class="w-full border-gray-300 rounded-md py-2 text-sm">
                         @if($previousStatus)<option value="{{ $previousStatusKey }}">Вернуться к "{{ $previousStatus['label'] }}"</option>@endif
                         <option value="">Оставить "{{ $currentStatus['label'] ?? '' }}"</option>
                         @foreach($this->available_statuses as $statusKey => $statusLabel)<option value="{{ $statusKey }}">{{ $statusLabel }}</option>@endforeach

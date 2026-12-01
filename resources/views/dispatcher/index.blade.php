@@ -1,6 +1,3 @@
-@extends('layouts.app', ['hideNav' => true])
-@section('title', 'Панель диспетчера')
-
-@section('content')
+<x-layouts.app title="Панель диспетчера">
     @livewire('main-dispatcher-panel')
-@endsection
+</x-layouts.app>
