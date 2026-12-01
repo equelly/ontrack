@@ -1,0 +1,104 @@
+diff --git a/app/Livewire/Traits/Dispatcher/WithMiners.php b/app/Livewire/Traits/Dispatcher/WithMiners.php
+index 72a677d..fe6267e 100644
+--- a/app/Livewire/Traits/Dispatcher/WithMiners.php
++++ b/app/Livewire/Traits/Dispatcher/WithMiners.php
+@@ -17,7 +17,8 @@ trait WithMiners
+      */
+     public function getMinersProperty()
+     {
+-        return Miner::with(['rocks', 'currentRock'])->get();
++        // orderBy('id') — детерминированный порядок: строки не «прыгают» при realtime-обновлениях
++        return Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
+     }
+ 
+     public function getActiveMinersCountProperty(): int
+@@ -63,7 +64,7 @@ trait WithMiners
+     public function onMinerProductivityUpdated(array $data): void
+     {
+         // Обновляем данные о забоях
+-        $this->miners = Miner::with(['rocks', 'currentRock'])->get();
++        $this->miners = Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
+ 
+         // Отправляем уведомление
+         $minerName = $data['miner_name'] ?? "Забой #{$data['miner_id']}";
+diff --git a/resources/views/livewire/dispatcher/_miners-tab.blade.php b/resources/views/livewire/dispatcher/_miners-tab.blade.php
+index 604dbcf..c068f0f 100644
+--- a/resources/views/livewire/dispatcher/_miners-tab.blade.php
++++ b/resources/views/livewire/dispatcher/_miners-tab.blade.php
+@@ -12,7 +12,6 @@
+                                 <th class="text-left p-3 font-semibold text-gray-600">В работе</th>
+                                 <th class="text-left p-3 font-semibold text-gray-600">Рекомендация</th>
+                                 <th class="text-left p-3 font-semibold text-gray-600">Статус</th>
+-                                <th class="text-left p-3 font-semibold text-gray-600"></th>
+                             </tr>
+                         </thead>
+                         <tbody>
+@@ -47,7 +46,7 @@
+                                     ];
+                                     $statusColor = $bsToTailwind[$miner->getStatusClass()] ?? 'slate';
+                                 @endphp
+-                                <tr class="border-b hover:bg-slate-50">
++                                <tr class="border-b hover:bg-slate-50 cursor-pointer" wire:click="openMinerStatusModal({{ $miner->id }})" wire:key="miner-row-{{ $miner->id }}" title="Изменить статус">
+                                     <td class="p-3">
+                                         <span class="font-bold text-gray-800">{{ $miner->name_miner }}</span>
+                                         @if($miner->status !== 'active' && $miner->status_changed_at)
+@@ -166,11 +165,6 @@
+                                             </small>
+                                         @endif
+                                     </td>
+-                                    <td class="p-3">
+-                                        <button class="whitespace-nowrap text-gray-400 hover:text-emerald-600" wire:click="openMinerStatusModal({{ $miner->id }})" wire:loading.attr="disabled" title="Изменить статус">
+-                                            <i class="fas fa-edit"></i>
+-                                        </button>
+-                                    </td>
+                                 </tr>
+                             @endforeach
+                         </tbody>
+diff --git a/resources/views/livewire/dispatcher/_modals.blade.php b/resources/views/livewire/dispatcher/_modals.blade.php
+index 8339365..6019789 100644
+--- a/resources/views/livewire/dispatcher/_modals.blade.php
++++ b/resources/views/livewire/dispatcher/_modals.blade.php
+@@ -11,7 +11,9 @@
+                 'breakdown' => ['label' => 'Поломка', 'color' => 'red'],
+                 'delayed' => ['label' => 'Задержка', 'color' => 'amber'],
+             ];
+-            $currentStatus = $truckToEdit ? ($statusLabels[$truckToEdit->status] ?? ['label' => $truckToEdit->status, 'color' => 'slate']) : null;
++            $currentStatusValue = $truckToEdit?->status;
++            $currentStatusValue = $currentStatusValue instanceof \App\Enums\Truck\TruckStatus ? $currentStatusValue->value : $currentStatusValue;
++            $currentStatus = $truckToEdit ? ($statusLabels[$currentStatusValue] ?? ['label' => $currentStatusValue ?? '', 'color' => 'slate']) : null;
+             $previousStatusKey = $truckToEdit?->before_breakdown;
+             $previousStatus = $previousStatusKey ? ($statusLabels[$previousStatusKey] ?? null) : null;
+         @endphp
+diff --git a/resources/views/livewire/dispatcher/_trucks-tab.blade.php b/resources/views/livewire/dispatcher/_trucks-tab.blade.php
+index b7715f0..cae9f23 100644
+--- a/resources/views/livewire/dispatcher/_trucks-tab.blade.php
++++ b/resources/views/livewire/dispatcher/_trucks-tab.blade.php
+@@ -16,7 +16,6 @@
+                                 <th class="text-left p-3 font-semibold text-gray-600">Маршрут</th>
+                                 <th class="text-left p-3 font-semibold text-gray-600">Время</th>
+                                 <th class="text-left p-3 font-semibold text-gray-600">Задержка</th>
+-                                <th class="text-left p-3 font-semibold text-gray-600"></th>
+                             </tr>
+                         </thead>
+                         <tbody>
+@@ -64,7 +63,7 @@
+                                         $activePause = $trip->pauses->first();
+                                     }
+                                 @endphp
+-                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}">
++                                <tr class="border-b hover:bg-slate-50 cursor-pointer {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}" wire:click="openForceStatusModal({{ $truck->id }})" wire:key="truck-row-{{ $truck->id }}" title="Изменить статус">
+                                     <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
+                                     <td class="p-3 text-gray-500">{{ $truck->load_capacity }}т</td>
+                                     <td class="p-3">
+@@ -182,11 +181,6 @@
+                                             <span class="text-gray-400">—</span>
+                                         @endif
+                                     </td>
+-                                    <td class="p-3">
+-                                        <button class="text-gray-400 hover:text-emerald-600" wire:click="openForceStatusModal({{ $truck->id }})" title="Изменить статус">
+-                                            <i class="fas fa-edit"></i>
+-                                        </button>
+-                                    </td>
+                                 </tr>
+                             @endforeach
+                         </tbody>

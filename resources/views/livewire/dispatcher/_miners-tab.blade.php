@@ -12,7 +12,6 @@
                                 <th class="text-left p-3 font-semibold text-gray-600">В работе</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Рекомендация</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Статус</th>
-                                <th class="text-left p-3 font-semibold text-gray-600"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -21,8 +20,9 @@
                                     // Считаем грузовики в работе у этого забоя
                                     $trucksAtMiner = $trucks->filter(function($truck) use ($miner) {
                                         $trip = $truck->trips->first();
+                                        $statusValue = $truck->status instanceof \App\Enums\Truck\TruckStatus ? $truck->status->value : $truck->status;
                                         return $trip && $trip->miner_id === $miner->id && 
-                                               in_array($truck->status, ['to_miner', 'loading', 'waiting_loading']);
+                                               in_array($statusValue, ['to_miner', 'loading', 'waiting_loading']);
                                     });
                                     
                                     // Грузовики в ожидании назначения для разгрузки (нет зоны для породы)
@@ -47,7 +47,7 @@
                                     ];
                                     $statusColor = $bsToTailwind[$miner->getStatusClass()] ?? 'slate';
                                 @endphp
-                                <tr class="border-b hover:bg-slate-50">
+                                <tr class="border-b hover:bg-slate-50 cursor-pointer" wire:click="openMinerStatusModal({{ $miner->id }})" wire:key="miner-row-{{ $miner->id }}" title="Изменить статус">
                                     <td class="p-3">
                                         <span class="font-bold text-gray-800">{{ $miner->name_miner }}</span>
                                         @if($miner->status !== 'active' && $miner->status_changed_at)
@@ -165,11 +165,6 @@
                                                 {{ $miner->getStatusDurationMinutes() }} мин
                                             </small>
                                         @endif
-                                    </td>
-                                    <td class="p-3">
-                                        <button class="whitespace-nowrap text-gray-400 hover:text-emerald-600" wire:click="openMinerStatusModal({{ $miner->id }})" wire:loading.attr="disabled" title="Изменить статус">
-                                            <i class="fas fa-edit"></i>
-                                        </button>
                                     </td>
                                 </tr>
                             @endforeach

@@ -16,7 +16,6 @@
                                 <th class="text-left p-3 font-semibold text-gray-600">Маршрут</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Время</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Задержка</th>
-                                <th class="text-left p-3 font-semibold text-gray-600"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -44,7 +43,7 @@
                                     $truckRock = null;
                                     $truckRockLabel = '';
                                     if ($trip) {
-                                        if (in_array($truck->status, ['transporting', 'unloading', 'waiting_unloading']) && $trip->rock) {
+                                        if (in_array($statusValue, ['transporting', 'unloading', 'waiting_unloading']) && $trip->rock) {
                                             $truckRock = $trip->rock;
                                             $truckRockLabel = 'Загружена';
                                         } elseif ($trip->rock_id) {
@@ -60,11 +59,11 @@
                                     }
                                     
                                     $activePause = null;
-                                    if (in_array($truck->status, ['delayed', 'breakdown']) && $trip) {
+                                    if (in_array($statusValue, ['delayed', 'breakdown']) && $trip) {
                                         $activePause = $trip->pauses->first();
                                     }
                                 @endphp
-                                <tr class="border-b hover:bg-slate-50 {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}">
+                                <tr class="border-b hover:bg-slate-50 cursor-pointer {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}" wire:click="openForceStatusModal({{ $truck->id }})" wire:key="truck-row-{{ $truck->id }}" title="Изменить статус">
                                     <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
                                     <td class="p-3 text-gray-500">{{ $truck->load_capacity }}т</td>
                                     <td class="p-3">
@@ -78,7 +77,7 @@
                                             </span>
                                         @endif
                                         {{-- Для свободных самосвалов без маршрута показываем точную причину --}}
-                                        @if(in_array($truck->status, ['free', 'completed']))
+                                        @if(in_array($statusValue, ['free', 'completed']))
                                             @php
                                                 $truckDiag = $this->truckDiagnostics[$truck->id] ?? null;
                                             @endphp
@@ -181,11 +180,6 @@
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif
-                                    </td>
-                                    <td class="p-3">
-                                        <button class="text-gray-400 hover:text-emerald-600" wire:click="openForceStatusModal({{ $truck->id }})" title="Изменить статус">
-                                            <i class="fas fa-edit"></i>
-                                        </button>
                                     </td>
                                 </tr>
                             @endforeach

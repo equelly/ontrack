@@ -11,7 +11,9 @@
                 'breakdown' => ['label' => 'Поломка', 'color' => 'red'],
                 'delayed' => ['label' => 'Задержка', 'color' => 'amber'],
             ];
-            $currentStatus = $truckToEdit ? ($statusLabels[$truckToEdit->status] ?? ['label' => $truckToEdit->status, 'color' => 'slate']) : null;
+            $currentStatusValue = $truckToEdit?->status;
+            $currentStatusValue = $currentStatusValue instanceof \App\Enums\Truck\TruckStatus ? $currentStatusValue->value : $currentStatusValue;
+            $currentStatus = $truckToEdit ? ($statusLabels[$currentStatusValue] ?? ['label' => $currentStatusValue ?? '', 'color' => 'slate']) : null;
             $previousStatusKey = $truckToEdit?->before_breakdown;
             $previousStatus = $previousStatusKey ? ($statusLabels[$previousStatusKey] ?? null) : null;
         @endphp

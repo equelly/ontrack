@@ -1,0 +1,125 @@
+diff --git a/app/Livewire/Traits/Dispatcher/WithTrucks.php b/app/Livewire/Traits/Dispatcher/WithTrucks.php
+index f16a60a..6291d21 100644
+--- a/app/Livewire/Traits/Dispatcher/WithTrucks.php
++++ b/app/Livewire/Traits/Dispatcher/WithTrucks.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Livewire\Traits\Dispatcher;
+ 
++use App\Enums\Truck\TruckStatus;
+ use App\Models\Truck;
+ use App\Services\Demo\SimClock;
+ use Illuminate\Support\Facades\Log;
+@@ -47,13 +48,13 @@ trait WithTrucks
+     public function getFreeTrucksCountProperty(): int
+     {
+         // Доступны для назначения = все кроме breakdown
+-        return $this->trucks->where('status', '!=', 'breakdown')->count();
++        return $this->trucks->where('status', '!=', TruckStatus::Breakdown)->count();
+     }
+ 
+     public function getWorkingTrucksCountProperty(): int
+     {
+         // В работе = все кроме free, completed, breakdown
+-        return $this->trucks->whereNotIn('status', ['free', 'completed', 'breakdown'])->count();
++        return $this->trucks->whereNotIn('status', [TruckStatus::Free, TruckStatus::Completed, TruckStatus::Breakdown])->count();
+     }
+ 
+     /**
+@@ -98,7 +99,7 @@ trait WithTrucks
+     public function getFreeTrucksProperty()
+     {
+         // Грузовики, которым можно назначить маршрут: все кроме breakdown
+-        return $this->trucks->where('status', '!=', 'breakdown');
++        return $this->trucks->where('status', '!=', TruckStatus::Breakdown);
+     }
+ 
+     /**
+@@ -129,7 +130,7 @@ trait WithTrucks
+             return false;
+         }
+ 
+-        $isLoaded = in_array($truck->status, $this->getLoadedTruckStatuses());
++        $isLoaded = in_array($this->truckStatusValue($truck->status), $this->getLoadedTruckStatuses());
+ 
+         return $isLoaded;
+     }
+@@ -149,7 +150,7 @@ trait WithTrucks
+                 ->latest();
+         }])->find($this->selectedTruckId);
+ 
+-        if (!$truck || !in_array($truck->status, $this->getLoadedTruckStatuses())) {
++        if (!$truck || !in_array($this->truckStatusValue($truck->status), $this->getLoadedTruckStatuses())) {
+             return null;
+         }
+ 
+@@ -182,6 +183,14 @@ trait WithTrucks
+         $this->loadData();
+     }
+ 
++    /**
++     * Статус самосвала строкой (enum → value): для строковых сравнений и подстановок
++     */
++    private function truckStatusValue($status): ?string
++    {
++        return $status instanceof TruckStatus ? $status->value : $status;
++    }
++
+     // =========================================
+     // ПРИНУДИТЕЛЬНАЯ СМЕНА СТАТУСА
+     // =========================================
+@@ -210,7 +219,7 @@ trait WithTrucks
+             return;
+         }
+ 
+-        $oldStatus = $truck->status;
++        $oldStatus = $this->truckStatusValue($truck->status);
+ 
+         // Если переводим в свободный - завершаем текущий рейс
+         if ($this->forceStatusNew === 'free') {
+diff --git a/resources/views/livewire/dispatcher/_miners-tab.blade.php b/resources/views/livewire/dispatcher/_miners-tab.blade.php
+index c068f0f..92aab34 100644
+--- a/resources/views/livewire/dispatcher/_miners-tab.blade.php
++++ b/resources/views/livewire/dispatcher/_miners-tab.blade.php
+@@ -20,8 +20,9 @@
+                                     // Считаем грузовики в работе у этого забоя
+                                     $trucksAtMiner = $trucks->filter(function($truck) use ($miner) {
+                                         $trip = $truck->trips->first();
++                                        $statusValue = $truck->status instanceof \App\Enums\Truck\TruckStatus ? $truck->status->value : $truck->status;
+                                         return $trip && $trip->miner_id === $miner->id && 
+-                                               in_array($truck->status, ['to_miner', 'loading', 'waiting_loading']);
++                                               in_array($statusValue, ['to_miner', 'loading', 'waiting_loading']);
+                                     });
+                                     
+                                     // Грузовики в ожидании назначения для разгрузки (нет зоны для породы)
+diff --git a/resources/views/livewire/dispatcher/_trucks-tab.blade.php b/resources/views/livewire/dispatcher/_trucks-tab.blade.php
+index cae9f23..f8364f4 100644
+--- a/resources/views/livewire/dispatcher/_trucks-tab.blade.php
++++ b/resources/views/livewire/dispatcher/_trucks-tab.blade.php
+@@ -43,7 +43,7 @@
+                                     $truckRock = null;
+                                     $truckRockLabel = '';
+                                     if ($trip) {
+-                                        if (in_array($truck->status, ['transporting', 'unloading', 'waiting_unloading']) && $trip->rock) {
++                                        if (in_array($statusValue, ['transporting', 'unloading', 'waiting_unloading']) && $trip->rock) {
+                                             $truckRock = $trip->rock;
+                                             $truckRockLabel = 'Загружена';
+                                         } elseif ($trip->rock_id) {
+@@ -59,7 +59,7 @@
+                                     }
+                                     
+                                     $activePause = null;
+-                                    if (in_array($truck->status, ['delayed', 'breakdown']) && $trip) {
++                                    if (in_array($statusValue, ['delayed', 'breakdown']) && $trip) {
+                                         $activePause = $trip->pauses->first();
+                                     }
+                                 @endphp
+@@ -77,7 +77,7 @@
+                                             </span>
+                                         @endif
+                                         {{-- Для свободных самосвалов без маршрута показываем точную причину --}}
+-                                        @if(in_array($truck->status, ['free', 'completed']))
++                                        @if(in_array($statusValue, ['free', 'completed']))
+                                             @php
+                                                 $truckDiag = $this->truckDiagnostics[$truck->id] ?? null;
+                                             @endphp

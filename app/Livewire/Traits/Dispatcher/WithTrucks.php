@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Traits\Dispatcher;
 
+use App\Enums\Truck\TruckStatus;
 use App\Models\Truck;
 use App\Services\Demo\SimClock;
 use Illuminate\Support\Facades\Log;
@@ -47,13 +48,13 @@ trait WithTrucks
     public function getFreeTrucksCountProperty(): int
     {
         // Доступны для назначения = все кроме breakdown
-        return $this->trucks->where('status', '!=', 'breakdown')->count();
+        return $this->trucks->where('status', '!=', TruckStatus::Breakdown)->count();
     }
 
     public function getWorkingTrucksCountProperty(): int
     {
         // В работе = все кроме free, completed, breakdown
-        return $this->trucks->whereNotIn('status', ['free', 'completed', 'breakdown'])->count();
+        return $this->trucks->whereNotIn('status', [TruckStatus::Free, TruckStatus::Completed, TruckStatus::Breakdown])->count();
     }
 
     /**
@@ -98,7 +99,7 @@ trait WithTrucks
     public function getFreeTrucksProperty()
     {
         // Грузовики, которым можно назначить маршрут: все кроме breakdown
-        return $this->trucks->where('status', '!=', 'breakdown');
+        return $this->trucks->where('status', '!=', TruckStatus::Breakdown);
     }
 
     /**
@@ -129,7 +130,7 @@ trait WithTrucks
             return false;
         }
 
-        $isLoaded = in_array($truck->status, $this->getLoadedTruckStatuses());
+        $isLoaded = in_array($this->truckStatusValue($truck->status), $this->getLoadedTruckStatuses());
 
         return $isLoaded;
     }
@@ -149,7 +150,7 @@ trait WithTrucks
                 ->latest();
         }])->find($this->selectedTruckId);
 
-        if (!$truck || !in_array($truck->status, $this->getLoadedTruckStatuses())) {
+        if (!$truck || !in_array($this->truckStatusValue($truck->status), $this->getLoadedTruckStatuses())) {
             return null;
         }
 
@@ -182,6 +183,14 @@ trait WithTrucks
         $this->loadData();
     }
 
+    /**
+     * Статус самосвала строкой (enum → value): для строковых сравнений и подстановок
+     */
+    private function truckStatusValue($status): ?string
+    {
+        return $status instanceof TruckStatus ? $status->value : $status;
+    }
+
     // =========================================
     // ПРИНУДИТЕЛЬНАЯ СМЕНА СТАТУСА
     // =========================================
@@ -210,7 +219,7 @@ trait WithTrucks
             return;
         }
 
-        $oldStatus = $truck->status;
+        $oldStatus = $this->truckStatusValue($truck->status);
 
         // Если переводим в свободный - завершаем текущий рейс
         if ($this->forceStatusNew === 'free') {

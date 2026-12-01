@@ -17,7 +17,8 @@ trait WithMiners
      */
     public function getMinersProperty()
     {
-        return Miner::with(['rocks', 'currentRock'])->get();
+        // orderBy('id') — детерминированный порядок: строки не «прыгают» при realtime-обновлениях
+        return Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
     }
 
     public function getActiveMinersCountProperty(): int
@@ -63,7 +64,7 @@ trait WithMiners
     public function onMinerProductivityUpdated(array $data): void
     {
         // Обновляем данные о забоях
-        $this->miners = Miner::with(['rocks', 'currentRock'])->get();
+        $this->miners = Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
 
         // Отправляем уведомление
         $minerName = $data['miner_name'] ?? "Забой #{$data['miner_id']}";
