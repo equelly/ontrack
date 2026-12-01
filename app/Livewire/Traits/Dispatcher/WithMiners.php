@@ -89,6 +89,9 @@ trait WithMiners
         if ($miner) {
             $this->editMinerStatusId = $minerId;
             $this->editMinerStatusNew = $miner->status;
+            $this->showMinerWarning = false;
+            $this->minerStatusWarning = null;
+            $this->minerSafetyCheck = null;
         }
     }
 
@@ -99,6 +102,9 @@ trait WithMiners
     {
         $this->editMinerStatusId = null;
         $this->editMinerStatusNew = null;
+        $this->showMinerWarning = false;
+        $this->minerStatusWarning = null;
+        $this->minerSafetyCheck = null;
     }
 
     /**
@@ -116,6 +122,59 @@ trait WithMiners
             return;
         }
 
+        // Остановка активного забоя: сначала проверяем, куда перенаправить самосвалы
+        if (
+            !$this->showMinerWarning
+            && $miner->isWorking()
+            && $this->editMinerStatusNew !== Miner::STATUS_ACTIVE
+        ) {
+            $safetyCheck = app(MinerStatusService::class)->canSafelyStop($miner);
+            if (!($safetyCheck['safe'] ?? true)) {
+                $this->showMinerWarning = true;
+                $this->minerStatusWarning = $safetyCheck['warning'] ?? $safetyCheck['reason'] ?? null;
+                $this->minerSafetyCheck = $safetyCheck;
+                return; // ждём «Всё равно остановить» или «Отменить»
+            }
+        }
+
+        $this->applyMinerStatus($miner);
+    }
+
+    /**
+     * «Всё равно остановить»: применить выбранный статус без проверки последствий
+     */
+    public function forceMinerStatus(): void
+    {
+        $this->showMinerWarning = false;
+        $this->minerStatusWarning = null;
+        $this->minerSafetyCheck = null;
+
+        if (!$this->editMinerStatusId || !$this->editMinerStatusNew) {
+            $this->closeMinerStatusModal();
+            return;
+        }
+
+        $miner = Miner::find($this->editMinerStatusId);
+        if ($miner) {
+            $this->applyMinerStatus($miner);
+        } else {
+            $this->closeMinerStatusModal();
+        }
+    }
+
+    /**
+     * «Отменить» в режиме предупреждения
+     */
+    public function cancelMinerStatusChange(): void
+    {
+        $this->closeMinerStatusModal();
+    }
+
+    /**
+     * Применить смену статуса (переназначение маршрутов, уведомление)
+     */
+    private function applyMinerStatus(Miner $miner): void
+    {
         $oldStatus = $miner->status;
 
         try {

@@ -94,6 +94,9 @@ class MainDispatcherPanel extends Component
     public ?string $forceStatusNew = null;
     public ?int $editMinerStatusId = null;
     public ?string $editMinerStatusNew = null;
+    public bool $showMinerWarning = false;
+    public ?string $minerStatusWarning = null;
+    public ?array $minerSafetyCheck = null;
     public string $pausePeriod = 'shift';
     public array $pauseTypes = [];
     public array $minerPauseTypes = []; // Фильтр по статусам забоев
