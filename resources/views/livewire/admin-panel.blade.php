@@ -4,7 +4,7 @@
     <aside class="w-64 bg-slate-900 text-white fixed top-0 left-0 h-screen z-50 flex flex-col overflow-hidden">
         <div class="p-4 border-b border-slate-700">
             <h1 class="text-lg font-bold uppercase tracking-wider">Администрирование</h1>
-            <p class="text-xs text-slate-400 mt-1">OnTrack — управление системой</p>
+            <p class="text-xs text-slate-400 mt-1">SiMqa — управление системой</p>
         </div>
 
         <nav class="p-2 space-y-1">

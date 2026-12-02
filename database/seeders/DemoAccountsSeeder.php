@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Hash;
 /**
  * Демо-аккаунты для лендинга (блок 5 — интерактивный стенд).
  *
- * 5 аккаунтов с ролями, охватывающими все АРМ системы.
+ * 6 аккаунтов с ролями, охватывающими все АРМ системы.
  * Пароль на все — demo12345. Логин по email (AuthenticatesUsers default).
  *
  * После входа LoginController::redirectTo() раскидывает по панелям:
@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
  *   demo_service    (maintenance_dispatcher)  → /maintenance
  *   demo_driver     (driver)                  → /driver
  *   demo_excavator  (excavator_operator)      → /excavator
+ *   demo_admin      (admin)                   → /admin-panel
  *
  * Сидер идемпотентен (updateOrCreate) — безопасно перезапускать:
  *   php artisan db:seed --class=DemoAccountsSeeder
@@ -54,6 +55,11 @@ class DemoAccountsSeeder extends Seeder
                 'email'    => 'demo_excavator@mine.ru',
                 'position' => User::POSITION_EXCAVATOR_OPERATOR,
             ],
+            [
+                'name'     => 'Демо: Администратор',
+                'email'    => 'demo_admin@mine.ru',
+                'position' => User::POSITION_ADMIN,
+            ],
         ];
 
         foreach ($accounts as $account) {
@@ -69,7 +75,7 @@ class DemoAccountsSeeder extends Seeder
             );
         }
 
-        $this->command->info('✓ Создано/обновлено 5 демо-аккаунтов (пароль: demo12345):');
+        $this->command->info('✓ Создано/обновлено 6 демо-аккаунтов (пароль: demo12345):');
         foreach ($accounts as $a) {
             $this->command->info("  — {$a['email']} ({$a['position']})");
         }

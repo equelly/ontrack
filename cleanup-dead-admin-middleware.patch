@@ -1,0 +1,50 @@
+diff --git a/app/Http/Kernel.php b/app/Http/Kernel.php
+index 833f21a..cdd6e5e 100644
+--- a/app/Http/Kernel.php
++++ b/app/Http/Kernel.php
+@@ -2,7 +2,6 @@
+ 
+ namespace App\Http;
+ 
+-use App\Http\Middleware\AdminPanelMiddleware;
+ use Illuminate\Foundation\Http\Kernel as HttpKernel;
+ 
+ class Kernel extends HttpKernel
+@@ -65,7 +64,6 @@ class Kernel extends HttpKernel
+         'signed' => \App\Http\Middleware\ValidateSignature::class,
+         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
+         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+-        'admin' => AdminPanelMiddleware::class,
+         'roles' => \App\Http\Middleware\CheckUserRoleAndPosition::class,
+     ];
+ }
+diff --git a/app/Http/Middleware/AdminPanelMiddleware.php b/app/Http/Middleware/AdminPanelMiddleware.php
+deleted file mode 100644
+index 7b75aeb..0000000
+--- a/app/Http/Middleware/AdminPanelMiddleware.php
++++ /dev/null
+@@ -1,24 +0,0 @@
+-<?php
+-
+-namespace App\Http\Middleware;
+-
+-use Closure;
+-use Illuminate\Http\Request;
+-use Symfony\Component\HttpFoundation\Response;
+-
+-class AdminPanelMiddleware
+-{
+-    /**
+-     * Handle an incoming request.
+-     *
+-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+-     */
+-    public function handle(Request $request, Closure $next): Response
+-    {
+-     
+-        if(auth()->user()== null || auth()->user()->role != 'admin'){
+-            return redirect()->route('home');
+-        };
+-        return $next($request);
+-    }
+-}
