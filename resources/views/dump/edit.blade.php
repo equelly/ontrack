@@ -1,13 +1,10 @@
-@extends('layouts.app')
-
-@section('title', 'Редактирование зон и пород')
-
 @php
     // Объём вертушки — из system_settings (настраивается в админке).
     $VERTUSHKA = \App\Support\VolumeConverter::vertushkaM3();
 @endphp
 
-@section('content')
+<x-layouts.app title="Редактирование зон и пород">
+
 <div class="row mb-3 mt-4 px-1 px-md-4">
     <div class="col-12">
         <a href="{{ route('dump.index') }}" class="btn-outline-secondary btn-sm">
@@ -155,9 +152,7 @@
 
 <!-- Toast контейнер -->
 <div id="toast-container" class="position-fixed top-0 end-0 p-3" style="z-index: 9999;"></div>
-@endsection
 
-@section('scripts')
 <script>
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 const VERTUSHKA = {{ $VERTUSHKA }}; // 1 вертушка = N м³ (из system_settings)
@@ -341,4 +336,5 @@ function updateCapacity(zoneId) {
     });
 }
 </script>
-@endsection
+
+</x-layouts.app>

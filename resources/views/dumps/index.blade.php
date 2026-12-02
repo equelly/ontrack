@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 @php
     $map = [
        'вскрыша' => 'V',
@@ -314,6 +314,6 @@
         </div>
     </div> 
        
-@endforeach      
+@endforeach
 
-@endsection
+</x-layouts.app>

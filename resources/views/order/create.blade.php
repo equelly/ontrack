@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 <form action="{{route('order.store')}}" method="POST"class="flex justify-center" enctype="multipart/form-data">
     @csrf
 
@@ -118,4 +118,5 @@ function previewImage(event) {
   reader.readAsDataURL(files.item(0));//берем первыи элемент списка объекта FileList
 }
 </script>
-@endsection
+
+</x-layouts.app>

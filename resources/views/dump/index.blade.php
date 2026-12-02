@@ -1,12 +1,9 @@
-@extends('layouts.app')
-
-@section('title', 'Управление отвалами и породами')
-
 @php
     $VERTUSHKA = \App\Support\VolumeConverter::vertushkaM3(); // 1 вертушка = N м³ (из system_settings)
 @endphp
 
-@section('content')
+<x-layouts.app title="Управление отвалами и породами">
+
 <div class="container-fluid px-1 px-md-4 mt-2 mt-md-4">
     <div class="row mb-4">
         <div class="col-12">
@@ -124,4 +121,5 @@
         </div>
     @endif
 </div>
-@endsection
+
+</x-layouts.app>

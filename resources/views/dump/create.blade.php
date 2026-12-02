@@ -1,6 +1,4 @@
-@extends('layouts.app')
-
-@section('content')
+<x-layouts.app>
 
 <!-- Убрали container, row и col. Используем простой блок с max-width и px-0 для мобильных -->
 <div class="w-100 px-0 px-md-4 mt-4 mt-md-4 mx-auto" style="max-width: 960px;">
@@ -66,9 +64,7 @@
         </div>
     </div>
 </div>
-@endsection
 
-@section('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         let zoneIndex = 0;
@@ -138,4 +134,5 @@
 
     });
 </script>
-@endsection
+
+</x-layouts.app>

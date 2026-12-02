@@ -1,6 +1,5 @@
-@extends('layouts.app')
+<x-layouts.app>
 
-@section('content')
 <div class="view" style="background-image: url('dist/img/quarry.jpg'); background-repeat: no-repeat; background-size: cover; background-position: center center;">
             <!-- Mask & flexbox options-->
             
@@ -155,4 +154,4 @@
           </div>
         </main>
 
-@endsection
+</x-layouts.app>

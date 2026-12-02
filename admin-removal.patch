@@ -1,0 +1,1682 @@
+diff --git a/app/Http/Controllers/Admin/Mashine/CreateController.php b/app/Http/Controllers/Admin/Mashine/CreateController.php
+deleted file mode 100644
+index 6c4aa3f..0000000
+--- a/app/Http/Controllers/Admin/Mashine/CreateController.php
++++ /dev/null
+@@ -1,26 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Mashine;
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class CreateController extends BaseController
+-{
+-    public function __invoke(){
+-        $sets = Set::all();
+-        $mashines = Mashine::all();
+-        $orders = Order::all();
+-        $users = User::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-
+-
+-          return view('admin.mashine.create', compact('mashines','cur_orders', 'exc_orders', 'den_orders', 'orders', 'sets', 'users'));
+-        
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Mashine/DestroyController.php b/app/Http/Controllers/Admin/Mashine/DestroyController.php
+deleted file mode 100644
+index a24067d..0000000
+--- a/app/Http/Controllers/Admin/Mashine/DestroyController.php
++++ /dev/null
+@@ -1,18 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Mashine;
+-
+-use App\Models\Mashine;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Order;
+-
+-class DestroyController extends BaseController
+-{
+-    public function __invoke(Mashine $mashine){
+-        //  
+-        
+-          $mashine->delete();
+-        
+-          return redirect()->route('admin.mashine.index');
+-        }
+-}
+diff --git a/app/Http/Controllers/Admin/Mashine/IndexController.php b/app/Http/Controllers/Admin/Mashine/IndexController.php
+deleted file mode 100644
+index 692e2c1..0000000
+--- a/app/Http/Controllers/Admin/Mashine/IndexController.php
++++ /dev/null
+@@ -1,29 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Mashine;
+-
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class IndexController extends BaseController
+-{
+-    public function __invoke(){
+-
+-        
+-      $orders = Order::all();
+-      $sets = Set::all();
+-      $mashines = Mashine::all();
+-      $users = User::all();
+-      $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-      $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-      $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-
+-        
+-        
+-      return view('admin.mashine.index', compact('mashines', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'sets', 'users'));  
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Mashine/StoreController.php b/app/Http/Controllers/Admin/Mashine/StoreController.php
+deleted file mode 100644
+index ad30767..0000000
+--- a/app/Http/Controllers/Admin/Mashine/StoreController.php
++++ /dev/null
+@@ -1,29 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Mashine;
+-
+-
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-
+-
+-
+-class StoreController extends BaseController
+-{
+-    public function __invoke(){
+-
+-      $data = request()->validate([
+-      
+-        'number'=>'string',
+-
+-      ]);
+-      //добавление уникального значения по ключам в массиве первого аргумента метода firstOrCreate()
+-      //-------------------------
+-        Mashine::firstOrCreate ([
+-        'number'=>$data['number']], $data);
+-
+-    
+-      return redirect()->route('admin.order.index');
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/CreateController.php b/app/Http/Controllers/Admin/Order/CreateController.php
+deleted file mode 100644
+index b58063f..0000000
+--- a/app/Http/Controllers/Admin/Order/CreateController.php
++++ /dev/null
+@@ -1,25 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class CreateController extends BaseController
+-{
+-    public function __invoke(){
+-
+-        $sets = Set::all();
+-        $mashines = Mashine::all();
+-        $orders = Order::all();
+-        $users = User::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-          return view('admin.order.create', compact('sets', 'mashines', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'users'));
+-        
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/DestroyController.php b/app/Http/Controllers/Admin/Order/DestroyController.php
+deleted file mode 100644
+index 1b915fb..0000000
+--- a/app/Http/Controllers/Admin/Order/DestroyController.php
++++ /dev/null
+@@ -1,17 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Order;
+-
+-class DestroyController extends BaseController
+-{
+-    public function __invoke(Order $order){
+-        //  
+-        
+-          $order->delete();
+-        
+-          return redirect()->route('admin.order.index');
+-        }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/EditController.php b/app/Http/Controllers/Admin/Order/EditController.php
+deleted file mode 100644
+index 773a2a0..0000000
+--- a/app/Http/Controllers/Admin/Order/EditController.php
++++ /dev/null
+@@ -1,31 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use App\Models\Category;
+-use App\Models\Mashine;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Set;
+-use App\Models\MashineSet;
+-use App\Models\Order;
+-use App\Models\User;
+-
+-
+-
+-class EditController extends BaseController
+-{
+-    public function __invoke(Order $order){
+-        //
+-          $mashines = Mashine::all(); 
+-          $sets = Set::all();
+-          $categories = Category::all();
+-          $mashine_sets = MashineSet::all();
+-          $orders = Order::all();
+-          $users = User::all();
+-          $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-          $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-          $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-      
+-            return view('admin.order.edit', compact('order', 'sets', 'categories', 'mashine_sets', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'mashines', 'users'));
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/IndexController.php b/app/Http/Controllers/Admin/Order/IndexController.php
+deleted file mode 100644
+index 5ad294a..0000000
+--- a/app/Http/Controllers/Admin/Order/IndexController.php
++++ /dev/null
+@@ -1,30 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use App\Http\Requests\Order\FilterRequest;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Set;
+-use App\Models\MashineSet;
+-use App\Models\Order;
+-use App\Models\User;
+-
+-class IndexController extends BaseController
+-{
+-    public function __invoke(FilterRequest $request){
+-
+-        $data = $request->validated();
+-        //dd($data);
+-
+-        $mashines = Mashine::all();
+-        $orders = Order::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-        $sets = Set::all();
+-        $users = User::all();
+-        $mashine_sets = MashineSet::all();
+-      return view('admin.order.index', compact('mashines', 'sets', 'users', 'mashine_sets', 'cur_orders', 'exc_orders', 'den_orders', 'orders'));  
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/ShowByCategoryController.php b/app/Http/Controllers/Admin/Order/ShowByCategoryController.php
+deleted file mode 100644
+index e3edd9f..0000000
+--- a/app/Http/Controllers/Admin/Order/ShowByCategoryController.php
++++ /dev/null
+@@ -1,33 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use App\Models\Category;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\MashineSet;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class ShowByCategoryController extends BaseController
+-{
+-    public function __invoke($id){
+-
+-         $order_cat = Order::where('category_id',$id)->get();
+-         $category = Category::FindOrFail($id);
+-         $mashines = Mashine::all();
+-
+-        $mashines = Mashine::all();
+-        $orders = Order::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-        $sets = Set::all();
+-        $mashine_sets = MashineSet::all();
+-        $users = User::all();
+-     
+-        return view('admin.order.showByCategory', compact('mashines', 'sets', 'mashine_sets', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'order_cat', 'users'));
+-    }
+-
+-}
+diff --git a/app/Http/Controllers/Admin/Order/ShowController.php b/app/Http/Controllers/Admin/Order/ShowController.php
+deleted file mode 100644
+index 625921e..0000000
+--- a/app/Http/Controllers/Admin/Order/ShowController.php
++++ /dev/null
+@@ -1,27 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class ShowController extends BaseController
+-{
+-    public function __invoke(Order $order){
+-    
+-        $order = Order::FindOrFail($order->id);
+-        $mashine_sets = Mashine::find($order->mashine_id);
+-        $orders = Order::all();
+-        $mashines = Mashine::all();
+-        $sets = Set::all();
+-        $users = User::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-     
+-        return view('admin.order.show', compact('order', 'mashine_sets','cur_orders', 'exc_orders', 'den_orders', 'orders', 'mashines', 'sets', 'users'));
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/StoreController.php b/app/Http/Controllers/Admin/Order/StoreController.php
+deleted file mode 100644
+index 627fb70..0000000
+--- a/app/Http/Controllers/Admin/Order/StoreController.php
++++ /dev/null
+@@ -1,62 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-
+-use App\Http\Requests\Order\StoreRequest;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Mashine;
+-use App\Models\Set;
+-use App\Models\MashineSet;
+-use App\Models\Order;
+-use Illuminate\Support\Facades\Storage;
+-
+-
+-class StoreController extends BaseController
+-{
+-    public function __invoke(StoreRequest $request){
+-     
+-        $data = $request->validated();
+-        
+-        //сохраним массив sets  из полученных данных в отдельном массиве $sets для передачи в модель MashineSet и последующей записи в БД табл.mashine_sets
+-        if(!isset($data['sets']) and $data['content']== ''){
+-          $sets = Set::all();
+-          $mashines = Mashine::all();
+-            $error = 'Заполните поле заявки или выберите необходимый пункт в комплектации';
+-            return view('order.create', compact('error', 'sets', 'mashines'));
+-            
+-        }elseif(isset($data['sets'])){
+-          $sets = $data['sets'];
+-            //a из массива $data удалим
+-              unset($data['sets']);
+-              
+-              foreach($sets as $set){
+-                MashineSet::firstOrCreate([
+-                'mashine_id'=>$data['mashine_id'],
+-                'set_id'=>$set
+-                ]);
+-              }
+-        
+-        }
+-        //добавляем изображение (file) в директорию storage/app/public
+-        if(isset($data['image']) && $data['image']!== NULL){
+-          //класс Storage метод put добавит изображение (file) в директорию storage/app/<первый аргумент функции>
+-        $saveImage = Storage::put('public', $data['image']);
+-        //разделим строку по символу "/" и сохраним в БД путь для вывода изображения
+-        $pieces = explode("/", $saveImage);
+-        
+-        $data['image'] = $pieces[1];
+-      }
+-      //добавление уникального значения по ключам в массиве первого аргумента метода firstOrCreate()
+-      //-------------------------
+-      // $order = Order::firstOrCreate ([
+-      //   'content'=>$data['content']], $data);
+-     //-------------------------
+-      
+-           
+-        //добавление без провереки на уникальность
+-      Order::create($data);
+-    
+-      return redirect()->route('admin.order.index');
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Order/UpdateController.php b/app/Http/Controllers/Admin/Order/UpdateController.php
+deleted file mode 100644
+index 5b9b532..0000000
+--- a/app/Http/Controllers/Admin/Order/UpdateController.php
++++ /dev/null
+@@ -1,50 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Order;
+-
+-use App\Http\Requests\Order\UpdateRequest;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\MashineSet;
+-use App\Models\Order;
+-use Illuminate\Support\Facades\DB;
+-use Illuminate\Support\Facades\Storage;
+-
+-
+-class UpdateController extends BaseController
+-{
+-    public function __invoke(UpdateRequest $request, Order $order){
+-
+-    
+- 
+-        $data = $request->validated();
+-          // удалим старые записи из БД 
+-          DB::table('mashine_sets')->where('mashine_id', '=', $order->mashine->id)->delete();
+-     //сохраним массив sets  из полученных данных в отдельном массиве $sets для передачи в модель MashineSet и последующей записи в БД табл.mashine_sets
+-     if(isset($data['sets'])){
+-    
+-      $sets = $data['sets'];
+-        //a из массива $data удалим
+-          unset($data['sets']);  
+-          foreach($sets as $set){
+-            MashineSet::firstOrCreate([
+-            'mashine_id'=>$order->mashine_id,
+-            'set_id'=>$set,
+-    
+-            ]);
+-          }
+-        }
+-           //обновляем изображение (file) в директорию storage/app/public
+-          if(isset($data['image']) && $data['image']!== NULL){
+-            //класс Storage метод put добавит изображение (file) в директорию storage/app/<первый аргумент функции>
+-            $saveImage = Storage::put('public', $data['image']);
+-                //разделим строку по символу "/" и сохраним в БД путь для вывода изображения
+-                $pieces = explode("/", $saveImage);
+-                $data['image'] = $pieces[1];
+-                }
+-
+-          $order->update($data);
+-          
+-    
+-          return redirect()->route('admin.order.index');
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Set/CreateController.php b/app/Http/Controllers/Admin/Set/CreateController.php
+deleted file mode 100644
+index a9cc16a..0000000
+--- a/app/Http/Controllers/Admin/Set/CreateController.php
++++ /dev/null
+@@ -1,25 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Set;
+-
+-use App\Models\Mashine;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class CreateController extends BaseController
+-{
+-    public function __invoke(){
+-        $sets = Set::all();
+-        $orders = Order::all();
+-        $mashines = Mashine::all();
+-        $users = User::all();
+-        $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-        $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-        $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-
+-          return view('admin.set.create', compact('sets','cur_orders', 'exc_orders', 'den_orders', 'orders', 'mashines', 'users'));
+-        
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Set/DestroyController.php b/app/Http/Controllers/Admin/Set/DestroyController.php
+deleted file mode 100644
+index 2736752..0000000
+--- a/app/Http/Controllers/Admin/Set/DestroyController.php
++++ /dev/null
+@@ -1,19 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Set;
+-
+-
+-use App\Models\Set;
+-use Illuminate\Routing\Controller as BaseController;
+-
+-
+-class DestroyController extends BaseController
+-{
+-    public function __invoke(Set $set){
+-        //  
+-        
+-          $set->delete();
+-        
+-          return redirect()->route('admin.set.index');
+-        }
+-}
+diff --git a/app/Http/Controllers/Admin/Set/IndexController.php b/app/Http/Controllers/Admin/Set/IndexController.php
+deleted file mode 100644
+index bedd758..0000000
+--- a/app/Http/Controllers/Admin/Set/IndexController.php
++++ /dev/null
+@@ -1,28 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Set;
+-
+-use App\Models\Mashine;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class IndexController extends BaseController
+-{
+-    public function __invoke(){
+-
+-        
+-      $orders = Order::all();
+-      $mashines = Mashine::all();
+-      $sets = Set::all();
+-      $users = User::all();
+-      $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-      $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-      $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-
+-        
+-        
+-      return view('admin.set.index', compact('sets', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'mashines', 'users'));  
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/Set/StoreController.php b/app/Http/Controllers/Admin/Set/StoreController.php
+deleted file mode 100644
+index d01916c..0000000
+--- a/app/Http/Controllers/Admin/Set/StoreController.php
++++ /dev/null
+@@ -1,27 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\Set;
+-
+-
+-
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Set;
+-
+-class StoreController extends BaseController
+-{
+-    public function __invoke(){
+-
+-      $data = request()->validate([
+-      
+-        'name'=>'string',
+-
+-      ]);
+-      //добавление уникального значения по ключам в массиве первого аргумента метода firstOrCreate()
+-      //-------------------------
+-        Set::firstOrCreate ([
+-        'name'=>$data['name']], $data);
+-
+-    
+-      return redirect()->route('admin.order.index');
+-    }
+-}
+diff --git a/app/Http/Controllers/Admin/User/DestroyController.php b/app/Http/Controllers/Admin/User/DestroyController.php
+deleted file mode 100644
+index 6aacbe0..0000000
+--- a/app/Http/Controllers/Admin/User/DestroyController.php
++++ /dev/null
+@@ -1,20 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\User;
+-
+-
+-use App\Models\Set;
+-use App\Models\User;
+-use Illuminate\Routing\Controller as BaseController;
+-
+-
+-class DestroyController extends BaseController
+-{
+-    public function __invoke(User $user){
+-        //  
+-        
+-          $user->delete();
+-        
+-          return redirect()->route('admin.users.index');
+-        }
+-}
+diff --git a/app/Http/Controllers/Admin/User/IndexController.php b/app/Http/Controllers/Admin/User/IndexController.php
+deleted file mode 100644
+index 4439b2a..0000000
+--- a/app/Http/Controllers/Admin/User/IndexController.php
++++ /dev/null
+@@ -1,27 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Admin\User;
+-
+-use App\Models\Mashine;
+-use Illuminate\Routing\Controller as BaseController;
+-use App\Models\Order;
+-use App\Models\Set;
+-use App\Models\User;
+-
+-class IndexController extends BaseController
+-{
+-    public function __invoke(){
+-
+-        
+-      $orders = Order::all();
+-      $mashines = Mashine::all();
+-      $cur_orders = Order::all()->where('category_id', '=','1')->where('content', '!=', '');
+-      $exc_orders = Order::all()->where('category_id', '=','2')->where('content', '!=', '');
+-      $den_orders = Order::all()->where('category_id', '=','3')->where('content', '!=', '');
+-
+-        $sets = Set::all();
+-        $users = User::all();
+-        
+-      return view('admin.users.index', compact('sets', 'cur_orders', 'exc_orders', 'den_orders', 'orders', 'mashines', 'users'));  
+-    }
+-}
+diff --git a/resources/views/admin/mashine/create.blade.php b/resources/views/admin/mashine/create.blade.php
+deleted file mode 100644
+index ae7811f..0000000
+--- a/resources/views/admin/mashine/create.blade.php
++++ /dev/null
+@@ -1,31 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<form action="{{route('admin.mashine.store')}}" method="POST" class="flex justify-center">
+-    @csrf
+-    
+-    <div class="flex justify-content-center mt-5">
+-    <span class="error" aria-live="polite"></span>
+-        <div class="card shadow mt-10 bg-white rounded">
+-        <div class="row g-0">
+-        <div class="w-100">
+-            <div class="card-body">
+-             <div class="text-red-500"></div> 
+-                <div class="flex justify-between">
+-                  <label for="mashine" class="pt-3 ml-4">Оборудование № </label>
+-                  <input class="focus:outline-none focus:ring focus:border-blue-500 w-30 mr-4" type="text" name="number" id="mashine" placeholder="  вставить"  value="" style="width: 10rem; border-bottom: 2px solid #14B8A6;border-right: 2px solid #14B8A6" autofocus required autocomplete="off">
+-                </div>
+-              
+-              <div class="flex justify-end">
+-                <button style="background-color: rgb(59 130 246 / 0.7);" id = "button_id" type="submit" class="inline-block text-sm px-4 py-2 leading-none border rounded text-white border-teal-400 bg-teal-500 hover:text-teal-500 hover:bg-white mt-4 lg:mt-0 callout mb-1 w-90">добавить</button>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-        </div>
+-      </div>
+-    </div>
+-                    
+-</form> 
+-
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/mashine/index.blade.php b/resources/views/admin/mashine/index.blade.php
+deleted file mode 100644
+index 87954db..0000000
+--- a/resources/views/admin/mashine/index.blade.php
++++ /dev/null
+@@ -1,32 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<div class="mt-4 flex justify-content-center p-2 bg-gray-200 "  style="border-bottom: 2px solid #14B8A6; font-size: 1.2rem">
+-<h4  class="flex justify-content-end p-2" style="width: 40rem">Количество единиц оборудования:  {{count($mashines)}}</h4>
+-</div>    
+-@foreach($mashines as $mashine) 
+-<div class="flex justify-content-center mt-1">
+-    <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-        
+-            
+-                <div class="card-body p-2">    
+-                    <div class="flex justify-content-between">
+-                        <strong class="mt-2">ЭКГ№{{$mashine->number}}</strong>
+-                            <form action="{{route('admin.mashine.delete', $mashine->id)}}" method="POST"> 
+-                            @csrf
+-                             @method('DELETE')
+-                            <button type="submit" class="btn" data-bs-dismiss="toast" aria-label="Close">удалить</button>
+-                            </form>
+-                    </div> 
+-                </div>
+-            
+-        
+-    </div>
+-</div>
+-
+-
+-                     
+-    
+-                                                      
+-    @endforeach      
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/order/create.blade.php b/resources/views/admin/order/create.blade.php
+deleted file mode 100644
+index 1ccf0e6..0000000
+--- a/resources/views/admin/order/create.blade.php
++++ /dev/null
+@@ -1,64 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<form action="{{route('admin.order.store')}}" method="POST" enctype="multipart/form-data">
+-    @csrf
+-
+-    <!-- добавление id пользователя поле 'user_id_req' -->
+-    <input type="hidden" name="user_id_req" value="{{(auth()->user()->id)}}">
+-    <input type="hidden" name="category_id" value="1">
+-    
+-    
+-    <div class="flex justify-content-center mt-5">
+-    <span class="error" aria-live="polite"></span>
+-        <div class="card shadow mt-10 p-2 bg-white rounded">
+-        <div class="row g-0">
+-          <div class="col-md-6 mr-3">
+-             <div class="text-red-500"></div> 
+-                <div class="flex justify-end mb-2">
+-                  <label class="pt-2" for="mashine_id">ЭКГ№:</label>
+-                    <div class="form-group ml-4">
+-                        <select class = "form-control" name = "mashine_id" id="mashine" required 	autofocus>
+-                         <option></option>
+-                           @foreach($mashines as $mashine)
+-                          <option value="{{$mashine->id}}">{{$mashine->number}}</option>
+-                          @endforeach
+-                        </select>
+-                    </div>
+-                </div>  
+-                <hr>  
+-                <label for="content_id"> заявка на выполнение работ,<br>доставку ТМЦ:</label><br>
+-                  <textarea class="w-100 focus:outline-none focus:ring focus:border-blue-500" rows="7" name="content" id="content_id" class="border m-3" style="border-bottom: 2px solid #14B8A6; border-right: 2px solid #14B8A6;font-size: 1rem" placeholder="{{(isset($error)) ? $error : 'Текст заявки...'}}"></textarea><br>
+-                  <div class="flex justify-between"> 
+-                  <label for="foto" class="pt-3">фото</label>
+-                  <input class="focus:outline-none focus:ring focus:border-blue-500 mt-3 w-30" type="file" name="image" id="foto" placeholder="вставить"  value="" style="width: 10rem; border-bottom: 2px solid #14B8A6;border-right: 2px solid #14B8A6">
+-                  </div>
+-          </div>
+-                  <div class="col-md-5 complect">
+-                    <i><h4><label for="sets">комплектация</label></h4></i><hr>
+-                      <div class="form-check">
+-                       
+-                          @foreach($sets as $set)
+-                         <p style="font-size: 1rem;"><label class="form-check-label hover:text-cyan-400" for="{{$set->id}}">
+-                          <input class="form-check-input checked:bg-cyan-300 hover:border-cyan-300" type="checkbox" name = "sets[]" value="{{$set->id}}" id="{{$set->id}}">
+-                          
+-                           {{$set->name}}
+-                          </label></p>
+-                         
+-                          @endforeach
+-                        </select>
+-                      </div>
+-                  </div>
+-                <div class="flex justify-end">
+-                  <button style="background-color: rgb(59 130 246 / 0.7);" id = "button_id" type="submit" class="inline-block text-sm px-4 py-2 leading-none border rounded text-white border-teal-400 bg-teal-500 hover:text-teal-500 hover:bg-white mt-4 lg:mt-0 callout mb-1 w-90">отправить</button>
+-                </div>
+-            </div>
+-          </div>
+-          
+-            
+-        </div>
+-        
+-    </div> 
+-</form> 
+-
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/order/edit.blade.php b/resources/views/admin/order/edit.blade.php
+deleted file mode 100644
+index e00690d..0000000
+--- a/resources/views/admin/order/edit.blade.php
++++ /dev/null
+@@ -1,75 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<form action="{{route('admin.order.update', $order->id)}}" method="POST" class="flex justify-center" enctype="multipart/form-data">
+-    @csrf
+-    @method('patch')
+-     <!-- добавим скрытое поле input для передачи в базу id пользавателя, который внес изменения -->
+-     <input type="hidden" name="user_exec" value="{{(auth()->user()->id)}}">
+-    <div class="flex justify-content-center mt-1">
+-
+-<div class="card shadow p-2 m-3 bg-white rounded">
+-  <div class="row g-0">
+-    <div class="col-md-6 mr-3">
+-      
+-        <div class="flex justify-between">
+-          <div class=""><small class="text-muted">от {{$order->created_at}}</small></div>
+-          <div>
+-            <select class = "form-control" name = "category_id" id="category">
+-              <option>{{$order->category->title}}</option>
+-              @foreach($categories as $category)
+-              <option value="{{$category->id}}"{{$order->category->id != $category->id ? '' : 'selected'}}>{{$category->title}}</option>
+-              @endforeach
+-            </select>
+-          </div>
+-        </div>
+-      
+-    
+-     
+-        
+-          <div class="flex justify-end">
+-            <div class="mr-3"><label class="pt-3" for="mashine_id">ЭКГ№: </label></div>
+-            <div><input class="border-blue-500 focus:outline-none focus:ring focus:border-blue-500 mt-3 w-20" style="width: 5rem; float: right; border-bottom: 2px solid #14B8A6;  border-right: 2px solid #14B8A6" type="text" name="machine_id" id="mashine_id" value="{{$order->mashine->number}}" readonly></div>
+-          </div>  
+-        <hr>  
+-          <label for="content_id"> заявка на выполнение работ,<br>доставку ТМЦ:</label><hr>
+-            <textarea class="w-100 focus:outline-none focus:ring focus:border-blue-500" rows="7" name="content" id="content_id" class="border m-3" style="border-bottom: 2px solid #14B8A6; border-right: 2px solid #14B8A6;" >{{$order->content}}</textarea><br>
+-            <div class="flex justify-between">  
+-              <label for="foto" class="pt-3">фото</label>
+-              <input class="focus:outline-none focus:ring focus:border-blue-500 mt-3 w-30" type="file" name="image" id="foto" placeholder="вставить"  value="{{$order->image}}"style="width: 10rem; border-bottom: 2px solid #14B8A6;border-right: 2px solid #14B8A6">
+-            </div>
+-        </div> 
+-        <div class="col-md-5 complect bg-gray-200 ml|mr-2">
+-            <i><h4><label for="sets">комплектация</label></h4></i><hr>
+-            <div class="form-check">
+-                
+-                @foreach($sets as $set)   
+-                <p  style="font-size: 1rem;"><label class="form-check-label hover:font-cyan-300  hover:text-blue-400" for="{{$set->id}}">
+-                    <input class="form-check-input checked:bg-cyan-300 hover:border-blue-300" type="checkbox" name = "sets[]" value="{{$set->id}}" id="{{$set->id}}" 
+-                    @foreach($mashine_sets as $mashine_set)
+-                    @if ($set ->id == $mashine_set->set_id and $mashine_set->mashine_id == $order->mashine->id)
+-                    {{'checked'}}
+-                    @endif
+-                    @endforeach
+-                      >
+-                      {{$set->name}}
+-                  </label>
+-                </p>
+-                @endforeach
+-              
+-            </div>
+-        </div>
+-        
+-        
+-        <div class="flex justify-end">
+-          <button type="submit" style="background-color: rgb(59 130 246 / 0.7);" class="inline-block text-sm px-4 py-2 leading-none border rounded text-white border-teal-400 hover:text-teal-500 hover:bg-cyan-300 mt-4 lg:mt-0 callout mb-1 w-90">обновить</button>
+-        </div>
+-    
+-  
+-</div>
+-  
+-    
+-</div>
+-</div>
+-</div> 
+-</form> 
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/order/index.blade.php b/resources/views/admin/order/index.blade.php
+deleted file mode 100644
+index 54d8ead..0000000
+--- a/resources/views/admin/order/index.blade.php
++++ /dev/null
+@@ -1,43 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<!-- вставляем переменные фрагменты -->
+-
+-@foreach($mashines as $mashine) 
+-<div class="flex justify-content-center mt-1">
+-        <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-                <div class="row g-0">
+-                    <div class="col-md-8">
+-                        <div class="card-body">
+-                            <div class="flex justify-content-between">
+-                           
+-                             
+-                            <a href="{{route('admin.order.create')}}">    
+-                            <h5 class="card-title "><strong>ЭКГ№{{$mashine->number}}</strong></h5></a>
+-                             </div> <br><hr>      
+-                                    @foreach($mashine->orders as $order)
+-                                    
+-                                        @if($order->category_id==1 and $order->content != '')
+-                                        <small class="text-muted">от {{$order->created_at}}</small>
+-                                        <p class="card-text">{{$order->content}}</p>
+-                                        
+-                                        <a href="{{route('admin.order.show', $order->id)}}"><small class="text-muted">подробнее ></small></a><hr>
+-                                        @endif
+-                                    @endforeach
+-                              
+-                        </div>
+-                    </div>
+-                    <div class="col-md-4 complect">
+-                    <i><h4>комплектация</h4></i><hr>
+-                            <ul> 
+-                            @foreach($mashine->sets as $set)
+-                               
+-                            <li>-{{$set->name}}</li>
+-                            
+-                            @endforeach
+-                            </ul>
+-                    </div>
+-                </div>
+-        </div>
+-    </div>       
+-    @endforeach 
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/order/show.blade.php b/resources/views/admin/order/show.blade.php
+deleted file mode 100644
+index 8babde9..0000000
+--- a/resources/views/admin/order/show.blade.php
++++ /dev/null
+@@ -1,49 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-    <div class="flex justify-content-center mt-1">
+-
+-        <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-        <div class="flex justify-content-between">
+-            <p class="card-text"><small class="text-muted">{{$order->cteated_at}}</small></p>
+-            <form action="{{route('order.destroy', $order->id)}}" method="POST">
+-                @csrf
+-                @method('delete')
+-            <button type="submit" class="card-text"><small class="text-muted">удалить</small></button>
+-            </form>
+-        </div>
+-        <div class="row g-0">
+-            <div class="col-md-8">
+-                <div class="card-body">
+-                    <div class="flex justify-content-between mt-1">
+-                        <h5 class="card-title">ЭКГ№{{$order->mashine->number}}</h5><a href="{{route('admin.order.edit', $order->id)}}"><small class="text-muted">обработать ></small></a>
+-                    </div>  
+-                    <hr>
+-                    <small class="text-muted">Добавлена: {{$order->dateAsCarbon->diffForHumans()}}</small><br>
+-                    
+-                    <small class="text-muted">автор: {{$order->user->name}}</small><hr>
+-                    @if(isset($order->userExec->name) && $order->userExec->name != '')
+-                        <small class="text-muted">изменено: {{$order->updated_at->diffForHumans()}}</small><br>
+-                        <small class="text-muted">пользователем: {{$order->userExec->name}}</small><hr>
+-                    @endif
+-                        <p class="card-text">{{$order->content}}</p>
+-                </div>
+-                </div>
+-                <div class="col-md-4 complect">
+-                    <i><h4>комплектация</h4></i><hr>
+-                
+-                    @foreach($mashine_sets->sets as $set)
+-                    
+-                        <p>{{$set->name}}</p>
+-                    @endforeach
+-                </div>
+-                @if ($order->image !== NULL)
+-                <div class="flex justify-content-center mt-4">
+-                    <img src="{{asset('storage/'.$order->image)}}" alt='some photo...' ">
+-                </div>
+-                @endif
+-
+-                
+-        </div>
+-        </div>
+-    </div> 
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/order/showByCategory.blade.php b/resources/views/admin/order/showByCategory.blade.php
+deleted file mode 100644
+index 92e1180..0000000
+--- a/resources/views/admin/order/showByCategory.blade.php
++++ /dev/null
+@@ -1,41 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-
+-
+-    @foreach($order_cat as $order)
+-    <div class="flex justify-content-center mt-1">
+-        <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-            <div class="flex justify-content-between">
+-                <p class="card-text"><small class="text-muted">{{$order->created_at}}</small></p>
+-                <form action="{{route('order.destroy', $order->id)}}" method="POST">
+-                    @csrf
+-                    @method('delete')
+-                <button type="submit" class="card-text"><small class="text-muted">удалить</small></button>
+-                </form>
+-            </div>
+-            <div class="row g-0">
+-                <div class="col-md-8">
+-                    <div class="card-body">
+-                        <div class="flex justify-content-between mt-1">
+-                            <h5 class="card-title">ЭКГ№{{$order->mashine->number}}</h5><a href="{{route('admin.order.edit', $order->id)}}"><small class="text-muted">обработать ></small></a>
+-                        </div>  
+-                        <hr>  
+-                        <small class="text-muted">Добавлена: {{$order->created_at}}</small>
+-                            <p class="card-text">{{$order->content}}</p>
+-                    </div>
+-                </div>
+-                <div class="col-md-4 complect">
+-                    <i><h4>комплектация</h4></i><hr>
+-                    <ul> 
+-                        @foreach($order->mashine->sets as $set)
+-                            <li>-{{$set->name}}</li>
+-                        @endforeach
+-                    </ul>
+-                </div>
+-                    
+-            </div>
+-        </div>
+-    </div>
+-    @endforeach
+-     
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/set/create.blade.php b/resources/views/admin/set/create.blade.php
+deleted file mode 100644
+index 6ea0fe3..0000000
+--- a/resources/views/admin/set/create.blade.php
++++ /dev/null
+@@ -1,31 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<form action="{{route('admin.set.store')}}" method="POST" class="flex justify-center">
+-    @csrf
+-    
+-    <div class="flex justify-content-center mt-5">
+-    <span class="error" aria-live="polite"></span>
+-        <div class="card shadow mt-10 bg-white rounded">
+-        <div class="row g-0">
+-        <div class="w-100">
+-            <div class="card-body">
+-             <div class="text-red-500"></div> 
+-                <div class="flex justify-between">
+-                  <label for="set" class="pt-3 ml-4">Наименование позиции</label>
+-                  <input class="focus:outline-none focus:ring focus:border-blue-500 w-30 mr-4" type="text" name="name" id="set" placeholder="   вставить"  value="" style="width: 20rem; border-bottom: 2px solid #14B8A6;border-right: 2px solid #14B8A6" autofocus required autocomplete="off">
+-                </div>
+-              
+-              <div class="flex justify-end">
+-                <button style="background-color: rgb(59 130 246 / 0.7);" id = "button_id" type="submit" class="inline-block text-sm px-4 py-2 leading-none border rounded text-white border-teal-400 bg-teal-500 hover:text-teal-500 hover:bg-white mt-4 lg:mt-0 callout mb-1 w-90">добавить</button>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-        </div>
+-      </div>
+-    </div>
+-                    
+-</form> 
+-
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/set/index.blade.php b/resources/views/admin/set/index.blade.php
+deleted file mode 100644
+index e759849..0000000
+--- a/resources/views/admin/set/index.blade.php
++++ /dev/null
+@@ -1,32 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<div class="mt-4 flex justify-content-center p-2 bg-gray-200 "  style="border-bottom: 2px solid #14B8A6; font-size: 1.2rem">
+-<h4  class="flex justify-content-end p-2" style="width: 40rem">Количество позиций комплектации:  {{count($sets)}}</h4>
+-</div>    
+-@foreach($sets as $set) 
+-<div class="flex justify-content-center mt-1">
+-    <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-        
+-            
+-                <div class="card-body p-2">    
+-                    <div class="flex justify-content-between">
+-                        <strong class="mt-2">{{$set->name}}</strong>
+-                            <form action="{{route('admin.set.delete', $set->id)}}" method="POST"> 
+-                            @csrf
+-                             @method('DELETE')
+-                            <button type="submit" class="btn" data-bs-dismiss="toast" aria-label="Close">удалить</button>
+-                            </form>
+-                    </div> 
+-                </div>
+-            
+-        
+-    </div>
+-</div>
+-
+-
+-                     
+-    
+-                                                      
+-    @endforeach      
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/admin/users/index.blade.php b/resources/views/admin/users/index.blade.php
+deleted file mode 100644
+index 98aa000..0000000
+--- a/resources/views/admin/users/index.blade.php
++++ /dev/null
+@@ -1,32 +0,0 @@
+-@extends('layouts.admin')
+-@section('content')
+-<div class="mt-4 flex justify-content-center p-2 bg-gray-200 "  style="border-bottom: 2px solid #14B8A6; font-size: 1.2rem">
+-<h4  class="flex justify-content-end p-2" style="width: 40rem">Количество пользователей:  {{count($users)}}</h4>
+-</div>    
+-@foreach($users as $user) 
+-<div class="flex justify-content-center mt-1">
+-    <div class="card shadow p-3 m-3 bg-white rounded" style="width: 40rem">
+-        
+-            
+-                <div class="card-body p-2">    
+-                    <div class="flex justify-content-between">
+-                        <strong class="mt-2">{{$user->name}}<br><i> категория персонала: {{$user->role}}</i></strong>
+-                            <form action="{{route('admin.users.delete', $user->id)}}" method="POST"> 
+-                            @csrf
+-                             @method('DELETE')
+-                            <button type="submit" class="btn" data-bs-dismiss="toast" aria-label="Close">удалить</button>
+-                            </form>
+-                    </div> 
+-                </div>
+-            
+-        
+-    </div>
+-</div>
+-
+-
+-                     
+-    
+-                                                      
+-    @endforeach      
+-
+-@endsection
+\ No newline at end of file
+diff --git a/resources/views/layouts/app.blade.php b/resources/views/layouts/app.blade.php
+deleted file mode 100644
+index 08c17fc..0000000
+--- a/resources/views/layouts/app.blade.php
++++ /dev/null
+@@ -1,468 +0,0 @@
+-<!DOCTYPE html>
+-<html lang="ru">
+-<head>
+-  <meta charset="UTF-8">
+-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+-  <link rel="stylesheet" href="{{ asset('plugins/bootstrap/css/bootstrap.min.css') }}">
+-  <meta http-equiv="x-ua-compatible" content="ie=edge">
+-  <title>SiMqa</title>
+-  
+-  <!-- Font Awesome (локально, plugins/fontawesome-free 5.15.4) -->
+-  <link rel="stylesheet" href="{{ asset('plugins/fontawesome-free/css/all.min.css') }}">
+-  <!-- Roboto (локально, fonts/roboto — cyrillic+latin × 4 веса, для закрытого контура) -->
+-  <link rel="stylesheet" href="{{ asset('fonts/roboto/roboto.css') }}">
+-   @vite(['resources/js/app.js', 'resources/css/app.css'])
+-  @livewireStyles
+-  <meta name="csrf-token" content="{{ csrf_token() }}">
+-</head>
+-<body @class(['mt-5' => !($hideNav ?? false)])>
+-        <!-- Глобальный контейнер для toast уведомлений (вне Livewire компонентов) -->
+-        <div id="global-toast-container" class="position-fixed top-0 end-0 p-3" style="z-index: 100000;"></div>
+-
+-        {{-- Модалка входа при истечении сессии (419 Page Expired) --}}
+-        @include('includes.session-guard-modal')
+-        
+-        @if(!isset($hideNav))
+-        <header>
+-        <!-- Navbar -->
+-        <nav class="navbar navbar-dark fixed-top scrolling-navbar">
+-          <div class="container">
+-            <a class="navbar-brand" href="/">
+-              <strong>SMQ</strong>
+-            </a>
+-           
+-              <ul class="navbar-nav ms-auto">
+-                  <li style="color: #ffffff;">
+-                      @if(isset(Auth::user()->name)) 
+-                        {{Auth::user()->name}}
+-                       @else <a class="nav-link mt-2" href="{{route('register')}}">{{ __('Регистрация') }}</a>
+-                       @endif
+-                  </li>      
+-              </ul>
+-              <button class="navbar-toggler m-1" type="button" data-toggle="collapse" data-target="#navbarSupportedContent-7" aria-controls="navbarSupportedContent-7" aria-expanded="false" aria-label="Toggle navigation">
+-              menu
+-              </button>
+-            <div class="collapse navbar-collapse" id="navbarSupportedContent-7">
+-              <ul class="flex justify-around m-2 navbar-nav mr-auto ">
+-                <li class="nav-item active mt-2">
+-                @if(!(auth()->user()) and Route::has('login'))
+-                    
+-                        
+-                            <a class="nav-link  hover:bg-violet-400" href="{{ route('login') }}">{{ __('Вход в систему') }}</a>
+-                      
+-                    @endif
+-                </li>
+-                
+-                @if((auth()->user() !== null))  
+-                <li class="nav-item active">
+-                <form action="{{ route('logout') }}" method="POST">    
+-                    @csrf
+-                    <input class="nav-link hover:bg-violet-400" type="submit" value="{{ __('Выйти') }}">  
+-                </form>
+-                </li>
+-                @if(auth()->user())
+-                <li class="nav-item active">
+-                    @php
+-                        $position = auth()->user()->position ?? null;
+-                        $redirectRoute = '/home';
+-                        if ($position === 'driver') $redirectRoute = route('driver.panel');
+-                        elseif ($position === 'dispatcher'|| auth()->user()->role === 'admin') $redirectRoute = route('dispatcher.index');
+-                        elseif ($position === 'excavator_operator') $redirectRoute = route('excavator.index');
+-                        elseif ($position === 'master') $redirectRoute = '/master';
+-                    @endphp
+-                    <a href="{{ $redirectRoute }}" class="nav-link hover:bg-violet-400">В рабочую панель</a>
+-                </li>
+-                @endif
+-              </ul> 
+-              <ul  class="flex justify-around m-2 navbar-nav mr-auto ">
+-              <li class="nav-item ml-3">
+-                  <a href="{{route('order.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      К заявкам
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('order.create')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Сформировать заявку
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('order.search')}}" class="nav-link  hover:bg-sky-600/50 pl-2">
+-                      Поиск 
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('miners.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Забои 
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('rocks.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Породы 
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('dump.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Перегрузки 
+-                  </a></li>
+-              <li class="nav-item item ml-3">
+-                  <a href="{{route('distribution.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Грузопотоки
+-                  </a></li>
+-              
+-                  @if(auth()->user()->role == 'admin')
+-              <li class="nav-item item ml-3">   
+-                  
+-                  <a href="{{route('admin.order.index')}}" class="nav-link hover:bg-sky-600/50 pl-2">
+-                      Admin 
+-                  </a></li>
+-                  @endif
+-                  @endif
+-              
+-              </ul>
+-            </div>
+-          </div>
+-        </nav>
+-        <!-- Navbar -->
+-        @endif
+-<br>
+-    @if(session('success'))
+-        <div class="alert alert-success alert-dismissible fade show mt-4" role="alert">
+-            {{ session('success') }}
+-            <button type="button" class="btn-close" data-dismiss="alert"></button>
+-        </div>
+-    @endif
+-                    @yield('content')
+-{{-- jQuery (локально, plugins/jquery 3.6.0 slim) --}}
+-<script src="{{ asset('plugins/jquery/jquery.slim.min.js') }}"></script>
+-{{-- Bootstrap JS (локально, plugins/bootstrap 4.6.1 bundle — Popper уже внутри) --}}
+-<script src="{{ asset('plugins/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+-{{-- Chart.js v4.4.0 (локально) — графики аналитики dispatcher-панели.
+-     Обычный (blocking) script в body — выполняется во время парсинга, ДО
+-     deferred app.js (Vite: Livewire+Alpine), поэтому window.Chart готов
+-     к моменту alpine:init. Тот же asset, что в components/layouts/app.blade.php. --}}
+-<script src="{{ asset('plugins/chart.js/chart.umd.min.js') }}"></script>
+-<script>
+-// ✅ ФУНКЦИЯ ПЕРЕКЛЮЧЕНИЯ РЕЖИМА
+-
+-function updateFilters(param, value) {
+-    const urlParams = new URLSearchParams(window.location.search);
+-
+-    // Обновляем нужный параметр
+-    if (value === null || value === undefined || value === '') {
+-        urlParams.delete(param);
+-    } else {
+-        urlParams.set(param, value);
+-    }
+-
+-    // Обновляем значения mode и active_zones_only из элементов формы, если есть
+-    const select = document.getElementById('sort-mode');
+-    if (select && param!== 'mode') {
+-        urlParams.set('mode', select.value);
+-    }
+-
+-    const radios = document.querySelectorAll('input[name="active_zones_only"]');
+-    if (radios.length > 0 && param!== 'active_zones_only') {
+-        radios.forEach(radio => {
+-            if (radio.checked) {
+-                if (radio.value === '0') {
+-                    urlParams.delete('active_zones_only'); // удалить если выбрано "все дампы"
+-                } else {
+-                    urlParams.set('active_zones_only', radio.value);
+-                }
+-            }
+-        });
+-    }
+-
+-    const newUrl = window.location.pathname + '?' + urlParams.toString();
+-    window.location.href = newUrl;
+-}
+-
+-// Используем эту функцию для select
+-function changeSortMode() {
+-    const select = document.getElementById('sort-mode');
+-    updateFilters('mode', select.value);
+-}
+-
+-// Используем эту функцию для radio buttons
+-function changeActiveZones() {
+-    const radios = document.querySelectorAll('input[name="active_zones_only"]');
+-    radios.forEach(radio => {
+-        if (radio.checked) {
+-            if (radio.value === '0') {
+-                updateFilters('active_zones_only', null);
+-            } else {
+-                updateFilters('active_zones_only', radio.value);
+-            }
+-        }
+-    });
+-}
+-
+-// Инициализация select при загрузке страницы
+-document.addEventListener('DOMContentLoaded', function() {
+-    const urlParams = new URLSearchParams(window.location.search);
+-    const currentMode = urlParams.get('mode') || 'balance';
+-    const select = document.getElementById('sort-mode');
+-    if (select) {
+-        select.value = currentMode;
+-    }
+-});
+-// ✅ ЦВЕТА ДЛЯ РЕЖИМОВ
+-function getModeColor(mode) {
+-    const colors = {
+-        'balance': '#e3f2fd',    // ← Голубой
+-        'volume': '#e8f5e8',     // ← Зелёный
+-        'distance': '#fff3e0'    // ← Оранжевый
+-    };
+-    return colors[mode] || '#f3e5f5';
+-}
+-
+-// ✅ ЛОАДИНГ (опционально)
+-function showLoading() {
+-    const select = document.getElementById('sort-mode');
+-    const originalText = select.innerHTML;
+-    select.innerHTML = '<option>⏳ Загрузка...</option>';
+-    setTimeout(() => {
+-        select.innerHTML = originalText;
+-    }, 500);
+-}
+- document.addEventListener('DOMContentLoaded', () => {
+-  // Получаем все input с id, начинающимся на "slider_"
+-  document.querySelectorAll('input[id^="slider_"]').forEach(input => {
+-    input.addEventListener('input', function() {
+-        const max = 30;
+-        let value = Number(this.value);
+-        if (value > max) {
+-        alert(`Максимальное значение — ${max}. Значение будет установлено в ${max}.`);
+-        value = max;
+-        this.value = max;
+-        } else if (value < 0) {
+-        value = 0;
+-        this.value = 0;
+-        }
+-        
+-      const zoneId = this.id.split('_'); // получаем id зоны slider из полученного массива (второй элемент с индексом 1) 
+-       
+-                   
+-      const span = document.getElementById(`value_${zoneId[1]}`); 
+-      if(span) {
+-          const value = Number(this.value);
+-          span.style.width = (value * 0.1) + 'rem'; // длина столбика
+-        //span.textContent = this.value;                     // обновляем значение span рядом
+-      }
+-    });
+-  });
+-//checkbox active в работе / не в работе
+-
+-        const checkbox = document.getElementById('active');
+-        const textSpan = document.getElementById('activeText');
+-
+-        // Функция для обновления текста
+-        function updateLabel() {
+-            if (!checkbox) return;
+-            if (checkbox.checked) {
+-                textSpan.textContent = 'в работе';
+-                textSpan.classList.remove('text-muted');
+-                textSpan.classList.add('text-success');
+-            } else {
+-                textSpan.textContent = 'не в работе';
+-                textSpan.classList.remove('text-success');
+-                textSpan.classList.add('text-muted');
+-            }
+-        }
+-
+-        // Обновляем при загрузке
+-        updateLabel();
+-        if (!checkbox) return; // если элемента нет — просто выходим
+-        // Обновляем при клике
+-        checkbox.addEventListener('change', updateLabel);
+-        
+- });
+-document.addEventListener('DOMContentLoaded', function() {
+-    // ✅ НАЙДЁМ ВСЕ INPUT'Ы ОБЪЁМА ЗОН
+-    let volumeInputs = document.querySelectorAll('input[name*="][volume]"]');
+-
+-    volumeInputs.forEach(function(input) {
+-        // ✅ ПРИ ФОКУСЕ - ОЧИЩАЕМ VALUE!
+-        input.addEventListener('focus', function() {
+-            // Сохраняем позицию курсора (если нужно)
+-            let cursorPos = this.selectionStart;
+-
+-            // ✅ ОЧИЩАЕМ СТАРОЕ ЗНАЧЕНИЕ
+-            this.value = '';
+-
+-            // Возвращаем курсор в начало
+-            this.setSelectionRange(0, 0);
+-        });
+-
+-        // ✅ ПРИ КЛИКЕ (если фокус через клик)
+-        input.addEventListener('click', function() {
+-            // Если значение не пустое - очищаем
+-            if (this.value && this.value!== '') {
+-                this.value = '';
+-            }
+-        });
+-
+-        // ✅ ОПЦИОНАЛЬНО: ПРОВЕРКА НА ПУСТОЕ ПОЛЕ ПРИ ПОТЕРЕ ФОКУСА
+-        input.addEventListener('blur', function() {
+-            // Если поле пустое после редактирования - можно оставить пустым или восстановить
+-            if (!this.value || this.value === '') {
+-                // this.value = '0'; // или оставить пустым для обязательной проверки
+-            }
+-        });
+-    });
+-
+-});
+-
+-
+-// добавление новых зон
+-$(document).ready(function() {
+-    window.zoneCounter = window.zoneCounter || 0;
+-
+-    $('#add-zone').click(function() {
+-
+-        let template = $('.zone-template').first();
+-        if (template.length === 0) {
+-            
+-            return;
+-        }
+-
+-        // ✅ КЛОНИРУЕМ
+-        let cloned = template.clone();
+-        cloned.removeClass('d-none zone-template').addClass('new-zone');
+-        cloned.show();
+-
+-        // ✅ ПРАВИЛЬНЫЕ ИМЕНА ДЛЯ НОВЫХ ЗОН
+-        let index = window.zoneCounter;
+-
+-        // Название зоны
+-        cloned.find('.zone-name').attr('name', `zones[new_${index}][name_zone]`);
+-        cloned.find('.zone-name').attr('id', `zone_id_new_${index}`);
+-
+-        // Объем
+-        cloned.find('.zone-volume').attr('name', `zones[new_${index}][volume]`);
+-        cloned.find('.zone-volume').attr('id', `slider_new_${index}`);
+-
+-        // Порода (один select)
+-        cloned.find('.zone-rocks').attr('name', `zones[new_${index}][rocks][]`);
+-
+-        // Доставка
+-        cloned.find('.zone-delivery').attr('name', `zones[new_${index}][delivery]`);
+-
+-        // Лоадер
+-        cloned.find('.zone-loader').attr('value', `new_${index}`);
+-
+-        // ✅ ОЧИЩАЕМ ПОЛЯ
+-        cloned.find('.zone-name').val('');
+-        cloned.find('.zone-volume').val('0');
+-        cloned.find('.zone-rocks option:first').prop('selected', true);
+-        cloned.find('.zone-delivery').prop('checked', false);
+-        cloned.find('.zone-loader').prop('checked', false);
+-
+-        // ✅ ДОБАВЛЯЕМ В КОНЕЦ
+-        $('tbody').append(cloned);
+-
+-        window.zoneCounter++;
+-
+-        
+-    }); 
+-});
+-// удаление зон 
+-function markZoneForDeletion(zoneId) {
+-    // Добавляем скрытое поле для удаления
+-    const form = document.getElementById('dump-edit-form'); // а НЕ просто первый form
+-    if (!form) return;
+-    let hiddenInput = document.createElement('input');
+-    
+-    
+-    hiddenInput.type = 'hidden';
+-    hiddenInput.name = 'delete_zones[]';
+-    hiddenInput.value = zoneId;
+-    form.appendChild(hiddenInput);
+-
+-    // Визуально скрываем строку
+-    let row = document.querySelector(`tr[data-zone-id="${zoneId}"]`);
+-    if (row) {
+-
+-                // ✅ ПОЛУПРОЗРАЧНОСТЬ + КРАСНЫЙ ФОН
+-        row.style.opacity = '1';
+-        row.style.backgroundColor = '#f8d7da'; // Светло-красный фон
+-        row.style.transition = 'opacity 0.3s, background-color 0.3s'; // Плавная анимация
+-       
+-        let deleteBtn = row.querySelector('.mark-for-delete');
+-        
+-                // ✅ КНОПКА С НАДПИСЬЮ - С Z-INDEX!
+-        deleteBtn.innerHTML = '<small style="white-space: nowrap; opacity: 1!important;">после обновления зона будет удалена</small>';
+-        deleteBtn.disabled = true;
+-
+-        // ✅ ПРАВИЛЬНЫЕ СТИЛИ С Z-INDEX
+-        deleteBtn.style.cssText = `
+-            background-color: #dc3545!important;
+-            color: white!important;
+-            opacity: 1!important;
+-            border: 1px solid #dc3545;
+-            border-radius: 4px;
+-            padding: 4px 8px;
+-            font-size: 12px;
+-            line-height: 1.2;
+-            white-space: nowrap;
+-            min-width: fit-content;
+-            max-width: 200px;
+-
+-            /* ✅ Z-INDEX РАБОТАЕТ ТОЛЬКО С POSITION! */
+-            position: relative!important;
+-            z-index: 1000!important;
+-        `;
+-
+-        // ✅ ТЕКСТ В КНОПКЕ ТОЖЕ С Z-INDEX
+-        let smallText = deleteBtn.querySelector('small');
+-        if (smallText) {
+-            smallText.style.cssText = `
+-                opacity: 1!important;
+-                color: white!important;
+-                font-size: 11px;
+-                white-space: nowrap;
+-                position: relative;
+-                z-index: 1000;
+-            `;
+-        }
+-    }
+-
+-}
+-</script>
+-
+-<!-- Глобальный обработчик Livewire уведомлений -->
+-<script>
+-// Глобальная функция показа toast уведомлений
+-window.showNotification = function(message, type = 'success') {
+-    const container = document.getElementById('global-toast-container');
+-    if (!container) return;
+-
+-    const toast = document.createElement('div');
+-    const bgClass = type === 'success' ? 'alert-success' :
+-                   type === 'error' ? 'alert-danger' :
+-                   type === 'warning' ? 'alert-warning' :
+-                   'alert-info';
+-
+-    toast.className = `alert ${bgClass} alert-dismissible fade show`;
+-    toast.style.minWidth = '250px';
+-    toast.innerHTML = `
+-        ${message}
+-        <button type='button' class='btn-close' data-bs-dismiss='alert' onclick="this.parentElement.remove()"></button>
+-    `;
+-    container.appendChild(toast);
+-
+-    // Автоудаление через 5 секунд
+-    setTimeout(() => {
+-        toast.classList.remove('show');
+-        setTimeout(() => toast.remove(), 300);
+-    }, 5000);
+-};
+-
+-// Обработчик Livewire событий
+-document.addEventListener('livewire:init', () => {
+-    Livewire.on('notify', (data) => {
+-        const event = Array.isArray(data) ? data[0] : data;
+-        if (event && event.message) {
+-            window.showNotification(event.message, event.type || 'success');
+-        }
+-    });
+-});
+-</script>
+-@yield('scripts')
+-</body>
+-</html>
+\ No newline at end of file
+diff --git a/resources/views/layouts/livewire.blade.php b/resources/views/layouts/livewire.blade.php
+deleted file mode 100644
+index ce2debc..0000000
+--- a/resources/views/layouts/livewire.blade.php
++++ /dev/null
+@@ -1,28 +0,0 @@
+-<!DOCTYPE html>
+-<html lang="ru">
+-<head>
+-    <meta charset="UTF-8">
+-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-    <meta name="csrf-token" content="{{ csrf_token() }}">
+-
+-    <title>{{ $title ?? 'Dispatch System' }}</title>
+-
+-    {{-- VITE (ОБЯЗАТЕЛЬНО!) --}}
+-    @vite([
+-        'resources/js/app.js',
+-        'resources/css/app.css',
+-    ])
+-
+-    {{-- LIVEWIRE --}}
+-    @livewireStyles
+-</head>
+-<body class="min-h-screen bg-gray-100">
+-
+-    {{-- Модалка входа при истечении сессии (419 Page Expired) --}}
+-    @include('includes.session-guard-modal')
+-
+-    {{ $slot }}
+-
+-    @livewireScripts
+-</body>
+-</html>
+diff --git a/routes/web.php b/routes/web.php
+index ac6239e..a250d44 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -136,34 +136,9 @@
+     Route::get('/test-optimal-zone/{minerId}', [DistributionController::class, 'testOptimalZone']);
+     Route::get('/distribution', [DistributionController::class, 'index'])->name('distribution.index');
+ });
+-Route::group(['namespace'=>'App\Http\Controllers\Admin', 'prefix'=>'admin', 'middleware'=>'admin'], function (){
+-    Route::group(['namespace'=>'Order'], function(){
+-         Route::get('/order', 'IndexController')->name('admin.order.index');
+-         Route::get('/order/create', 'CreateController')->name('admin.order.create');
+-         Route::post('/order', 'StoreController')->name('admin.order.store');
+-         Route::get('/order/{order}', 'ShowController')->name('admin.order.show');
+-         Route::get('/order/category/{category}', 'ShowByCategoryController')->name('admin.order.showByCategory');
+-         Route::get('/order/{order}/edit', 'EditController')->name('admin.order.edit');
+-         Route::patch('/order/{order}', 'UpdateController')->name('admin.order.update');
+-         Route::delete('/order/{order}', 'DestroyController')->name('admin.order.delete');
+-    });
+-    Route::group(['namespace'=>'Mashine'], function(){
+-        Route::get('/mashine', 'IndexController')->name('admin.mashine.index');
+-        Route::get('/mashine/create', 'CreateController')->name('admin.mashine.create');
+-        Route::post('/mashine', 'StoreController')->name('admin.mashine.store');
+-        Route::delete('/mashine/{mashine}', 'DestroyController')->name('admin.mashine.delete');
+-    });
+-    Route::group(['namespace'=>'Set'], function(){
+-        Route::get('/sets', 'IndexController')->name('admin.set.index');
+-        Route::get('/sets/create', 'CreateController')->name('admin.set.create');
+-        Route::post('/sets', 'StoreController')->name('admin.set.store');
+-        Route::delete('/sets/{set}', 'DestroyController')->name('admin.set.delete');
+-    });
+-    Route::group(['namespace'=>'User'], function(){
+-        Route::get('/users', 'IndexController')->name('admin.users.index');
+-        Route::delete('/users/{user}', 'DestroyController')->name('admin.users.delete');
+-    });
+-});
++// LEGACY admin-панель удалена — заменена на livewire AdminPanel (/admin-panel).
++// CRUD по order/mashine/set/user был здесь; заказы теперь через /orders (OrderController),
++// mashine/set CRUD пока не перенесён (модели Mashine/Set читаются в livewire-панелях).
+ Auth::routes();
+ 
+ Route::get('/', [App\Http\Controllers\IndexController::class, 'index'])->name('welcome');

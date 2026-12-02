@@ -1,7 +1,6 @@
-@extends('layouts.app')
+<x-layouts.app>
 
-@section('content')
-    <div class="container mt-4">
+<div class="container mt-4">
                 <!-- Заголовок -->
             <div class="bg-gray-200 text-center mb-4">🧑‍🔧 Система Распределения грузопотоков </div>
                 <div style="text-align: center; margin: 20px 0; padding: 15px; background: #e3f2fd; 
@@ -88,5 +87,4 @@
 
     </div>
 
-@endsection
-
+</x-layouts.app>

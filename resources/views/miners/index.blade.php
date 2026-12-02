@@ -1,8 +1,5 @@
-@extends('layouts.app')
+<x-layouts.app title="Управление забоями">
 
-@section('title', 'Управление забоями')
-
-@section('content')
 <div class="container-fluid">
     <div class="row mt-4">
         <div class="col-12">
@@ -146,4 +143,5 @@
         </div>
     @endif
 </div>
-@endsection
+
+</x-layouts.app>

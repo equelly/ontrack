@@ -1,7 +1,5 @@
-@extends('layouts.app')
+<x-layouts.app title="Панель машиниста экскаватора">
 
-@section('title', 'Панель машиниста экскаватора')
+@livewire('excavator-panel')
 
-@section('content')
-    @livewire('excavator-panel')
-@endsection
+</x-layouts.app>

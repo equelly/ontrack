@@ -1,6 +1,6 @@
-@extends('layouts.app')
-@section('content')
-    <div class="flex justify-content-center mt-10">
+<x-layouts.app>
+
+<div class="flex justify-content-center mt-10">
 
         <div class="card shadow p-3 m-3 bg-white rounded">
         <div class="flex justify-content-between">
@@ -62,5 +62,6 @@
         </div>
 
         </div>
-    </div> 
-@endsection
+    </div>
+
+</x-layouts.app>

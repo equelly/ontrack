@@ -2,9 +2,9 @@
     Страница 419 Page Expired — fallback для обычных (не-AJAX) запросов.
     Покажет модалку логина поверх минимального каркаса.
 --}}
-@extends('layouts.app')
 
-@section('content')
+<x-layouts.app>
+
 <div class="min-h-screen flex items-center justify-center bg-gray-100">
     <div class="text-center">
         <div class="text-6xl mb-4">⌛</div>
@@ -28,4 +28,5 @@
         window.dispatchEvent(new CustomEvent('session-expired'));
     });
 </script>
-@endsection
+
+</x-layouts.app>

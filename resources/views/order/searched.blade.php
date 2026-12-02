@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 <div class="mt-4 flex justify-content-center p-4 bg-gray-200 "  style="border-bottom: 2px solid #14B8A6; font-size: 1.2rem">
 
 <div  style="width: 40rem"> 
@@ -52,6 +52,5 @@
 <div class="w-3/4 flex justify-center">
     {{$searched_orders->links()}}
 </div>
-       
 
-@endsection
+</x-layouts.app>

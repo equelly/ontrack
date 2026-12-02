@@ -136,34 +136,9 @@ Route::group(['namespace'=>'App\Http\Controllers\User', 'prefix'=>'user', 'middl
     Route::get('/test-optimal-zone/{minerId}', [DistributionController::class, 'testOptimalZone']);
     Route::get('/distribution', [DistributionController::class, 'index'])->name('distribution.index');
 });
-Route::group(['namespace'=>'App\Http\Controllers\Admin', 'prefix'=>'admin', 'middleware'=>'admin'], function (){
-    Route::group(['namespace'=>'Order'], function(){
-         Route::get('/order', 'IndexController')->name('admin.order.index');
-         Route::get('/order/create', 'CreateController')->name('admin.order.create');
-         Route::post('/order', 'StoreController')->name('admin.order.store');
-         Route::get('/order/{order}', 'ShowController')->name('admin.order.show');
-         Route::get('/order/category/{category}', 'ShowByCategoryController')->name('admin.order.showByCategory');
-         Route::get('/order/{order}/edit', 'EditController')->name('admin.order.edit');
-         Route::patch('/order/{order}', 'UpdateController')->name('admin.order.update');
-         Route::delete('/order/{order}', 'DestroyController')->name('admin.order.delete');
-    });
-    Route::group(['namespace'=>'Mashine'], function(){
-        Route::get('/mashine', 'IndexController')->name('admin.mashine.index');
-        Route::get('/mashine/create', 'CreateController')->name('admin.mashine.create');
-        Route::post('/mashine', 'StoreController')->name('admin.mashine.store');
-        Route::delete('/mashine/{mashine}', 'DestroyController')->name('admin.mashine.delete');
-    });
-    Route::group(['namespace'=>'Set'], function(){
-        Route::get('/sets', 'IndexController')->name('admin.set.index');
-        Route::get('/sets/create', 'CreateController')->name('admin.set.create');
-        Route::post('/sets', 'StoreController')->name('admin.set.store');
-        Route::delete('/sets/{set}', 'DestroyController')->name('admin.set.delete');
-    });
-    Route::group(['namespace'=>'User'], function(){
-        Route::get('/users', 'IndexController')->name('admin.users.index');
-        Route::delete('/users/{user}', 'DestroyController')->name('admin.users.delete');
-    });
-});
+// LEGACY admin-панель удалена — заменена на livewire AdminPanel (/admin-panel).
+// CRUD по order/mashine/set/user был здесь; заказы теперь через /orders (OrderController),
+// mashine/set CRUD пока не перенесён (модели Mashine/Set читаются в livewire-панелях).
 Auth::routes();
 
 Route::get('/', [App\Http\Controllers\IndexController::class, 'index'])->name('welcome');

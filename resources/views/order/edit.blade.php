@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 @if ($errors->any())
     <div class="alert alert-danger">
         <h6>❌ Ошибки валидации:</h6>
@@ -94,5 +94,6 @@
         </div>
         </div>
     </div> 
-</form> 
-@endsection
+</form>
+
+</x-layouts.app>

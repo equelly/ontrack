@@ -1,9 +1,6 @@
-@extends('layouts.app')
+<x-layouts.app :title="'Забой: '. $miner->name_miner">
 
-@section('title', 'Забой: '. $miner->name_miner)
-
-@section('content')
-    @if($miner->dumps->count() > 0)
+@if($miner->dumps->count() > 0)
     <div class="card border-0 shadow-sm mb-4 mt-4">
         <div class="card-header bg-gray-300 text-white">
             <table class="table table-borderless mb-0">
@@ -135,5 +132,5 @@
 
     <!-- Закрываем контейнер -->
 </div>
-@endsection
 
+</x-layouts.app>

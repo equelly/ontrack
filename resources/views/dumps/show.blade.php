@@ -1,7 +1,6 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
 
-        <div class="flex justify-content-center mt-5">
+<div class="flex justify-content-center mt-5">
                 {{-- 🔍 FLASH СООБЩЕНИЯ — в самом верху! --}}
             @if (session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -91,5 +90,6 @@
                     
                 </div>
         </div>
-    </div> 
-@endsection
+    </div>
+
+</x-layouts.app>

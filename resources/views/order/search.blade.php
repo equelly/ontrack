@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 <div class="mt-4 flex justify-content-center p-2 bg-gray-200 "  style="border-bottom: 2px solid #14B8A6; font-size: 1.2rem">
     <h5  class="flex justify-content-end p-2" style="width: auto">Параметры поиска:</h5>
 </div>
@@ -60,5 +60,6 @@
         </div>
     </div>
 </form>
-    </div> 
-@endsection
+    </div>
+
+</x-layouts.app>

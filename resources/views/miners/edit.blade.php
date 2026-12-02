@@ -1,8 +1,5 @@
-@extends('layouts.app')
+<x-layouts.app title="Редактирование забоя">
 
-@section('title', 'Редактирование забоя')
-
-@section('content')
 <div class="container-fluid">
     <div class="row mb-3">
         <div class="col-12">
@@ -119,9 +116,7 @@
         </div>
     </div>
 </div>
-@endsection
 
-@push('scripts')
 <script>
 // Подсветка выбранных пород
 document.querySelectorAll('input[name="rock_ids[]"]').forEach(cb => {
@@ -135,4 +130,5 @@ document.querySelectorAll('input[name="rock_ids[]"]').forEach(cb => {
     });
 });
 </script>
-@endpush
+
+</x-layouts.app>

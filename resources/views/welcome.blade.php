@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+<x-layouts.app>
+
 <!-- Full Page Intro -->
           
           <div class="view" style="background-image: url('dist/img/quarry.jpg'); background-repeat: no-repeat; background-size: cover; background-position: center center;">
@@ -116,5 +116,5 @@
             <!--Grid row-->
           </div>
         </main>
-@endsection
-                                      
+
+</x-layouts.app>
