@@ -374,10 +374,13 @@ trait WithSettings
     public function runShiftPlanning(): void
     {
         try {
-            // Начало новой смены — сбросить аналитику прошлой смены (рейсы/простои/
-            // отчёты), чтобы графики/KPI начинались с чистого листа. Планирование
-            // (mining_orders) и справочники (trucks/zones) не трогаем. resetShiftAnalytics()
-            // broadcast'ит ShiftReset → master + графики сбросятся без F5.
+            // Начало новой смены — сбросить ЗАКРЫТУЮ аналитику прошлой смены
+            // (завершённые рейсы/простои, отчёты), чтобы графики/KPI начинались
+            // с чистого листа. Живой процесс (незавершённые рейсы, статусы
+            // грузовиков/забоев) НЕ трогаем — он продолжается в новой смене.
+            // Планирование (mining_orders) и справочники не трогаем.
+            // resetShiftAnalytics() broadcast'ит ShiftReset → master + графики
+            // сбросятся без F5.
             $this->resetShiftAnalytics();
 
             $result = $this->planningService->planShift();
@@ -387,6 +390,13 @@ trait WithSettings
             $message = "Запланировано: {$result['planned']} задач";
             if ($result['queued'] > 0) {
                 $message .= ", в очереди: {$result['queued']}";
+            }
+
+            // Живые рейсы пережили смену — диспетчер должен видеть, сколько
+            // самосвалов сейчас в пути/на погрузке и новых назначений не ждёт.
+            $activeTrips = TruckTrip::whereNull('completed_at')->count();
+            if ($activeTrips > 0) {
+                $message .= ", продолжают рейс: {$activeTrips}";
             }
 
             $this->dispatch('notify', [
@@ -404,28 +414,45 @@ trait WithSettings
     }
 
     /**
-     * Сброс данных аналитики за смену (НЕ демо): чистит trips/pauses/reports,
-     * оставляя справочники и планирование (mining_orders, trucks, zones).
+     * Сброс АНАЛИТИКИ прошлой смены (НЕ демо): удаляет завершённые рейсы,
+     * закрытые паузы и отчёты. Живой процесс НЕ трогает.
      *
-     * Привязан к «Планировать смену» (runShiftPlanning) — начало новой смены
-     * должно начинаться с чистой аналитики, иначе графики/KPI показывают
-     * прошлую смену. В отличие от demo:reset (DemoSeeder::resetOperational —
-     * migrate + truncate ВСЕХ operational таблиц + reseed runtime полей),
-     * этот метод чистит ТОЛЬКО analytics-подмножество: truck_trips, trip_pauses,
-     * miner_pauses, shift_reports. ai_alerts/berm_requests/truck_planned_tasks
-     * не трогаем (операционные, не аналитика; planned_tasks как раз planShift()).
+     * Привязан к «Планировать смену» (runShiftPlanning). Реальность, не игра:
+     * смена сменилась, а самосвал физически едет с породой, экскаватор грузит,
+     * кто-то стоит в поломке/ТО. Незавершённые рейсы (completed_at IS NULL)
+     * и ОТКРЫТЫЕ паузы (ended_at IS NULL) принадлежат новой смене — их закроет
+     * владелец статуса (водитель/экскаваторщик; диспетчер — только force,
+     * например при сбое связи). Раньше здесь удалялись ВСЕ truck_trips →
+     * «Едет к забою» без маршрута и намертво зависшая кнопка «Получить
+     * маршрут» (она видна только в free/completed).
      *
-     * Порядок delete: паузы (FK на truck_trips) → рейсы → отчёты, чтобы не
-     * нарушать FK-constraints. broadcast ShiftReset → master + другие dispatcher
-     * инстансы сбросят графики без F5; своя панель обновится через loadData()
-     * в runShiftPlanning + analytics-refreshed event.
+     * Что удаляем (закрытая аналитика прошлой смены):
+     *   - truck_trips с completed_at ≠ null (+ их trip_pauses — FK cascade,
+     *     но чистим явно, старым порядком: паузы → рейсы);
+     *   - miner_pauses с ended_at ≠ null (закрытые простои забоев);
+     *   - shift_reports (закрытые документы смен).
+     * Что сохраняем (операционное состояние):
+     *   - незавершённые рейсы и их паузы — продолжаются в новой смене;
+     *   - открытые простои забоев — забой реально стоит;
+     *   - статусы грузовиков/забоев, planned_tasks, ai_alerts, berm_requests.
+     *
+     * broadcast ShiftReset → master + другие dispatcher инстансы сбросят
+     * графики без F5; своя панель обновится через loadData() в
+     * runShiftPlanning + analytics-refreshed event.
      */
     public function resetShiftAnalytics(): void
     {
-        // Порядок: паузы (FK на truck_trips) → рейсы → отчёты.
-        TripPause::query()->delete();
-        MinerPause::query()->delete();
-        TruckTrip::query()->delete();
+        // Завершённые рейсы = закрытая аналитика прошлой смены.
+        $completedTripIds = TruckTrip::whereNotNull('completed_at')->pluck('id');
+
+        // Порядок: паузы завершённых рейсов → сами рейсы → отчёты.
+        // Незавершённые рейсы и их паузы (ended_at IS NULL) НЕ трогаем.
+        TripPause::whereIn('truck_trip_id', $completedTripIds)->delete();
+        TruckTrip::whereNotNull('completed_at')->delete();
+
+        // Закрытые простои забоев — аналитика; открытые — живой простой.
+        MinerPause::whereNotNull('ended_at')->delete();
+
         ShiftReport::query()->delete();
 
         broadcast(new ShiftReset());

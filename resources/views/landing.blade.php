@@ -348,7 +348,7 @@
                 <a href="{{ asset('docs/admin-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство администратора и инструкция по развёртыванию (PDF)</span>
                 </a>
-                <a href="{{ asset('docs/rostpatent-2026692706.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
+                <a href="{{ asset('docs/2026692706.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (PDF)</span>
                 </a>
             </div>
