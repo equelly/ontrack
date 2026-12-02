@@ -93,7 +93,9 @@ class AnomalyDetectionService
             return;
         }
 
-        $this->analyzeTripTime($trip);
+        // Отключено: AI-алерт «Аномалия времени рейса» — функционал отложен.
+        // Метод analyzeTripTime() сохранён для будущего включения.
+        // $this->analyzeTripTime($trip);
         $this->analyzeLoadingTime($trip);
         $this->analyzeFleetEmptyRun();
     }
@@ -450,7 +452,8 @@ class AnomalyDetectionService
         $threshold = self::ZONE_VOLUME_ACTION_THRESHOLD;
 
         // Берём все зоны. НЕ фильтруем по capacity — она не учитывается.
-        $zones = Zone::all();
+        // Eager-load rocks — чтобы вывести материал (породы) в заголовке алерта без N+1.
+        $zones = Zone::with('rocks')->get();
 
         $alertsCreated = 0;
         $alertsUpdated = 0;
@@ -495,8 +498,11 @@ class AnomalyDetectionService
                 ? '→ Зона подготовлена — нужно подвозить больше'
                 : '→ Зону нужно подготовить для завозки горной массы';
 
-            // Заголовок оставляем как есть (информативный)
-            $title = "Мало материала в зоне: {$zone->name_zone} — " . round($volume) . ' м³ (< порога ' . $threshold . ')';
+            // Материал зоны (породы) — выводим в скобках: «Мало материала (вскрыша) ...»
+            $rockNames = $zone->rocks->pluck('name_rock')->filter()->unique()->implode(', ');
+            $material = $rockNames !== '' ? $rockNames : 'материал';
+
+            $title = "Мало материала ({$material}) в зоне: {$zone->name_zone} — " . round($volume) . ' м³ (< порога ' . $threshold . ')';
 
             // Лаконичное сообщение: объём + вертушки + рекомендация
             $message = "В зоне " . round($volume, 0) . " м³ (порог {$threshold} м³, ≈ "

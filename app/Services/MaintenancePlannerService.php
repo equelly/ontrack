@@ -78,6 +78,10 @@ class MaintenancePlannerService
             'posts_analysis'    => $postsAnalysis,
             'recommendations'   => $recommendations,
             'shift_time'        => now()->format('H:i'),
+            // Свежая метка времени — при обновлении алерта карточка показывает
+            // актуальное время, а не застывшее с момента создания.
+            // Демо-режим → sim-время, реальный → текущее now().
+            'sim_time'          => AiAlert::getSimTime() ?? now()->format('d.m H:i'),
         ];
 
         $existing = AiAlert::active()

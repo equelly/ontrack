@@ -58,7 +58,8 @@ trait WithAlerts
     {
         return [
             'type' => [
-                ['value' => 'truck_anomaly',         'label' => 'Аномалия рейса',     'icon' => 'fa-truck'],
+                // Отключено: «Аномалия рейса» — функционал отложен.
+                // ['value' => 'truck_anomaly',         'label' => 'Аномалия рейса',     'icon' => 'fa-truck'],
                 ['value' => 'productivity_drop',     'label' => 'Падение произв.',    'icon' => 'fa-chart-line'],
                 ['value' => 'empty_run_high',        'label' => 'Холостой пробег',    'icon' => 'fa-route'],
                 ['value' => 'zone_overflow',         'label' => 'Переполнение зоны',  'icon' => 'fa-layer-group'],

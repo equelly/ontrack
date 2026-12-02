@@ -27,6 +27,10 @@
     // Для каждого типа — свои человекочитаемые подписи
     $metrics = [];
     $data = $alert->data ?? [];
+    // Для некоторых типов алертов заголовок/сообщение пересчитываются по ЖИВЫМ
+    // данным из БД (см. case 'zone_volume_action'). Иначе null → fallback на $alert->title/message.
+    $liveTitle = null;
+    $liveMessage = null;
     switch ($alert->type) {
         case 'truck_anomaly':
             if (isset($data['current_minutes']))  $metrics[] = ['label' => 'Текущее',  'value' => $data['current_minutes'] . ' мин', 'highlight' => true];
@@ -52,18 +56,52 @@
             if (isset($data['hours_to_overflow']))  $metrics[] = ['label' => 'До переполнения', 'value' => $data['hours_to_overflow'] . ' ч', 'highlight' => $data['hours_to_overflow'] < 3];
             break;
         case 'zone_volume_action':
-            // Мало материала в зоне — выводим объём + порог + кол-во вертушек + delivery
-            if (isset($data['volume']))         $metrics[] = ['label' => 'Объём',     'value' => round($data['volume'], 0) . ' м³', 'danger' => true];
-            if (isset($data['threshold']))     $metrics[] = ['label' => 'Порог',     'value' => $data['threshold'] . ' м³'];
-            if (isset($data['vertushki_left'])) $metrics[] = ['label' => 'Вертушек',  'value' => max(0, $data['vertushki_left'])];
-            if (isset($data['delivery']))       $metrics[] = ['label' => 'Готовность', 'value' => $data['delivery'] ? '✅ Активна' : '⚠ Не активна', 'highlight' => $data['delivery'], 'danger' => !$data['delivery']];
+            // Мало материала в зоне — берём ЖИВЫЕ данные из БД (а не снапшот $alert->data):
+            // zone.volume обновляется в реальном времени при каждой разгрузке
+            // (TruckStatusService::onCompleted → $zone->increment('volume', ...)),
+            // а алерт обновляется часовым cron ai:analyze-fleet → снапшот успевает
+            // устареть и расходится с панелью диспетчера, которая читает live $zone->volume.
+            $liveZone = ($alert->entity_type === 'zone' && $alert->entity_id)
+                ? \App\Models\Zone::with('rocks')->find($alert->entity_id)
+                : null;
+            if ($liveZone) {
+                $liveVolume   = (float) ($liveZone->volume ?? 0);
+                $liveDelivery = (bool) $liveZone->delivery;
+            } else {
+                // Зона удалена — fallback на снапшот
+                $liveVolume   = (float) ($data['volume'] ?? 0);
+                $liveDelivery = (bool) ($data['delivery'] ?? false);
+            }
+            $liveThreshold = (float) ($data['threshold'] ?? 760);
+            $liveVertushki = $liveVolume > 0
+                ? (int) \App\Support\VolumeConverter::toVertushki($liveVolume, 0)
+                : 0;
+
+            $metrics[] = ['label' => 'Объём',      'value' => round($liveVolume, 0) . ' м³', 'danger' => true];
+            $metrics[] = ['label' => 'Порог',      'value' => round($liveThreshold, 0) . ' м³'];
+            $metrics[] = ['label' => 'Вертушек',   'value' => max(0, $liveVertushki)];
+            $metrics[] = ['label' => 'Готовность', 'value' => $liveDelivery ? '✅ Активна' : '⚠ Не активна', 'highlight' => $liveDelivery, 'danger' => !$liveDelivery];
+
+            // Живой заголовок + сообщение с актуальным объёмом + материалом (если зона жива).
+            // Иначе — остаётся null → карточка покажет $alert->title/message (снапшот).
+            if ($liveZone) {
+                $rockNames = $liveZone->rocks->pluck('name_rock')->filter()->unique()->implode(', ');
+                $material  = $rockNames !== '' ? $rockNames : 'материал';
+                $liveTitle = "Мало материала ({$material}) в зоне: {$liveZone->name_zone} — "
+                    . round($liveVolume) . " м³ (< порога " . round($liveThreshold) . ")";
+                $deliveryNote = $liveDelivery
+                    ? '→ Зона подготовлена — нужно подвозить больше'
+                    : '→ Зону нужно подготовить для завозки горной массы';
+                $liveMessage = "В зоне " . round($liveVolume, 0) . " м³ (порог " . round($liveThreshold, 0)
+                    . " м³, ≈ " . max(0, $liveVertushki) . " вертушек). " . $deliveryNote;
+            }
             break;
         case 'avg_distance_high':
             // Среднее расстояние > порога — выводим факт/порог/рейсов/суммарно
             if (isset($data['avg_distance']))   $metrics[] = ['label' => 'Фактическое', 'value' => $data['avg_distance'] . ' км', 'danger' => true];
             if (isset($data['threshold']))      $metrics[] = ['label' => 'Порог',      'value' => $data['threshold'] . ' км'];
-            if (isset($data['trips_count']))    $metrics[] = ['label' => 'Рейсов',     'value' => $data['trips_count']];
-            if (isset($data['total_distance'])) $metrics[] = ['label' => 'Суммарно',   'value' => $data['total_distance'] . ' км'];
+            if (isset($data['trips_count']))    $metrics[] = ['label' => 'Рейсов в смене', 'value' => $data['trips_count']];
+            if (isset($data['total_distance'])) $metrics[] = ['label' => 'Общий пробег',   'value' => $data['total_distance'] . ' км'];
             break;
         case 'balance_suggestion':
             // Балансировка парка — выводим самосвалы (факт vs треб), заявки, посты
@@ -113,7 +151,7 @@
     </div>
 
     {{-- Заголовок --}}
-    <p class="text-sm font-bold text-gray-800 leading-snug mb-2">{{ $alert->title }}</p>
+    <p class="text-sm font-bold text-gray-800 leading-snug mb-2">{{ $liveTitle ?? $alert->title }}</p>
 
     {{-- Метрики из data — выводим как мини-карточки, только если есть --}}
     @if(!empty($metrics))
@@ -128,7 +166,7 @@
     @endif
 
     {{-- Сообщение с переносами (whitespace-pre-line сохраняет \n из PHP) --}}
-    <p class="text-xs text-gray-600 leading-relaxed mb-2 whitespace-pre-line">{{ $alert->message }}</p>
+    <p class="text-xs text-gray-600 leading-relaxed mb-2 whitespace-pre-line">{{ $liveMessage ?? $alert->message }}</p>
 
     {{-- Footer: кнопки действий --}}
     <div class="flex items-center justify-between gap-2 pt-1">
