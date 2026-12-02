@@ -716,10 +716,9 @@ class DriverPanel extends Component
             $statusService->changeStatus($this->truck, 'breakdown');
             $this->loadData();
 
-            $this->dispatch('notify', [
-                'type' => 'warning',
-                'message' => 'Поломка зарегистрирована. Маршрут сохранён.',
-            ]);
+            // Toast «Поломка зарегистрирована. Маршрут сохранён.» приходит централизованно
+            // через DriverRouteUpdated (broadcast) → onRouteUpdated() с type=error (красный).
+            // Прямой dispatch('notify', warning) здесь убран — он давал дубль (жёлтый + красный).
         } catch (\Exception $e) {
             Log::error('Report breakdown failed', ['error' => $e->getMessage()]);
             $this->dispatch('notify', [
