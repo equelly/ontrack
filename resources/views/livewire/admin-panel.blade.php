@@ -375,10 +375,11 @@
                 <h2 class="text-2xl font-bold text-gray-800">Справочники</h2>
 
                 {{-- Сводные счётчики по каталогам --}}
-                <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
                     @foreach([
                         ['rocks','Породы'],
                         ['categories','Категории'],
+                        ['sets','Расходники'],
                         ['dumps','Отвалы'],
                         ['truckModels','Модели самосвалов'],
                         ['miners','Забои'],
@@ -605,6 +606,36 @@
                                     <td class="px-5 py-2"><input type="text" wire:change="updateCategory({{ $category->id }}, $event.target.value)" value="{{ $category->title }}" class="w-full border-transparent hover:border-gray-300 focus:border-emerald-500 rounded-md py-1 text-sm font-medium text-gray-800"></td>
                                     <td class="px-5 py-2 text-center">
                                         <button wire:click="deleteCategory({{ $category->id }})" wire:confirm="Удалить категорию?" class="text-red-400 hover:text-red-600" title="Удалить"><i class="fas fa-trash-alt"></i></button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет записей</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </section>
+
+                {{-- Расходники / комплектация (CRUD sets) --}}
+                <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="font-semibold text-gray-800">Расходники / комплектация <span class="text-xs font-normal text-gray-500">· {{ $refCounts['sets'] ?? 0 }}</span></h3>
+                        <div class="flex items-center gap-2">
+                            <input type="text" wire:model="newSetName" placeholder="Новый расходник" class="border-gray-300 rounded-md shadow-sm py-1.5 text-sm w-48 @error('newSetName') border-red-500 @enderror">
+                            <button wire:click="addSet" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold uppercase">Добавить</button>
+                        </div>
+                    </div>
+                    @error('newSetName') <p class="px-5 py-1 text-red-500 text-xs">{{ $message }}</p> @enderror
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-100 text-gray-600 text-left">
+                            <tr><th class="px-5 py-2 w-20">ID</th><th class="px-5 py-2">Наименование</th><th class="px-5 py-2 w-24 text-center">Действия</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($sets as $set)
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-5 py-2 text-gray-500">{{ $set->id }}</td>
+                                    <td class="px-5 py-2"><input type="text" wire:change="updateSet({{ $set->id }}, $event.target.value)" value="{{ $set->name }}" class="w-full border-transparent hover:border-gray-300 focus:border-emerald-500 rounded-md py-1 text-sm font-medium text-gray-800"></td>
+                                    <td class="px-5 py-2 text-center">
+                                        <button wire:click="deleteSet({{ $set->id }})" wire:confirm="Удалить расходник?" class="text-red-400 hover:text-red-600" title="Удалить"><i class="fas fa-trash-alt"></i></button>
                                     </td>
                                 </tr>
                             @empty

@@ -11,6 +11,7 @@ use App\Models\Truck;
 use App\Models\Miner;
 use App\Models\ServicePost;
 use App\Models\Rock;
+use App\Models\Set;
 use App\Models\Category;
 use App\Models\Dump;
 use App\Models\SystemSetting;
@@ -179,6 +180,7 @@ class AdminPanel extends Component
 
     public string $newRockName = '';
     public string $newCategoryTitle = '';
+    public string $newSetName = '';
 
     // --- Породы ---
 
@@ -540,6 +542,49 @@ class AdminPanel extends Component
         $this->dispatch('notify', ['type' => 'info', 'message' => 'Категория удалена']);
     }
 
+    // --- Расходники / комплектация (CRUD sets) ---
+
+    public function addSet(): void
+    {
+        $this->validate(['newSetName' => 'required|string|max:100']);
+        $name = trim($this->newSetName);
+        // firstOrCreate — уникальность по имени (как в старом Admin\Set\StoreController).
+        $set = Set::firstOrCreate(['name' => $name]);
+        $this->reset('newSetName');
+        $this->dispatch('notify', $set->wasRecentlyCreated
+            ? ['type' => 'success', 'message' => 'Расходник добавлен']
+            : ['type' => 'info', 'message' => 'Такой расходник уже существует']);
+    }
+
+    public function updateSet(int $id, string $value): void
+    {
+        $value = trim($value);
+        if ($value === '') {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Название расходника не может быть пустым']);
+            return;
+        }
+        $set = Set::find($id);
+        if ($set) {
+            $set->update(['name' => mb_substr($value, 0, 100)]);
+            $this->dispatch('notify', ['type' => 'success', 'message' => 'Расходник обновлён']);
+        }
+    }
+
+    public function deleteSet(int $id): void
+    {
+        $set = Set::find($id);
+        if (!$set) {
+            return;
+        }
+        // Не удаляем, если расходник привязан к оборудованию (mashine_sets) или пользователю (set_users).
+        if ($set->mashines()->exists() || $set->users()->exists()) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Нельзя удалить: расходник привязан к оборудованию или пользователю']);
+            return;
+        }
+        $set->delete();
+        $this->dispatch('notify', ['type' => 'info', 'message' => 'Расходник удалён']);
+    }
+
     // --- Сервисная точка (отвалы) ---
     // Перенесена из мастер-панели: назначение/снятие сервисной точки —
     // это конфигурация карьера, а не оперативная задача мастера.
@@ -899,6 +944,7 @@ class AdminPanel extends Component
                 // Обзор справочников: сводные счётчики + таблицы каталогов.
                 $data['rocks'] = Rock::orderBy('name_rock')->limit(50)->get();
                 $data['categories'] = Category::orderBy('title')->limit(50)->get();
+                $data['sets'] = Set::orderBy('name')->limit(50)->get();
                 $data['dumps'] = Dump::orderBy('name_dump')->limit(50)->get();
                 // Цепочки fallback пород — полный CRUD (как статусы забоя).
                 // Устойчиво: если таблицы ещё нет — показываем дефолты + баннер «выполните migrate».
@@ -927,6 +973,7 @@ class AdminPanel extends Component
                 $data['refCounts'] = [
                     'rocks'        => Rock::count(),
                     'categories'   => Category::count(),
+                    'sets'         => Set::count(),
                     'dumps'        => Dump::count(),
                     'truckModels'  => TruckModel::count(),
                     'miners'       => Miner::count(),
