@@ -41,12 +41,18 @@
 
     {{-- Безопасные отступы для устройств с вырезами/челками (notch) --}}
     {{-- standalone-режим использует весь экран, нужно учесть safe-area --}}
+    {{-- Фиксация цифр: .tnum — табличные цифры (постоянная ширина символов),
+        чтобы переход 9→10 / 99→100 не сдвигал соседние элементы (KPI, статусы, бейджи). --}}
     <style>
         html, body {
             --safe-area-inset-top: env(safe-area-inset-top, 0px);
             --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
             padding-top: var(--safe-area-inset-top);
             padding-bottom: var(--safe-area-inset-bottom);
+        }
+        .tnum {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum" 1;
         }
     </style>
 

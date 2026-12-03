@@ -16,7 +16,10 @@ trait WithAlerts
      */
     public function getNewAlertsCountProperty(): int
     {
-        return \App\Models\AiAlert::new()->count();
+        // truck_anomaly направляются водителю самосвала — диспетчер их не видит.
+        return \App\Models\AiAlert::new()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->count();
     }
 
     /**
@@ -24,7 +27,8 @@ trait WithAlerts
      */
     public function getRecentAlertsProperty()
     {
-        $query = \App\Models\AiAlert::active();
+        $query = \App\Models\AiAlert::active()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY);
 
         // Фильтр по типу
         if (!empty($this->alertFilters['type'])) {
@@ -154,11 +158,13 @@ trait WithAlerts
      */
     public function acknowledgeAllAlerts(): void
     {
-        \App\Models\AiAlert::new()->update([
-            'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
-            'acknowledged_at' => now(),
-            'acknowledged_by' => auth()->id(),
-        ]);
+        \App\Models\AiAlert::new()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->update([
+                'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
+                'acknowledged_at' => now(),
+                'acknowledged_by' => auth()->id(),
+            ]);
         $this->dispatch('notify', ['type' => 'info', 'message' => 'Все алерты подтверждены']);
     }
 }

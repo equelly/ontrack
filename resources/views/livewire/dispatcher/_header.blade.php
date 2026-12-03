@@ -10,7 +10,7 @@
         <div class="px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-3">
             @php $queueStats = $this->queue_stats; @endphp
             <!-- Статистика — только ключевая -->
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm tabular-nums">
                 {{-- АВТО --}}
                 <div class="flex items-center gap-2">
                     <i class="fas fa-truck text-blue-400"></i>
@@ -51,13 +51,14 @@
         <div class="px-4 py-2 border-t border-slate-700 flex flex-wrap items-center justify-between gap-3">
             {{-- AI Алерты — виджет (слева) --}}
             @php $newAlertsCount = $this->new_alerts_count; @endphp
-            @if($newAlertsCount > 0)
             <div x-data="{ showAlerts: false, openFilter: null }" class="relative">
                 <button @click="showAlerts = !showAlerts"
-                        class="relative flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-semibold uppercase transition">
+                        class="relative flex items-center gap-1.5 px-3 py-1.5 {{ $newAlertsCount > 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600' }} text-white rounded-md text-xs font-semibold uppercase transition">
                     <i class="fas fa-bell"></i>
-                    <span>{{ $newAlertsCount }}</span>
-                    <span class="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-pulse"></span>
+                    <span class="min-w-[1ch] text-center inline-flex justify-center tabular-nums">{{ $newAlertsCount }}</span>
+                    @if($newAlertsCount > 0)
+                        <span class="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-pulse"></span>
+                    @endif
                 </button>
 
                 {{-- Выпадающий список алертов --}}
@@ -196,7 +197,6 @@
                     </div>
                 </div>
             </div>
-            @endif
 
             <!-- ПРАВЫЙ БЛОК: Планировать смену, Обновить, Пользователь, Выход -->
             <div class="flex items-center gap-4">

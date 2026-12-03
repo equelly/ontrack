@@ -15,7 +15,7 @@
                     <button @click="showAlerts = !showAlerts"
                             class="relative flex items-center gap-1.5 px-3 py-1.5 {{ $newAlertsCount > 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600' }} text-white rounded-md text-xs font-semibold uppercase transition">
                         <i class="fas fa-bell"></i>
-                        <span>{{ $newAlertsCount }}</span>
+                        <span class="min-w-[1ch] text-center inline-flex justify-center tabular-nums">{{ $newAlertsCount }}</span>
                         @if($newAlertsCount > 0)
                             <span class="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-pulse"></span>
                         @endif

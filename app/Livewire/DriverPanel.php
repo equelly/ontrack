@@ -24,6 +24,7 @@ use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use App\Livewire\Traits\Driver\WithAlerts;
 use Livewire\Attributes\Locked; // для сохранения объектов в Livewire без превращения в массивы 
 
 
@@ -32,6 +33,7 @@ use Livewire\Attributes\Locked; // для сохранения объектов 
 
 class DriverPanel extends Component
 {
+    use WithAlerts;
     #[Locked] // Блокирует внутреннюю магию и защищает объект от превращения в массив
     public ?Truck $truck = null;
     public ?int $selectedTruckId = null;

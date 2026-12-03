@@ -15,12 +15,16 @@ trait WithAlerts
 
     public function getNewAlertsCountProperty(): int
     {
-        return \App\Models\AiAlert::new()->count();
+        // truck_anomaly направляются водителю самосвала — мастер их не видит.
+        return \App\Models\AiAlert::new()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->count();
     }
 
     public function getRecentAlertsProperty()
     {
-        $query = \App\Models\AiAlert::active();
+        $query = \App\Models\AiAlert::active()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY);
 
         if (!empty($this->alertFilters['type'])) {
             $query->whereIn('type', $this->alertFilters['type']);
@@ -129,13 +133,18 @@ trait WithAlerts
 
     public function acknowledgeAllAlerts(): void
     {
-        $count = \App\Models\AiAlert::new()->count();
+        // truck_anomaly направляются водителю — мастер их не подтверждает массово.
+        $count = \App\Models\AiAlert::new()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->count();
 
-        \App\Models\AiAlert::new()->update([
-            'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
-            'acknowledged_at' => now(),
-            'acknowledged_by' => auth()->id(),
-        ]);
+        \App\Models\AiAlert::new()
+            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->update([
+                'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
+                'acknowledged_at' => now(),
+                'acknowledged_by' => auth()->id(),
+            ]);
 
         // Хронометраж: массовое подтверждение — одной строкой (не N).
         if ($count > 0) {

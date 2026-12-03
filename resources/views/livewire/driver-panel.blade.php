@@ -6,6 +6,63 @@
             
             <!-- ПРАВЫЙ БЛОК: Обновить, Пользователь, Выход -->
             <div class="ml-auto flex items-center gap-4">
+                {{-- AI Алерты водителя: только «Аномалии рейса» (truck_anomaly) по своим
+                    самосвалам. Кнопка всегда в DOM (зарезервированное место) — цвет/точка
+                    условно, чтобы при появлении/исчезновении алертов соседние элементы
+                    (селектор самосвала, кнопки) не смещались. --}}
+                @php $newAlertsCount = $this->new_alerts_count; @endphp
+                <div x-data="{ showAlerts: false }" class="relative">
+                    <button @click="showAlerts = !showAlerts"
+                            class="relative flex items-center gap-1.5 px-3 py-1.5 {{ $newAlertsCount > 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600' }} text-white rounded-md text-xs font-semibold uppercase transition">
+                        <i class="fas fa-bell"></i>
+                        <span class="min-w-[1ch] text-center inline-flex justify-center tabular-nums">{{ $newAlertsCount }}</span>
+                        @if($newAlertsCount > 0)
+                            <span class="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-pulse"></span>
+                        @endif
+                    </button>
+
+                    {{-- Выпадающий список алертов водителя (без фильтров — только свои аномалии рейса) --}}
+                    <div x-show="showAlerts" x-cloak x-transition
+                         @click.outside="showAlerts = false"
+                         class="absolute right-0 top-full mt-1 min-w-[320px] max-w-[480px] w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[85vh] overflow-y-auto">
+
+                        <div class="sticky top-0 bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center rounded-t-xl z-20">
+                            <div class="flex items-center gap-2">
+                                <i class="fas fa-bell text-amber-400"></i>
+                                <span class="font-semibold text-sm uppercase">Аномалии рейса</span>
+                                @if($newAlertsCount > 0)
+                                    <span class="px-2 py-0.5 bg-red-500 text-white text-xs font-bold rounded-full">{{ $newAlertsCount }} новых</span>
+                                @endif
+                            </div>
+                            <button wire:click="acknowledgeAllAlerts"
+                                    wire:loading.attr="disabled"
+                                    class="relative inline-flex items-center justify-center text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50 whitespace-nowrap min-w-[110px]">
+                                <span wire:loading.class="invisible">Подтвердить все</span>
+                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-3 w-3 text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
+                            </button>
+                        </div>
+
+                        <div class="divide-y divide-gray-100">
+                            @php $alerts = $this->recent_alerts; @endphp
+                            @foreach($alerts as $alert)
+                                @include('components.ai-alert-card', ['alert' => $alert])
+                            @endforeach
+                            @if($alerts->isEmpty())
+                                <div class="p-8 text-center text-gray-400 text-sm">
+                                    <i class="fas fa-check-circle text-3xl text-emerald-400 mb-2"></i>
+                                    <p>Нет активных уведомлений</p>
+                                    <p class="text-xs mt-1">Аномалий времени рейса не обнаружено</p>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
                 <select wire:model.live="selectedTruckId" class="bg-slate-800 border-slate-700 text-white focus:border-emerald-500 focus:ring-emerald-500 rounded-md shadow-sm py-2 pl-3 pr-8 text-sm flex-1 min-w-0">
                     <option value="">-- Выберите грузовик --</option>
                     @foreach($trucks as $t)
@@ -86,7 +143,7 @@
             <!-- Заголовок и статус -->
             <div class="flex items-center gap-2 sm:gap-4">
                 <h2 class="text-base sm:text-lg font-bold text-gray-800 uppercase tracking-wider">Маршрут</h2>
-                <span class="px-2 sm:px-3 py-1 text-xs sm:text-sm font-semibold rounded-md bg-{{ $statusColor }}-100 text-{{ $statusColor }}-700 border border-{{ $statusColor }}-300">{{ $statusLabel }}</span>
+                <span class="px-2 sm:px-3 py-1 text-xs sm:text-sm font-semibold rounded-md bg-{{ $statusColor }}-100 text-{{ $statusColor }}-700 border border-{{ $statusColor }}-300 min-w-[140px] text-center inline-flex justify-center tabular-nums">{{ $statusLabel }}</span>
                 @if($this->is_berm_assigned)
                     <span class="px-2 sm:px-3 py-1 text-xs sm:text-sm font-bold rounded-md bg-amber-500 text-white border border-amber-600 flex items-center gap-1.5">
                         <i class="fas fa-mountain"></i> Обваловка
