@@ -72,7 +72,7 @@ class MasterPanel extends Component
             case 'dashboard':
                 $data['tripMetrics']         = $this->tripMetrics;
                 $data['activeHauls']         = $this->activeHauls;
-                $data['zoneVolumes']         = $this->zoneVolumes;
+                $data['volumeMatrix']        = $this->volumeMatrix;
                 $data['haulsSummary']        = $this->haulsSummary;
                 $data['activeRoutes']        = $this->activeRoutes;
                 break;

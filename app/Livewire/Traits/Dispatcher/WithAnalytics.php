@@ -8,8 +8,11 @@ use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\TripPause;
 use App\Models\TruckPlannedTask;
+use App\Models\Dump;
+use App\Models\Zone;
 use App\Enums\Truck\TruckPlannedTaskType;
 use App\Services\Demo\DemoScenario;
+use App\Support\VolumeConverter;
 
 trait WithAnalytics
 {
@@ -702,6 +705,136 @@ trait WithAnalytics
             'loaded_km' => round(array_sum(array_column($rows, 'loaded_km')), 1),
             'empty_km'  => round(array_sum(array_column($rows, 'empty_km')), 1),
         ];
+    }
+
+    /**
+     * Сверка объёмов: завезено (Σ завершённых рейсов) vs в базе (dumps.delivered_volume).
+     *
+     * Все-время (не за смену) — проверка, что накопленный аккумулятор в БД
+     * соответствует фактической сумме рейсов. Δ ≠ 0 → рассинхрон (дрейф):
+     * например, после ручной правки dumps.delivered_volume или сбоев инкремента.
+     *
+     * Кешируется (Livewire getter); НЕ инвалидится в loadData() — обновляется
+     * только кнопкой refreshVolumesReconciliation() (по запросу), чтобы не
+     * дёргать тяжёлый Σ-запрос на каждое Echo-событие статуса грузовика.
+     *
+     * Структура 2D: строки = породы (rocks), колонки = зоны (zones).
+     *               Ячейка = Σ load_volume / density (м³). Правая часть —
+     *               Итого м³ / Итого т по породе. Сверка с БД — по колонке
+     *               (зоне): Σ завезено в зону vs zones.volume.
+     *               Завезено (м³) = Σ load_volume / density; Завезено (т) = Σ load_volume;
+     *               В БД (м³) = zones.volume (аккумулятор по зоне).
+     */
+    public function getVolumesReconciliationProperty(): array
+    {
+        // 2D-агрегация завершённых рейсов: порода × зона.
+        // Ячейка — м³ (load_volume / density); дополнительно tons (Σ load_volume).
+        // join rocks — для density + name_rock; имя зоны — из Zone::.
+        $cells = TruckTrip::whereNotNull('completed_at')
+            ->whereNotNull('zone_id')
+            ->whereNotNull('rock_id')
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw(
+                'truck_trips.rock_id as rock_id, truck_trips.zone_id as zone_id, '
+                . 'MAX(rocks.name_rock) as rock_name, '
+                . 'COUNT(*) as trips, '
+                . 'SUM(truck_trips.load_volume) as tons, '
+                . 'SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as volume_m3',
+                [VolumeConverter::defaultDensity()]
+            )
+            ->groupBy('rock_id', 'zone_id')
+            ->get();
+
+        // Все зоны (упорядочены по name_zone) — даже те, куда пока не возили,
+        // чтобы сверка по всем zones.volume была полной.
+        $allZones = Zone::orderBy('name_zone')->get(['id', 'name_zone', 'volume']);
+        $zones = [];
+        foreach ($allZones as $zone) {
+            $zones[$zone->id] = [
+                'id'     => $zone->id,
+                'name'   => $zone->name_zone,
+                'volume' => (float) $zone->volume,
+                'trips'  => 0,
+                'm3'     => 0.0,
+                'tons'   => 0.0,
+            ];
+        }
+
+        $rocks   = []; // rock_id => meta
+        $cellMap = []; // rock_id => zone_id => [trips, m3, tons]
+        foreach ($cells as $c) {
+            $rid = $c->rock_id;
+            $zid = $c->zone_id;
+            if (!isset($rocks[$rid])) {
+                $rocks[$rid] = [
+                    'id'    => $rid,
+                    'name'  => $c->rock_name ?? ('rock #' . $rid),
+                    'trips' => 0,
+                    'm3'    => 0.0,
+                    'tons'  => 0.0,
+                ];
+            }
+            $cellMap[$rid][$zid] = [
+                'trips' => (int) $c->trips,
+                'm3'    => (float) $c->volume_m3,
+                'tons'  => (float) $c->tons,
+            ];
+            $rocks[$rid]['trips'] += (int) $c->trips;
+            $rocks[$rid]['m3']    += (float) $c->volume_m3;
+            $rocks[$rid]['tons']  += (float) $c->tons;
+            if (isset($zones[$zid])) {
+                $zones[$zid]['trips'] += (int) $c->trips;
+                $zones[$zid]['m3']    += (float) $c->volume_m3;
+                $zones[$zid]['tons']  += (float) $c->tons;
+            }
+        }
+
+        // Породы — по имени; зоны — уже по name_zone.
+        $rocks = collect($rocks)->sortBy('name')->values()->all();
+        $zones = collect($zones)->sortBy('name')->values()->all();
+
+        $totTrips = 0;
+        $totM3    = 0.0;
+        $totT     = 0.0;
+        $totDb    = 0.0;
+        foreach ($zones as &$z) {
+            $z['delta_m3'] = round($z['m3'] - $z['volume'], 1);
+            $z['m3']       = round($z['m3'], 1);
+            $z['tons']     = round($z['tons'], 1);
+            $totTrips += $z['trips'];
+            $totM3    += $z['m3'];
+            $totT     += $z['tons'];
+            $totDb    += $z['volume'];
+        }
+        unset($z);
+        foreach ($rocks as &$r) {
+            $r['m3']   = round($r['m3'], 1);
+            $r['tons'] = round($r['tons'], 1);
+        }
+        unset($r);
+
+        return [
+            'rocks' => $rocks,
+            'zones' => $zones,
+            'cells' => $cellMap,
+            'totals' => [
+                'trips'        => $totTrips,
+                'delivered_m3' => round($totM3, 1),
+                'delivered_t'  => round($totT, 1),
+                'in_db_m3'     => round($totDb, 1),
+                'delta_m3'     => round($totM3 - $totDb, 1),
+            ],
+        ];
+    }
+
+    /**
+     * Кнопка «Обновить» в карточке сверки объёмов — сбрасывает кеш свойства
+     * volumes_reconciliation, чтобы оно пересчиталось на следующем рендере.
+     * Не вызывает loadData() → остальные данные (KPI, рейсы, ТО) не трогаются.
+     */
+    public function refreshVolumesReconciliation(): void
+    {
+        unset($this->volumes_reconciliation);
     }
 
     /**

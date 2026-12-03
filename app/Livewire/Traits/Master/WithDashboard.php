@@ -138,4 +138,67 @@ trait WithDashboard
             ->get();
     }
 
+    /**
+     * 2D-матрица объёмов «зона × порода» за смену (двумерный паттерн, м³).
+     *
+     * Заменяет 1D-карточку «Объёмы по зонам»: строки — зоны, колонки — породы,
+     * ячейки — Σ volumeM3 завершённых рейсов (load_volume / density). По строкам
+     * (row_totals) — объём по зоне, по колонкам (col_totals) — по породе,
+     * grand_total — итого за смену.
+     */
+    public function getVolumeMatrixProperty(): array
+    {
+        $start = $this->shift['start_time'] ?? null;
+        $end   = $this->shift['end_time'] ?? null;
+        $empty = ['rocks' => collect(), 'zones' => collect(), 'cells' => [], 'row_totals' => [], 'col_totals' => [], 'grand_total' => 0];
+        if (!$start || !$end) {
+            return $empty;
+        }
+
+        $rows = TruckTrip::whereBetween('truck_trips.created_at', [$start, $end])
+            ->whereNotNull('completed_at')
+            ->whereNotNull('zone_id')
+            ->whereNotNull('rock_id')
+            ->leftJoin('rocks', 'rocks.id', '=', 'truck_trips.rock_id')
+            ->selectRaw('zone_id, rock_id, SUM(truck_trips.load_volume / NULLIF(COALESCE(rocks.density, ?), 0)) as volume_m3', [VolumeConverter::defaultDensity()])
+            ->groupBy('zone_id', 'rock_id')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return $empty;
+        }
+
+        $zones = Zone::with('dump:id,name_dump')
+            ->whereIn('id', $rows->pluck('zone_id')->unique())
+            ->orderBy('name_zone')
+            ->get()
+            ->keyBy('id');
+        $rocks = Rock::whereIn('id', $rows->pluck('rock_id')->unique())
+            ->orderBy('name_rock')
+            ->get(['id', 'name_rock'])
+            ->keyBy('id');
+
+        $cells = [];
+        $rowTotals = [];
+        $colTotals = [];
+        $grand = 0.0;
+
+        foreach ($rows as $row) {
+            $v = (float) $row->volume_m3;
+            $cells[$row->zone_id][$row->rock_id] = round($v, 1);
+            $rowTotals[$row->zone_id] = round(($rowTotals[$row->zone_id] ?? 0) + $v, 1);
+            $colTotals[$row->rock_id] = round(($colTotals[$row->rock_id] ?? 0) + $v, 1);
+            $grand += $v;
+        }
+
+        return [
+            'rocks'       => $rocks,
+            'zones'       => $zones,
+            'cells'       => $cells,
+            'row_totals'  => $rowTotals,
+            'col_totals'  => $colTotals,
+            'grand_total' => round($grand, 1),
+        ];
+    }
+
 }

@@ -458,6 +458,117 @@
         </div>
 
         {{-- ========================================== --}}
+        {{-- СВЕРКА ОБЪЁМОВ: завезено vs в базе --}}
+        {{-- (кеш, обновляется кнопкой — не на каждый Echo) --}}
+        {{-- ========================================== --}}
+        @php
+            $recon       = $this->volumes_reconciliation;
+            $reconRocks  = $recon['rocks'];
+            $reconZones  = $recon['zones'];
+            $reconCells  = $recon['cells'];
+            $reconTotals = $recon['totals'];
+        @endphp
+        <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="p-4 border-b flex items-center justify-between flex-wrap gap-3">
+                <h3 class="font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                    <i class="fas fa-scale-balanced text-amber-500"></i> Сверка объёмов: породы × зоны (завезено vs в БД)
+                </h3>
+                <button wire:click="refreshVolumesReconciliation"
+                        wire:loading.attr="disabled"
+                        class="text-xs border-gray-300 rounded-md py-1.5 px-3 hover:bg-slate-50 inline-flex items-center gap-1.5 disabled:opacity-50">
+                    <i class="fas fa-rotate-right" wire:loading.class="fa-spin" wire:target="refreshVolumesReconciliation"></i>
+                    Обновить
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                @if(!empty($reconRocks))
+                <table class="w-full text-sm whitespace-nowrap">
+                    <thead class="bg-slate-50 border-b">
+                        <tr>
+                            <th class="text-left p-3 font-semibold text-gray-600 sticky left-0 bg-slate-50 z-10">Порода \ Зона</th>
+                            @foreach($reconZones as $zone)
+                            <th class="text-center p-3 font-semibold text-gray-600">{{ $zone['name'] }}</th>
+                            @endforeach
+                            <th class="text-center p-3 font-semibold text-gray-700 bg-slate-100">Итого, м³</th>
+                            <th class="text-center p-3 font-semibold text-gray-700 bg-slate-100">Итого, т</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($reconRocks as $rock)
+                        @php
+                            $rockCells = $reconCells[$rock['id']] ?? [];
+                        @endphp
+                        <tr class="border-b hover:bg-slate-50" wire:key="vrecon-rock-{{ $rock['id'] }}">
+                            <td class="p-3 font-medium text-gray-800 sticky left-0 bg-white z-10">{{ $rock['name'] }}</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center text-gray-700">
+                                {{ isset($rockCells[$zone['id']])
+                                    ? number_format($rockCells[$zone['id']]['m3'], 1)
+                                    : '—' }}
+                            </td>
+                            @endforeach
+                            <td class="p-3 text-center font-bold text-gray-800 bg-slate-50">{{ number_format($rock['m3'], 1) }}</td>
+                            <td class="p-3 text-center font-bold text-cyan-700 bg-slate-50">{{ number_format($rock['tons'], 1) }}</td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="bg-slate-100 border-t-2 border-slate-300">
+                        <tr class="border-b">
+                            <td class="p-3 font-bold text-gray-700 sticky left-0 bg-slate-100 z-10">завезено (м³)</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center font-bold text-blue-700">{{ number_format($zone['m3'], 1) }}</td>
+                            @endforeach
+                            <td class="p-3 text-center font-bold text-blue-800 bg-slate-200">{{ number_format($reconTotals['delivered_m3'], 1) }}</td>
+                            <td class="p-3 text-center text-gray-400 bg-slate-200">—</td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="p-3 font-bold text-gray-700 sticky left-0 bg-slate-100 z-10">завезено (т)</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center font-bold text-cyan-700">{{ number_format($zone['tons'], 1) }}</td>
+                            @endforeach
+                            <td class="p-3 text-center text-gray-400 bg-slate-200">—</td>
+                            <td class="p-3 text-center font-bold text-cyan-800 bg-slate-200">{{ number_format($reconTotals['delivered_t'], 1) }}</td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="p-3 font-bold text-gray-700 sticky left-0 bg-slate-100 z-10">Рейсов</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center font-medium text-gray-700">{{ $zone['trips'] }}</td>
+                            @endforeach
+                            <td class="p-3 text-center font-bold text-gray-800 bg-slate-200">{{ $reconTotals['trips'] }}</td>
+                            <td class="p-3 text-center text-gray-400 bg-slate-200">—</td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="p-3 font-bold text-gray-700 sticky left-0 bg-slate-100 z-10">В БД (м³)</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center font-medium text-emerald-700">{{ number_format($zone['volume'], 1) }}</td>
+                            @endforeach
+                            <td class="p-3 text-center font-bold text-emerald-800 bg-slate-200">{{ number_format($reconTotals['in_db_m3'], 1) }}</td>
+                            <td class="p-3 text-center text-gray-400 bg-slate-200">—</td>
+                        </tr>
+                        <tr>
+                            <td class="p-3 font-bold text-gray-700 sticky left-0 bg-slate-100 z-10">Δ (м³)</td>
+                            @foreach($reconZones as $zone)
+                            <td class="p-3 text-center font-bold {{ abs($zone['delta_m3']) < 0.1 ? 'text-gray-400' : ($zone['delta_m3'] > 0 ? 'text-amber-600' : 'text-red-600') }}">
+                                {{ $zone['delta_m3'] > 0 ? '+' : '' }}{{ number_format($zone['delta_m3'], 1) }}
+                            </td>
+                            @endforeach
+                            <td class="p-3 text-center font-bold {{ abs($reconTotals['delta_m3']) < 0.1 ? 'text-gray-400' : ($reconTotals['delta_m3'] > 0 ? 'text-amber-600' : 'text-red-600') }} bg-slate-200">
+                                {{ $reconTotals['delta_m3'] > 0 ? '+' : '' }}{{ number_format($reconTotals['delta_m3'], 1) }}
+                            </td>
+                            <td class="p-3 text-center text-gray-400 bg-slate-200">—</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                @else
+                <div class="p-8 text-center text-gray-400 text-sm">
+                    <i class="fas fa-inbox text-3xl text-gray-300 mb-2"></i>
+                    <p>Нет завершённых рейсов</p>
+                </div>
+                @endif
+            </div>
+        </div>
+
+        {{-- ========================================== --}}
         {{-- ТАБЛИЦА ПРОВЕДЁННЫХ ТО С ФИЛЬТРАМИ --}}
         {{-- (по образцу «Рейсов парка») --}}
         {{-- ========================================== --}}

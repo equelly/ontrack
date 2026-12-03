@@ -34,7 +34,7 @@ trait WithSettings
         $this->invalidateLivewireCache([
             'trucks', 'miners',
             'trucksSummary', 'issueSummary',
-            'tripMetrics', 'zoneVolumes', 'haulsSummary',
+            'tripMetrics', 'volumeMatrix', 'haulsSummary',
             'activeHauls', 'activeRoutes',
             'activeServiceTasks', 'pendingServiceTasks',
             'ordersCount', 'mashines',

@@ -4,7 +4,7 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div class="bg-white p-4 rounded-xl border shadow-sm text-center">
                     <p class="text-xs text-gray-500 uppercase">Общий объем</p>
-                    <p class="text-2xl font-bold text-emerald-600">{{ number_format($tripMetrics['total_volume'], 1) }} т</p>
+                    <p class="text-2xl font-bold text-emerald-600">{{ number_format($tripMetrics['total_volume'], 1) }} <span class="text-sm">м³</span></p>
                 </div>
                 <div class="bg-white p-4 rounded-xl border shadow-sm text-center">
                     <p class="text-xs text-gray-500 uppercase">Рейсов</p>
@@ -93,22 +93,57 @@
             </div>
 
             <!-- Сводки за смену -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="space-y-6">
 
-                <!-- Объемы по зонам -->
+                {{-- 2D-матрица объёмов: зона × порода (двумерный паттерн) --}}
                 <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
-                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm">Объемы по зонам (за смену)</div>
-                    <div class="p-4 space-y-3">
-                        @forelse($zoneVolumes as $zv)
-                            <div wire:key="zv-{{ $loop->iteration }}" class="flex justify-between items-center pb-2 border-b last:border-0">
-                                <span class="text-sm text-gray-700">
-                                    {{ $zv->zone?->dump?->name_dump ?? '—' }} - <span class="font-medium">{{ $zv->zone?->name_zone ?? '—' }}</span>
-                                </span>
-                                <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded font-bold text-sm">{{ number_format($zv->total_volume, 1) }} т</span>
-                            </div>
-                        @empty
-                            <p class="text-gray-500 text-sm text-center py-4">Нет данных за смену</p>
-                        @endforelse
+                    <div class="p-4 border-b font-bold text-gray-800 uppercase text-sm flex items-center gap-2">
+                        <i class="fas fa-table-cells text-emerald-500"></i> Объёмы: зона × порода (за смену, м³)
+                    </div>
+                    <div class="overflow-x-auto">
+                        @if($volumeMatrix['rocks']->isNotEmpty())
+                        <table class="w-full text-sm">
+                            <thead class="bg-slate-50 border-b">
+                                <tr>
+                                    <th class="text-left p-3 font-semibold text-gray-600 whitespace-nowrap">Зона</th>
+                                    @foreach($volumeMatrix['rocks'] as $rock)
+                                        <th class="text-center p-3 font-semibold text-gray-600 whitespace-nowrap">{{ $rock->name_rock }}</th>
+                                    @endforeach
+                                    <th class="text-center p-3 font-semibold text-gray-700">Итого</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($volumeMatrix['zones'] as $zone)
+                                <tr wire:key="vm-z-{{ $zone->id }}" class="border-b hover:bg-slate-50">
+                                    <td class="p-3 font-medium text-gray-800 whitespace-nowrap">
+                                        {{ $zone->dump?->name_dump ?? '—' }} / {{ $zone->name_zone ?? '—' }}
+                                    </td>
+                                    @foreach($volumeMatrix['rocks'] as $rock)
+                                        @php $v = $volumeMatrix['cells'][$zone->id][$rock->id] ?? null; @endphp
+                                        <td class="p-3 text-center {{ $v !== null ? 'text-gray-700' : 'text-gray-300' }}">
+                                            {{ $v !== null ? number_format($v, 1) : '—' }}
+                                        </td>
+                                    @endforeach
+                                    <td class="p-3 text-center font-bold text-emerald-700">{{ number_format($volumeMatrix['row_totals'][$zone->id] ?? 0, 1) }}</td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                            <tfoot class="bg-slate-100 border-t-2 border-slate-300">
+                                <tr>
+                                    <td class="p-3 font-bold text-gray-700 text-right">Итого:</td>
+                                    @foreach($volumeMatrix['rocks'] as $rock)
+                                        <td class="p-3 text-center font-bold text-cyan-700">{{ number_format($volumeMatrix['col_totals'][$rock->id] ?? 0, 1) }}</td>
+                                    @endforeach
+                                    <td class="p-3 text-center font-bold text-emerald-700">{{ number_format($volumeMatrix['grand_total'], 1) }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                        @else
+                        <div class="p-8 text-center text-gray-400 text-sm">
+                            <i class="fas fa-inbox text-3xl text-gray-300 mb-2"></i>
+                            <p>Нет данных за смену</p>
+                        </div>
+                        @endif
                     </div>
                 </div>
 
@@ -121,7 +156,7 @@
                                 <tr>
                                     <th class="text-left p-3 font-semibold text-gray-600">Забой</th>
                                     <th class="text-left p-3 font-semibold text-gray-600">Зона</th>
-                                    <th class="text-left p-3 font-semibold text-gray-600">Объем</th>
+                                    <th class="text-left p-3 font-semibold text-gray-600">Объём (м³)</th>
                                     <th class="text-left p-3 font-semibold text-gray-600">Рейсов</th>
                                 </tr>
                             </thead>
@@ -130,7 +165,7 @@
                                     <tr wire:key="hs-{{ $loop->iteration }}" class="border-b hover:bg-slate-50">
                                         <td class="p-3 text-gray-700">{{ $hs->miner?->name_miner ?? '—' }}</td>
                                         <td class="p-3 text-gray-600">{{ $hs->zone?->name_zone ?? '—' }}</td>
-                                        <td class="p-3 font-medium text-emerald-700">{{ number_format($hs->total_volume, 1) }} т</td>
+                                        <td class="p-3 font-medium text-emerald-700">{{ number_format($hs->total_volume, 1) }} м³</td>
                                         <td class="p-3 text-gray-500">{{ $hs->trips_count }}</td>
                                     </tr>
                                 @empty
