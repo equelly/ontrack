@@ -654,12 +654,16 @@ trait WithAnalytics
                 };
                 $grouped[$key]['trips'] = 0;
                 $grouped[$key]['volume'] = 0;
+                $grouped[$key]['tons'] = 0;
                 $grouped[$key]['loaded_km'] = 0;
                 $grouped[$key]['empty_km'] = 0;
             }
 
             $grouped[$key]['trips']++;
             $grouped[$key]['volume'] += $volume;
+            // load_volume хранится в ТОННАХ — отдельная колонка «Объём (т)»
+            // рядом с м³ (volume = load_volume / density). Двойная величина.
+            $grouped[$key]['tons'] += (float) ($trip->load_volume ?? 0);
             $grouped[$key]['loaded_km'] += $loadedKm;
             $grouped[$key]['empty_km'] += $emptyKm;
         }
@@ -669,6 +673,7 @@ trait WithAnalytics
         // Округляем
         foreach ($result as &$row) {
             $row['volume'] = round($row['volume'], 1);
+            $row['tons'] = round($row['tons'], 1);
             $row['loaded_km'] = round($row['loaded_km'], 1);
             $row['empty_km'] = round($row['empty_km'], 1);
         }
@@ -693,6 +698,7 @@ trait WithAnalytics
         return [
             'trips'     => array_sum(array_column($rows, 'trips')),
             'volume'    => round(array_sum(array_column($rows, 'volume')), 1),
+            'tons'      => round(array_sum(array_column($rows, 'tons')), 1),
             'loaded_km' => round(array_sum(array_column($rows, 'loaded_km')), 1),
             'empty_km'  => round(array_sum(array_column($rows, 'empty_km')), 1),
         ];

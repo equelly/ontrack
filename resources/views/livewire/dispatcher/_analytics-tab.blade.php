@@ -205,7 +205,7 @@
                             data: {
                                 labels: data.hourly.labels,
                                 datasets: [{
-                                    label: 'Объём (т)',
+                                    label: 'Объём (м³)',
                                     data: data.hourly.volume,
                                     backgroundColor: 'rgba(16, 185, 129, 0.6)',
                                     borderColor: 'rgba(16, 185, 129, 1)',
@@ -226,7 +226,7 @@
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 scales: {
-                                    y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Объём (т)' } },
+                                    y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Объём (м³)' } },
                                     y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Рейсов' } }
                                 },
                                 plugins: { legend: { position: 'top' } }
@@ -413,6 +413,7 @@
                             <th class="text-left p-3 font-semibold text-gray-600">{{ $first['col3_label'] }}</th>
                             @endif
                             <th class="text-center p-3 font-semibold text-gray-600">Рейсов</th>
+                            <th class="text-center p-3 font-semibold text-gray-600">Объём (м³)</th>
                             <th class="text-center p-3 font-semibold text-gray-600">Объём (т)</th>
                             <th class="text-center p-3 font-semibold text-gray-600">Гружёный (км)</th>
                             <th class="text-center p-3 font-semibold text-gray-600">Холостой (км)</th>
@@ -430,6 +431,7 @@
                             @endif
                             <td class="p-3 text-center font-bold text-gray-800">{{ $row['trips'] }}</td>
                             <td class="p-3 text-center text-blue-700 font-medium">{{ number_format($row['volume'], 1) }}</td>
+                            <td class="p-3 text-center text-cyan-700 font-medium">{{ number_format($row['tons'], 1) }}</td>
                             <td class="p-3 text-center text-emerald-600">{{ $row['loaded_km'] }}</td>
                             <td class="p-3 text-center text-amber-600">{{ $row['empty_km'] }}</td>
                         </tr>
@@ -440,6 +442,7 @@
                             <td colspan="{{ $first['col3_label'] ? 3 : 2 }}" class="p-3 font-bold text-gray-700 text-right">Итого:</td>
                             <td class="p-3 text-center font-bold text-emerald-700">{{ $statsTotals['trips'] }}</td>
                             <td class="p-3 text-center font-bold text-blue-700">{{ number_format($statsTotals['volume'], 1) }}</td>
+                            <td class="p-3 text-center font-bold text-cyan-700">{{ number_format($statsTotals['tons'], 1) }}</td>
                             <td class="p-3 text-center font-bold text-emerald-600">{{ $statsTotals['loaded_km'] }}</td>
                             <td class="p-3 text-center font-bold text-amber-600">{{ $statsTotals['empty_km'] }}</td>
                         </tr>
