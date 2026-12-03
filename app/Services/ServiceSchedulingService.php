@@ -573,6 +573,23 @@ class ServiceSchedulingService
             'scheduled_at' => now(),
         ]);
 
+        // Хронометраж: создана задача обслуживания. Актёра подставит
+        // EventLogger: водитель (заявка из панели) или система (авто-план
+        // по мото-часам/топливу). Тип задачи + planned duration — в контексте.
+        EventLogger::log(
+            entityType: 'service_task',
+            entityId: $task->id,
+            action: 'created',
+            newValue: ($task->task_type instanceof \BackedEnum ? $task->task_type->value : (string) $task->task_type)
+                . ($toType ? ' (' . $toType . ')' : ''),
+            context: [
+                'truck_id'         => $truck->id,
+                'duration_minutes' => $durationMinutes,
+                'queue_position'   => $queuePosition,
+            ],
+            entityLabel: 'Задача ТО · Самосвал ' . ($truck->number ?: '#' . $truck->id),
+        );
+
         return $task;
     }
 
@@ -620,6 +637,17 @@ class ServiceSchedulingService
             },
         ]);
 
+        // Хронометраж: обслуживание началось (пост занят, статус обновлён).
+        EventLogger::log(
+            entityType: 'service_task',
+            entityId: $task->id,
+            action: 'started',
+            newValue: ($task->task_type instanceof \BackedEnum ? $task->task_type->value : (string) $task->task_type)
+                . ', пост #' . $freePost->id,
+            context: ['truck_id' => $task->truck_id],
+            entityLabel: 'Задача ТО · Самосвал ' . ($task->truck?->number ?: '#' . $task->truck_id),
+        );
+
         return true;
     }
 
@@ -635,6 +663,21 @@ class ServiceSchedulingService
 
         // Меняем статус грузовика на «свободен»
         $task->truck->update(['status' => TruckStatus::Free]);
+
+        // Хронометраж: обслуживание завершено (кто закрыл — диспетчер в
+        // панели; авто-закрытие по таймеру — system).
+        EventLogger::log(
+            entityType: 'service_task',
+            entityId: $task->id,
+            action: 'completed',
+            newValue: ($task->task_type instanceof \BackedEnum ? $task->task_type->value : (string) $task->task_type)
+                . ($task->to_type ? ' (' . $task->to_type . ')' : ''),
+            context: [
+                'truck_id'   => $truckId,
+                'completed'  => $task->completed_at?->format('H:i:s'),
+            ],
+            entityLabel: 'Задача ТО · Самосвал ' . $truckNumber,
+        );
 
         // Обрабатываем очередь — запускаем следующую задачу этого типа
         $this->processQueue($task->task_type);
@@ -802,6 +845,18 @@ class ServiceSchedulingService
         }
 
         $taskType = $task->task_type;
+
+        // Хронометраж: задача отменена ДО старта (кто снял с очереди).
+        // Пишем до delete — после него id задачи уже не восстановить.
+        EventLogger::log(
+            entityType: 'service_task',
+            entityId: $task->id,
+            action: 'cancelled',
+            oldValue: $taskType instanceof \BackedEnum ? $taskType->value : (string) $taskType,
+            context: ['truck_id' => $task->truck_id],
+            entityLabel: 'Задача ТО · Самосвал ' . ($task->truck?->number ?: '#' . $task->truck_id),
+        );
+
         $task->delete();
 
         $this->recalculateQueuePositions($taskType);

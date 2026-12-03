@@ -92,6 +92,9 @@ class TruckStatusService
                 Log::error("changeStatus→completed: data transaction failed (truck {$truck->id}), статус откатён к {$fromValue}: " . $e->getMessage());
                 throw $e;
             }
+            // Хронометраж: смена статуса фиксируется ПОСЛЕ успешной транзакции —
+            // событие отражает только реально применённые изменения.
+            $this->logStatusChange($truck, $fromValue, $toValue, $context);
             // Внешние уведомления — best-effort, не откатывают завершение
             try {
                 $this->notifyDispatcher($truck, $fromValue, $toValue);
@@ -126,6 +129,10 @@ class TruckStatusService
         } else {
             $truck->update(['status' => $to]);
         }
+
+        // Хронометраж: статус применён — фиксируем «кто? когда?» до побочных
+        // обработчиков (их сбой не должен искажать момент события).
+        $this->logStatusChange($truck, $fromValue, $toValue, $context, $actionAt);
 
         // notifyDispatcher — broadcast (event→Reverb). В замкнутом контуре без
         // Reverb event() падает, и исключение пробрасывалось ДО switch(onCompleted/
@@ -165,6 +172,10 @@ class TruckStatusService
 
             case 'loading':
                 $this->onLoading($truck, $context);
+                break;
+
+            case 'transporting':
+                $this->onTransporting($truck, $context);
                 break;
 
             case 'to_miner':
@@ -271,6 +282,21 @@ class TruckStatusService
             'reason'   => $reason,
         ]);
 
+        // Хронометраж: кто и почему открыл задержку рейса ($startedAt — время
+        // клика при офлайн-replay, совпадает с started_at паузы).
+        EventLogger::log(
+            entityType: 'trip',
+            entityId: $trip->id,
+            action: 'pause_opened',
+            newValue: $type instanceof \BackedEnum ? $type->value : (string) $type,
+            context: [
+                'truck_id' => $trip->truck_id,
+                'reason'   => $reason,
+            ],
+            entityLabel: 'Рейс #' . $trip->id,
+            occurredAt: $startedAt,
+        );
+
         return $pause;
     }
 
@@ -292,6 +318,20 @@ class TruckStatusService
             'type' => $activePause->type,
             'duration' => $activePause->duration_seconds,
         ]);
+
+        // Хронометраж: кто закрыл задержку рейса и сколько она длилась.
+        $endedType = $activePause->type instanceof \BackedEnum ? $activePause->type->value : (string) $activePause->type;
+        EventLogger::log(
+            entityType: 'trip',
+            entityId: $trip->id,
+            action: 'pause_closed',
+            oldValue: $endedType,
+            context: [
+                'truck_id'         => $trip->truck_id,
+                'duration_seconds' => $activePause->duration_seconds,
+            ],
+            entityLabel: 'Рейс #' . $trip->id,
+        );
 
         return $activePause;
     }
@@ -324,6 +364,18 @@ class TruckStatusService
             'type'     => $type,
         ]);
 
+        // Хронометраж: кто отправил самосвал на вне рейсовую задержку
+        // (заправка/ТО/поломка из отстоя).
+        EventLogger::log(
+            entityType: 'truck',
+            entityId: $truck->id,
+            action: 'pause_opened',
+            newValue: $type instanceof \BackedEnum ? $type->value : (string) $type,
+            context: ['reason' => $reason],
+            entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+            occurredAt: $startedAt,
+        );
+
         return $pause;
     }
 
@@ -348,7 +400,41 @@ class TruckStatusService
             'duration' => $activePause->duration_seconds,
         ]);
 
+        // Хронометраж: вне рейсовая задержка (заправка/ТО) окончена.
+        $endedType = $activePause->type instanceof \BackedEnum ? $activePause->type->value : (string) $activePause->type;
+        EventLogger::log(
+            entityType: 'truck',
+            entityId: $truck->id,
+            action: 'pause_closed',
+            oldValue: $endedType,
+            context: ['duration_seconds' => $activePause->duration_seconds],
+            entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+        );
+
         return $activePause;
+    }
+
+    /**
+     * Хронометраж: зафиксировать смену статуса самосвала. EventLogger сам
+     * подставляет актёра (auth — водитель/экскаваторщик/диспетчер force)
+     * и никогда не бросает исключений. $actionAt — время клика из
+     * офлайн-очереди (replay), null = «сейчас».
+     */
+    protected function logStatusChange(Truck $truck, string $from, string $to, array $context, ?\Carbon\Carbon $actionAt = null): void
+    {
+        EventLogger::log(
+            entityType: 'truck',
+            entityId: $truck->id,
+            action: 'status_changed',
+            oldValue: $from,
+            newValue: $to,
+            context: [
+                'force'     => !empty($context['force']),
+                'driver_id' => $truck->driver_id,
+            ],
+            entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+            occurredAt: $actionAt,
+        );
     }
 
     /**
@@ -591,12 +677,67 @@ class TruckStatusService
             'load_start' => SimClock::now(),  // ← нужно для getAvgLoadTime ( Miner::getAvgLoadTime проверяет load_start && loaded_at)
         ]);
 
+        // Хронометраж: экскаватор НАЧАЛ погрузку. Центральная точка — и
+        // машинист (confirmArrival в ExcavatorPanel), и симулятор демо
+        // проходят через changeStatus('loading'). Актёр из auth: в реале —
+        // экскаваторщик; в демо сессии нет → источник demo.
+        EventLogger::log(
+            entityType: 'miner',
+            entityId: $miner?->id,
+            action: 'loading_started',
+            context: [
+                'truck_id' => $truck->id,
+                'trip_id'  => $trip->id,
+                'rock'     => $minerRock?->name_rock,
+            ],
+            entityLabel: 'Экскаватор ' . ($miner?->name_miner ?: ('#' . $trip->miner_id)),
+            occurredAt: $trip->load_start,
+        );
+
         // Уведомляем диспетчера об изменениях при загрузке
         $this->notifyDispatcher($truck, 'loading', 'loading');
 
         if ($miner) {
             event(new TruckStartedLoading($truck, $miner->id));
         }
+    }
+
+    /**
+     * Хронометраж: погрузка ЗАВЕРШЕНА — гружёный самосвал уходит с забоя.
+     * Центральная точка события: и машинист (completeLoading в
+     * ExcavatorPanel), и симулятор демо (stampTripTimes уже проставил
+     * loaded_at/load_volume) проходят через changeStatus('transporting').
+     * Ветку «зоны под породу нет» (уход в waiting_unloading) событие здесь
+     * не ловит — она пишет своё loading_completed в ExcavatorPanel.
+     */
+    protected function onTransporting(Truck $truck, array $context = []): void
+    {
+        $trip = $this->getActiveTrip($truck);
+
+        if (!$trip) {
+            return;
+        }
+
+        $parts = [];
+        if ($trip->load_volume) {
+            $parts[] = $trip->load_volume . ' м³';
+        }
+        if ($trip->rock?->name_rock) {
+            $parts[] = $trip->rock->name_rock;
+        }
+
+        EventLogger::log(
+            entityType: 'miner',
+            entityId: $trip->miner_id,
+            action: 'loading_completed',
+            newValue: $parts ? implode(' · ', $parts) : null,
+            context: [
+                'truck_id' => $truck->id,
+                'trip_id'  => $trip->id,
+            ],
+            entityLabel: 'Экскаватор ' . ($trip->miner?->name_miner ?: ('#' . $trip->miner_id)),
+            occurredAt: $trip->loaded_at,
+        );
     }
 
     /**

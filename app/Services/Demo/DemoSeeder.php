@@ -19,6 +19,7 @@ use App\Services\RouteAssignmentService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -58,6 +59,17 @@ class DemoSeeder
     private const OPERATIONAL_TABLES = [
         'truck_trips', 'trip_pauses', 'miner_pauses', 'ai_alerts',
         'berm_requests', 'shift_reports', 'truck_planned_tasks',
+    ];
+
+    /** Журнал хронометража + архивы: демо-сброс чистит и их — события
+     *  демо-прогонов не должны копиться между запусками (source='demo'
+     *  и архивные копии трипов — данные песочницы). Может отсутствовать,
+     *  если миграция 2026_12_02_150000 ещё не применена — сброс не падает
+     *  (hasTable-guard в цикле truncate). */
+    private const JOURNAL_TABLES = [
+        'process_events', 'process_events_archive',
+        'truck_trips_archive', 'trip_pauses_archive',
+        'miner_pauses_archive', 'shift_reports_archive',
     ];
 
     public function prepare(): array
@@ -104,10 +116,22 @@ class DemoSeeder
 
     public function resetOperational(): void
     {
-        Artisan::call('migrate', ['--force' => true]);
+        // Artisan::call НЕ бросает исключение при падении миграции — код
+        // возврата молча глотался. Провал миграции теперь виден в логе
+        // (демо продолжит работать: EventLogger отключает себя, если таблицы
+        // журнала нет, — инцидент «все самосвалы в отстое», 2026-12-03).
+        $migrateExit = Artisan::call('migrate', ['--force' => true]);
+        if ($migrateExit !== 0) {
+            Log::error("demo:reset — artisan migrate упал (код {$migrateExit}). Вывод:\n" . Artisan::output());
+        }
 
         Schema::disableForeignKeyConstraints();
-        foreach (self::OPERATIONAL_TABLES as $t) {
+        foreach ([...self::OPERATIONAL_TABLES, ...self::JOURNAL_TABLES] as $t) {
+            // Журнал/архивы могут отсутствовать (миграция не применена или
+            // упала) — пропускаем, а не роняем сброс демо.
+            if (!Schema::hasTable($t)) {
+                continue;
+            }
             DB::table($t)->truncate();
         }
         Schema::enableForeignKeyConstraints();

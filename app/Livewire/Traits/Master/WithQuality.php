@@ -163,6 +163,17 @@ trait WithQuality
         $miner->update($update);
 
         $rockName = \App\Models\Rock::find((int) $this->qualityMinerRockId)?->name_rock ?? '';
+
+        // Хронометраж: мастер задал параметры качества забоя (F_c per-rock).
+        \App\Services\EventLogger::log(
+            entityType: 'miner',
+            entityId: $miner->id,
+            action: 'quality_updated',
+            newValue: $rockName . (empty($params) ? ' (K_q = 1)' : ': ' . count($params) . ' показ.'),
+            context: ['rock_id' => (int) $this->qualityMinerRockId, 'params' => $params],
+            entityLabel: 'Забой ' . $miner->name_miner,
+        );
+
         $this->invalidateLivewireCache(['miners']);
         $this->dispatch('notify', [
             'type'    => 'success',
@@ -303,6 +314,16 @@ trait WithQuality
             'target_quality'   => $target ?: null,
             'last_updated_by'  => auth()->id(),
         ]);
+
+        // Хронометраж: мастер задал целевое качество зоны (K_q коридор).
+        \App\Services\EventLogger::log(
+            entityType: 'zone',
+            entityId: $zone->id,
+            action: 'quality_updated',
+            newValue: $this->qualityZoneRockName . (empty($target) ? ' (K_q = 1)' : ': ' . count($target) . ' показ.'),
+            context: ['target' => $target, 'dump_id' => $zone->dump_id],
+            entityLabel: 'Зона ' . $zone->name_zone,
+        );
 
         // Кеш dumps — серверный (Cache::remember) + Livewire getter.
         $this->invalidateCache(['dumps']);

@@ -10,6 +10,14 @@
         @include('livewire.dispatcher._analytics-tab')
         @include('livewire.dispatcher._settings-tab')
 
+        {{-- Хронометраж — лента журнала process_events. Lazy-рендер через @if
+             (по образцу requestsTab): SQL по журналу — только когда вкладка
+             активна. Данные партиал берёт сам через вычисляемые свойства
+             трейта WithProcessEvents ($this->journal_*), как pauses-tab. --}}
+        @if($activeTab === 'journalTab')
+            @include('livewire.dispatcher._journal-tab')
+        @endif
+
         {{-- Заявки — по образцу мастера: общий трейт WithRequests + общий partial.
              Lazy-рендер через @if (как в master-panel.blade.php) — геттеры трейта
              срабатывают только когда вкладка активна, без оверхеда на каждый запрос. --}}

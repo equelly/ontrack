@@ -325,6 +325,19 @@ class MinerStatusService
             }
         });
 
+        // Хронометраж: смену статуса забоя делает экскаваторщик/мастер
+        // (status_changed_by уже пишется в miners) — дублируем в ленту.
+        EventLogger::log(
+            entityType: 'miner',
+            entityId: $miner->id,
+            action: 'status_changed',
+            oldValue: $oldStatus,
+            newValue: $newStatus,
+            context: ['miner_name' => $miner->name_miner],
+            entityLabel: 'Забой ' . $miner->name_miner,
+            actorId: $changedBy ?? Auth::id(),
+        );
+
         // Уведомляем диспетчера
         $this->notifyDispatcher($miner, $oldStatus, $newStatus);
 
@@ -377,6 +390,16 @@ class MinerStatusService
         ]);
 
         Log::info("Started pause for miner {$miner->id}", ['type' => $type]);
+
+        // Хронометраж: простой забоя начался (started_by уже в miner_pauses).
+        EventLogger::log(
+            entityType: 'miner',
+            entityId: $miner->id,
+            action: 'pause_opened',
+            newValue: $type,
+            entityLabel: 'Забой ' . $miner->name_miner,
+            actorId: $startedBy ?? Auth::id(),
+        );
     }
 
     /**
@@ -401,6 +424,17 @@ class MinerStatusService
                 'pause_id' => $activePause->id,
                 'duration_seconds' => $activePause->duration_seconds,
             ]);
+
+            // Хронометраж: простой забоя закончен.
+            EventLogger::log(
+                entityType: 'miner',
+                entityId: $miner->id,
+                action: 'pause_closed',
+                oldValue: $activePause->type,
+                context: ['duration_seconds' => $activePause->duration_seconds],
+                entityLabel: 'Забой ' . $miner->name_miner,
+                actorId: $endedBy ?? Auth::id(),
+            );
         }
     }
 

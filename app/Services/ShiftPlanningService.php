@@ -225,6 +225,21 @@ class ShiftPlanningService
                     'notes' => $need['reason'] ?? null,
                 ]);
 
+                // Хронометраж: плановая задача на смену (system — план по
+                // мото-часам/топливу), причина — в notes/контексте.
+                EventLogger::log(
+                    entityType: 'service_task',
+                    entityId: $task->id,
+                    action: 'created',
+                    newValue: $need['type'] instanceof \BackedEnum ? $need['type']->value : (string) $need['type'],
+                    context: [
+                        'truck_id' => $truck->id,
+                        'reason'   => $need['reason'] ?? null,
+                        'planned'  => true,
+                    ],
+                    entityLabel: 'Задача ТО · Самосвал ' . ($truck->number ?: '#' . $truck->id),
+                );
+
                 $createdTasks[] = $task;
             }
         });

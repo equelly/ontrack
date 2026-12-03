@@ -12,6 +12,7 @@ use App\Events\LoadingCompleted;
 use App\Events\MinerProductivityUpdated;
 use App\Services\TruckStatusService;
 use App\Services\MinerStatusService;
+use App\Services\EventLogger;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
@@ -324,6 +325,21 @@ class ExcavatorPanel extends Component
             Log::error('ExcavatorPanel RockChanged dispatch: ' . $e->getMessage());
         }
 
+        // Хронометраж: машинист сменил породу забоя (кто, с какой на какую,
+        // сколько маршрутов пересинхронизировалось). Актёр — экскаваторщик
+        // из auth(); в поиске ленты находится по имени породы и «Экскаватор».
+        EventLogger::log(
+            entityType: 'miner',
+            entityId: $this->miner->id,
+            action: 'rock_changed',
+            oldValue: $oldRock?->name_rock,
+            newValue: $rock?->name_rock,
+            context: [
+                'assigned_routes' => $assignedCount,
+            ],
+            entityLabel: 'Экскаватор ' . $this->miner->name_miner,
+        );
+
         $message = 'Текущая порода: ' . ($rock?->name_rock ?? '');
         if ($assignedCount > 0) {
             $message .= " (назначено маршрутов: {$assignedCount})";
@@ -465,11 +481,16 @@ class ExcavatorPanel extends Component
                 'loaded_at' => SimClock::now(),
                 'rock_id' => $actualRock?->id,
                 // Снапшот F_c на момент погрузки — per-rock: для фактической
-                // загруженной породы (селективная выемка), не для кэша текущей.
+                // загруженной породы (селективная выёмка), не для кэша текущей.
                 'quality_snapshot' => $actualRock
                     ? $this->miner?->getQualityParamsForRock((int) $actualRock->id)
                     : null,
             ]);
+
+            // Хронометраж «погрузка завершена» — НЕ здесь: событие пишет
+            // централизованный хук TruckStatusService::onTransporting в момент
+            // changeStatus('transporting') ниже (объём/порода/loaded_at уже
+            // в рейсе) — тогда и машинист, и симулятор демо дают одно событие.
 
             // Проверяем: соответствует ли зона загруженной породе?
             $zone = $trip->zone;
@@ -596,6 +617,38 @@ class ExcavatorPanel extends Component
                                 ? $this->miner?->getQualityParamsForRock((int) $actualRock->id)
                                 : null,
                         ]);
+
+                        // Хронометраж: погрузка завершена, но зоны под породу нет.
+                        // Центральный onTransporting сюда не попадает (уход не в
+                        // transporting, а в waiting_unloading) — фиксируем здесь.
+                        EventLogger::log(
+                            entityType: 'miner',
+                            entityId: $this->miner?->id,
+                            action: 'loading_completed',
+                            newValue: $volume . ' м³' . ($actualRock?->name_rock ? ' · ' . $actualRock->name_rock : ''),
+                            context: [
+                                'truck_id' => $truck->id,
+                                'trip_id'  => $trip->id,
+                            ],
+                            entityLabel: 'Экскаватор ' . ($this->miner?->name_miner ?? '—'),
+                            occurredAt: $trip->loaded_at,
+                        );
+
+                        // Хронометраж: под породу зоны не найдено — самосвал
+                        // уйдет в ожидание решения диспетчера.
+                        EventLogger::log(
+                            entityType: 'trip',
+                            entityId: $trip->id,
+                            action: 'zone_cleared',
+                            oldValue: $zone?->name_zone,
+                            newValue: 'зоны под породу нет',
+                            context: [
+                                'truck_id'  => $truck->id,
+                                'rock_id'   => $actualRock?->id,
+                                'no_zone'   => true,
+                            ],
+                            entityLabel: 'Рейс #' . $trip->id . ' · Самосвал ' . $truck->number,
+                        );
 
                         if ($trip->miningOrder) {
                             $trip->miningOrder->update(['zone_id' => null]);

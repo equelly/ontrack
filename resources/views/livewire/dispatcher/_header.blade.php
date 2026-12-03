@@ -260,6 +260,12 @@
                 @if($totalDelays > 0)<span class="ml-2 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 flex items-center justify-center px-1">{{ $totalDelays }}</span>@endif
             </button>
             <button @click="tab='analyticsTab'" :class="tab === 'analyticsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Аналитика</button>
+            {{-- Хронометраж: как «Заявки» — вкладка рендерится на сервере через
+                 @if($activeTab === 'journalTab') (ленивые SQL по журналу), поэтому
+                 переключение через wire:click (setActiveTab), не Alpine @click. --}}
+            <button wire:click="setActiveTab('journalTab')" :class="tab === 'journalTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center">
+                <i class="fas fa-scroll mr-1.5 text-xs"></i>Хронометраж
+            </button>
             <button @click="tab='settingsTab'" :class="tab === 'settingsTab' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:bg-gray-100'" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all">Настройки</button>
             {{-- Заявки: вкладка рендерится на сервере через @if($activeTab === 'requestsTab'),
                  поэтому переключение — как у мастера: wire:click (реальный round-trip).

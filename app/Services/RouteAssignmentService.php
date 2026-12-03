@@ -1068,6 +1068,29 @@ class RouteAssignmentService
 
             Log::info("Маршрут назначен: грузовик {$truck->id} → забой {$order->miner_id} → зона {$zone->id}");
 
+            // Хронометраж: назначение маршрута (водитель «Получить маршрут» /
+            // авто-назначение / переназначение). Актёра подставит EventLogger
+            // из auth(). Событие пишется ВНУТРИ транзакции назначения: при
+            // откате строка журнала откатывается вместе с рейсом — сиротских
+            // событий не остаётся. Детали рейса (фазы, объём) — в truck_trips.
+            EventLogger::log(
+                entityType: 'truck',
+                entityId: $truck->id,
+                action: 'route_assigned',
+                newValue: 'Забой ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                    . ' → отвал ' . ($order->dump?->name_dump ?? '#' . $order->dump_id)
+                    . ', зона ' . ($zone->name_zone ?? '#' . $zone->id),
+                context: [
+                    'trip_id'    => $trip->id,
+                    'driver_id'  => $truck->driver_id,
+                    'order_id'   => $order->id,
+                    'distance_km' => $trip->distance_km,
+                    'empty_run_km' => $trip->empty_run_km,
+                ],
+                entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+                occurredAt: $trip->started_at,
+            );
+
         } catch (\Throwable $e) {
             // НЕ глотать! Раньше здесь было только Log::error + return — это скрывало
             // ошибку и оставляло самосвал в 'free' (статус ToMiner не успевал
@@ -1109,14 +1132,28 @@ class RouteAssignmentService
                 ->first();
 
             if ($trip) {
+                // Старая зона — до update, иначе label уже новый.
+                $oldZoneLabel = 'Зона ' . ($trip->zone?->name_zone ?? '#' . $trip->zone_id);
+
                 $trip->update(['zone_id' => $zone->id]);
-                
+
                 if ($trip->miningOrder) {
                     $trip->miningOrder->update(['zone_id' => $zone->id]);
                 }
 
                 Log::info("Грузовик {$truck->id} переназначен в зону {$zone->id}");
-                
+
+                // Хронометраж: переназначение зоны едущему самосвалу (диспетчер).
+                EventLogger::log(
+                    entityType: 'truck',
+                    entityId: $truck->id,
+                    action: 'zone_reassigned',
+                    oldValue: $oldZoneLabel,
+                    newValue: 'Зона ' . $zone->name_zone,
+                    context: ['trip_id' => $trip->id],
+                    entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+                );
+
                 $this->notifyDriver($truck, $trip->miningOrder, 'zone_reassigned');
                 $this->notifyDispatcher($truck, $trip->miningOrder, 'zone_reassigned');
             }

@@ -110,17 +110,44 @@ trait WithAlerts
     {
         $alert = \App\Models\AiAlert::find($alertId);
         if ($alert) {
+            $oldStatus = $alert->status;
             $alert->acknowledge(auth()->id());
+
+            // Хронометраж: кто принял алерт к сведению (acknowledged_by уже
+            // в ai_alerts — здесь в общую ленту).
+            \App\Services\EventLogger::log(
+                entityType: 'ai_alert',
+                entityId: $alert->id,
+                action: 'acknowledged',
+                oldValue: $oldStatus,
+                newValue: 'acknowledged',
+                context: ['title' => $alert->title],
+                entityLabel: 'Алерт: ' . mb_substr($alert->title, 0, 60),
+            );
         }
     }
 
     public function acknowledgeAllAlerts(): void
     {
+        $count = \App\Models\AiAlert::new()->count();
+
         \App\Models\AiAlert::new()->update([
             'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
             'acknowledged_at' => now(),
             'acknowledged_by' => auth()->id(),
         ]);
+
+        // Хронометраж: массовое подтверждение — одной строкой (не N).
+        if ($count > 0) {
+            \App\Services\EventLogger::log(
+                entityType: 'ai_alert',
+                entityId: null,
+                action: 'acknowledged_all',
+                newValue: $count . ' шт.',
+                entityLabel: 'Алерты (массово)',
+            );
+        }
+
         $this->dispatch('notify', ['type' => 'info', 'message' => 'Все алерты подтверждены']);
     }
 

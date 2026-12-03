@@ -65,6 +65,18 @@ class BermService
                 'rock_id'        => $rockId,
             ]);
 
+            // Хронометраж: создана заявка на обваловку зоны (мастер/диспетчер).
+            // created_by уже пишется в саму заявку — здесь фиксируем в ленту.
+            EventLogger::log(
+                entityType: 'berm_request',
+                entityId: $request->id,
+                action: 'created',
+                newValue: "Зона {$zone->name_zone}, самосвалов: {$trucksNeeded}",
+                context: ['zone_id' => $zoneId, 'rock_id' => $rockId],
+                entityLabel: 'Обваловка · ' . $zone->name_zone,
+                actorId: $createdBy,
+            );
+
             // Пытаемся сразу назначить самосвалы внутри текущей транзакции
             $this->assignTrucks($request);
 
@@ -90,6 +102,17 @@ class BermService
                 'completed_at' => now(),
                 'completed_by' => $cancelledBy,
             ]);
+
+            // Хронометраж: заявка обваловки отменена (мастер вручную).
+            EventLogger::log(
+                entityType: 'berm_request',
+                entityId: $req->id,
+                action: 'cancelled',
+                oldValue: $req->zone?->name_zone,
+                context: ['zone_id' => $req->zone_id],
+                entityLabel: 'Обваловка · ' . ($req->zone?->name_zone ?? '#' . $req->zone_id),
+                actorId: $cancelledBy,
+            );
 
             return $req;
         });
@@ -397,6 +420,24 @@ class BermService
                 'remaining'       => $request->remainingToAssign(),
             ]);
 
+            // Хронометраж: самосвал направлен на обваловку (приоритетное
+            // назначение вместо обычного маршрута).
+            EventLogger::log(
+                entityType: 'truck',
+                entityId: $truck->id,
+                action: 'route_assigned',
+                newValue: 'Обваловка: зона ' . $zone->name_zone
+                    . ' (назначено ' . $request->trucks_assigned . '/' . $request->trucks_needed . ')',
+                context: [
+                    'trip_id'        => $trip->id,
+                    'driver_id'      => $truck->driver_id,
+                    'berm_request_id' => $request->id,
+                    'berm'           => true,
+                ],
+                entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+                occurredAt: $trip->started_at,
+            );
+
             // Уведомления
             $this->notifyDriver($truck, $order ?? $request, $zone, 'berm_assigned');
             $this->broadcastProgress($request);
@@ -457,6 +498,17 @@ class BermService
             'zone_id'    => $request->zone_id,
             'trucks'     => $request->trucks_completed,
         ]);
+
+        // Хронометраж: обваловка завершена (все N самосвалов отсыпали).
+        // Актёр — система (авто-завершение по счётчику).
+        EventLogger::log(
+            entityType: 'berm_request',
+            entityId: $request->id,
+            action: 'completed',
+            newValue: 'Отсыпали самосвалов: ' . $request->trucks_completed,
+            context: ['zone_id' => $request->zone_id],
+            entityLabel: 'Обваловка · ' . ($request->zone?->name_zone ?? '#' . $request->zone_id),
+        );
 
         // После завершения — обычные маршруты на эту зону снова работают.
         // Пересинхронизируем и назначаем свободные самосвалы.

@@ -49,6 +49,16 @@ trait WithDumps
             'name_dump' => $this->newDumpName,
             'last_updated_by' => auth()->id() // Фиксируем автора
         ]);
+
+        // Хронометраж: мастер создал отвал.
+        \App\Services\EventLogger::log(
+            entityType: 'dump',
+            entityId: $dump->id,
+            action: 'created',
+            newValue: $dump->name_dump,
+            entityLabel: 'Отвал ' . $dump->name_dump,
+        );
+
         $this->reset('newDumpName');
         
         // Автоматически открываем форму создания зоны для нового отвала
@@ -66,7 +76,19 @@ trait WithDumps
 
     public function deleteDump($id)
     {
-        try { \App\Models\Dump::find($id)->delete(); } catch (\Exception $e) {}
+        $dump = \App\Models\Dump::find($id);
+        $dumpName = $dump?->name_dump ?? '#' . $id;
+
+        // Хронометраж: до delete — после имя уже не достать.
+        \App\Services\EventLogger::log(
+            entityType: 'dump',
+            entityId: (int) $id,
+            action: 'deleted',
+            oldValue: $dumpName,
+            entityLabel: 'Отвал ' . $dumpName,
+        );
+
+        try { $dump?->delete(); } catch (\Exception $e) {}
 
         // Автозапуск оптимизации — отвал удалён, нужно пересчитать маршруты
         $this->autoOptimizeRoutes('удалении отвала');
@@ -102,6 +124,16 @@ trait WithDumps
         
         $zone->rocks()->sync([$this->newZoneRockId]);
 
+        // Хронометраж: мастер создал зону отвала.
+        \App\Services\EventLogger::log(
+            entityType: 'zone',
+            entityId: $zone->id,
+            action: 'created',
+            newValue: $zone->name_zone . ', вместимость ' . $zone->capacity,
+            context: ['dump_id' => $dumpId],
+            entityLabel: 'Зона ' . $zone->name_zone,
+        );
+
         $this->reset(['newZoneName', 'newZoneRockId', 'newZoneCapacity', 'newZoneVolume', 'addZoneDumpId']);
 
         // Сброс кеша перегрузок + Livewire getter activeRoutes (зона изменилась → маршруты тоже)
@@ -117,6 +149,12 @@ trait WithDumps
 
         // Запоминаем старое значение delivery — нужно для выбора ZoneOpened vs ZoneClosed
         $oldDelivery = $zone->delivery;
+
+        // Старое значение поля — для журнала хронометража (до мутации).
+        $oldFieldValue = match ($field) {
+            'rock_id' => $zone->rocks->first()?->name_rock,
+            default   => isset($zone->{$field}) ? (string) $zone->{$field} : null,
+        };
 
         // === No-op guard: без реального изменения не дёргаем БД, события и уведомления.
         // Инлайн-редакторы мастер-панели коммитятся на blur/Enter — защита от
@@ -165,6 +203,21 @@ trait WithDumps
         // Фиксируем, кто изменил зону
         $zone->last_updated_by = auth()->id();
         $zone->save();
+
+        // Хронометраж: правка зоны мастером (old → new по полю). Кто — актёр
+        // из auth (last_updated_by пишется в саму зону).
+        \App\Services\EventLogger::log(
+            entityType: 'zone',
+            entityId: $zone->id,
+            action: 'updated',
+            oldValue: (string) ($oldFieldValue ?? '—'),
+            newValue: (string) match ($field) {
+                'rock_id' => $zone->rocks->first()?->name_rock ?? '—',
+                default   => $zone->{$field} ?? '—',
+            },
+            context: ['field' => $field, 'dump_id' => $zone->dump_id],
+            entityLabel: 'Зона ' . $zone->name_zone,
+        );
 
         app(\App\Services\MiningOrderSyncService::class)->syncActiveStatusForZone($zone->id);
 
@@ -219,6 +272,16 @@ trait WithDumps
             'zone_id' => null,
             'active' => false
         ]);
+
+        // Хронометраж: до delete (имя/объём после — не достать).
+        \App\Services\EventLogger::log(
+            entityType: 'zone',
+            entityId: $zone->id,
+            action: 'deleted',
+            oldValue: $zone->name_zone . ' (' . $zone->volume . ' из ' . $zone->capacity . ' т.м³)',
+            context: ['dump_id' => $zone->dump_id],
+            entityLabel: 'Зона ' . $zone->name_zone,
+        );
 
         // 2. Удаляем саму зону
         $zone->delete();

@@ -17,6 +17,7 @@ use App\Services\RouteAssignmentService;
 use App\Services\RouteOptimizerService;
 use App\Services\ZoneStatusService;
 use App\Services\ShiftPlanningService;
+use App\Services\EventLogger;
 use Illuminate\Support\Facades\Log;
 use Livewire\Component;
 use Livewire\Attributes\On;
@@ -29,6 +30,7 @@ use App\Livewire\Traits\Dispatcher\WithSettings;
 use App\Livewire\Traits\Dispatcher\WithTrucks;
 use App\Livewire\Traits\Dispatcher\WithZones;
 use App\Livewire\Traits\Dispatcher\WithDemoControl;
+use App\Livewire\Traits\Dispatcher\WithProcessEvents;
 use App\Livewire\Traits\WithRequests;
 
 
@@ -36,7 +38,7 @@ use App\Livewire\Traits\WithRequests;
 #[Title('Панель диспетчера')]
 class MainDispatcherPanel extends Component
 {
-    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones, WithDemoControl, WithRequests;
+    use WithAlerts, WithAnalytics, WithMiners, WithRoutes, WithSettings, WithTrucks, WithZones, WithDemoControl, WithRequests, WithProcessEvents;
 
     // Dependency Injection сервисов
     protected RouteAssignmentService $routeService;
@@ -366,7 +368,7 @@ class MainDispatcherPanel extends Component
         }
 
         try {
-            TruckTrip::create([
+            $trip = TruckTrip::create([
                 'truck_id' => $truck->id,
                 'driver_id' => $truck->driver_id,
                 'miner_id' => $order->miner_id,
@@ -387,6 +389,25 @@ class MainDispatcherPanel extends Component
                 'zone_id' => $zone->id,
                 'last_assigned_at' => now()
             ]);
+
+            // Хронометраж: диспетчер НАЗНАЧИЛ маршрут вручную (в обход
+            // авто-подбора) — кто, кого и куда отправил.
+            EventLogger::log(
+                entityType: 'truck',
+                entityId: $truck->id,
+                action: 'route_assigned',
+                newValue: 'Забой ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                    . ' → отвал ' . ($order->dump?->name_dump ?? '#' . $order->dump_id)
+                    . ', зона ' . $zone->name_zone . ' (вручную)',
+                context: [
+                    'trip_id'   => $trip->id,
+                    'driver_id' => $truck->driver_id,
+                    'order_id'  => $order->id,
+                    'manual'    => true,
+                ],
+                entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),
+                occurredAt: $trip->started_at,
+            );
 
             event(new DriverRouteUpdated($truck, $order));
 

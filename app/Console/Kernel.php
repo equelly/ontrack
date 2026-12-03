@@ -60,6 +60,17 @@ protected function schedule(Schedule $schedule): void
         $schedule->command('maintenance:plan-balance')->dailyAt('19:30');
 
     // ==========================================
+    // Хронометраж: ретеншн журнала
+    // ==========================================
+
+    // process_events → process_events_archive: онлайн 30 дней, архив бессрочный.
+    // Ночью в 03:00 — вне смен; без onOneServer, т.к. usually один сервер.
+    $schedule->command('process-events:archive')
+        ->dailyAt('03:00')
+        ->withoutOverlapping()
+        ->appendOutputTo(storage_path('logs/process-events-archive.log'));
+
+    // ==========================================
     // Демо-стенд (Минцифры / эксперты)
     // ==========================================
 

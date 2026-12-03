@@ -15,7 +15,10 @@ use App\Models\ShiftReport;
 use App\Enums\Service\ServicePostType;
 use App\Enums\Truck\TruckPlannedTaskType;
 use App\Services\ServiceSchedulingService;
+use App\Services\EventLogger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 trait WithSettings
 {
@@ -240,11 +243,28 @@ trait WithSettings
             return;
         }
 
+        // Старое число постов — для журнала (до записи новой настройки).
+        $oldCount = match($type) {
+            'fueling' => SystemSetting::getFuelingPostsCount(),
+            'maintenance' => SystemSetting::getMaintenancePostsCount(),
+            'tire_service' => SystemSetting::getTireServicePostsCount(),
+        };
+
         match($type) {
             'fueling' => SystemSetting::setFuelingPostsCount($value),
             'maintenance' => SystemSetting::setMaintenancePostsCount($value),
             'tire_service' => SystemSetting::setTireServicePostsCount($value),
         };
+
+        // Хронометраж: диспетчер/мастер изменил число постов обслуживания.
+        EventLogger::log(
+            entityType: 'reference',
+            entityId: null,
+            action: 'service_posts_updated',
+            oldValue: $type . ': ' . $oldCount,
+            newValue: $type . ': ' . $value,
+            entityLabel: 'Посты обслуживания',
+        );
 
         // Синхронизируем посты в базе
         $this->syncServicePosts();
@@ -399,6 +419,17 @@ trait WithSettings
                 $message .= ", продолжают рейс: {$activeTrips}";
             }
 
+            // Хронометраж: кто запланировал смену и что из этого вышло
+            // (задачи/очередь/живые рейсы, аналитика в архив — отдельным
+            // событием внутри resetShiftAnalytics).
+            EventLogger::log(
+                entityType: 'shift',
+                entityId: null,
+                action: 'planned',
+                newValue: "задач: {$result['planned']}, в очереди: {$result['queued']}, живых рейсов: {$activeTrips}",
+                entityLabel: 'Планирование смены',
+            );
+
             $this->dispatch('notify', [
                 'type' => 'success',
                 'message' => $message,
@@ -414,8 +445,9 @@ trait WithSettings
     }
 
     /**
-     * Сброс АНАЛИТИКИ прошлой смены (НЕ демо): удаляет завершённые рейсы,
-     * закрытые паузы и отчёты. Живой процесс НЕ трогает.
+     * Сброс АНАЛИТИКИ прошлой смены (НЕ демо): переносит завершённые рейсы,
+     * закрытые паузы и отчёты в АРХИВ-таблицы и удаляет их из рабочих.
+     * Живой процесс НЕ трогает.
      *
      * Привязан к «Планировать смену» (runShiftPlanning). Реальность, не игра:
      * смена сменилась, а самосвал физически едет с породой, экскаватор грузит,
@@ -426,34 +458,129 @@ trait WithSettings
      * «Едет к забою» без маршрута и намертво зависшая кнопка «Получить
      * маршрут» (она видна только в free/completed).
      *
-     * Что удаляем (закрытая аналитика прошлой смены):
-     *   - truck_trips с completed_at ≠ null (+ их trip_pauses — FK cascade,
-     *     но чистим явно, старым порядком: паузы → рейсы);
-     *   - miner_pauses с ended_at ≠ null (закрытые простои забоев);
-     *   - shift_reports (закрытые документы смен).
+     * Что уносим в архив (закрытая аналитика прошлой смены, хранится вечно):
+     *   - truck_trips с completed_at ≠ null → truck_trips_archive
+     *     (+ их trip_pauses → trip_pauses_archive);
+     *   - miner_pauses с ended_at ≠ null → miner_pauses_archive;
+     *   - shift_reports → shift_reports_archive.
+     * Архив-таблицы — копии без FK: журнал хронометража не имеет права
+     * каскадно теряться при удалении справочников. KPI/графики считаются по
+     * рабочим таблицам и после переноса видят «чистый лист» — как раньше.
+     *
      * Что сохраняем (операционное состояние):
      *   - незавершённые рейсы и их паузы — продолжаются в новой смене;
      *   - открытые простои забоев — забой реально стоит;
      *   - статусы грузовиков/забоев, planned_tasks, ai_alerts, berm_requests.
      *
+     * Всё в одной DB::transaction: либо архив+чистка целиком, либо ничего.
+     * Архив-таблицы могут отсутствовать (миграция 2026_12_02_150000 не
+     * применена/упала) — тогда без архива, просто чистим рабочие таблицы:
+     * кнопка «Планировать смену» не имеет права падать на half-migrated БД.
      * broadcast ShiftReset → master + другие dispatcher инстансы сбросят
      * графики без F5; своя панель обновится через loadData() в
      * runShiftPlanning + analytics-refreshed event.
      */
     public function resetShiftAnalytics(): void
     {
-        // Завершённые рейсы = закрытая аналитика прошлой смены.
-        $completedTripIds = TruckTrip::whereNotNull('completed_at')->pluck('id');
+        $archiveReady = Schema::hasTable('truck_trips_archive')
+            && Schema::hasTable('trip_pauses_archive')
+            && Schema::hasTable('miner_pauses_archive')
+            && Schema::hasTable('shift_reports_archive');
 
-        // Порядок: паузы завершённых рейсов → сами рейсы → отчёты.
-        // Незавершённые рейсы и их паузы (ended_at IS NULL) НЕ трогаем.
-        TripPause::whereIn('truck_trip_id', $completedTripIds)->delete();
-        TruckTrip::whereNotNull('completed_at')->delete();
+        if (!$archiveReady) {
+            Log::warning('resetShiftAnalytics: архив-таблицы хронометража отсутствуют — '
+                . 'чистка без архивирования (примените миграцию 2026_12_02_150000)');
+        }
 
-        // Закрытые простои забоев — аналитика; открытые — живой простой.
-        MinerPause::whereNotNull('ended_at')->delete();
+        $stats = DB::transaction(function () use ($archiveReady) {
+            $now = now();
 
-        ShiftReport::query()->delete();
+            // Счётчики — ДО переноса (для события хронометража).
+            $stats = [
+                'trips'        => TruckTrip::whereNotNull('completed_at')->count(),
+                'trip_pauses'  => TripPause::whereIn(
+                    'truck_trip_id',
+                    TruckTrip::whereNotNull('completed_at')->select('id')
+                )->count(),
+                'miner_pauses' => MinerPause::whereNotNull('ended_at')->count(),
+                'reports'      => ShiftReport::count(),
+            ];
+
+            // 1-4. Перенос в архив — только если архив-таблицы есть.
+            //      type — Postgres enum, в архиве varchar → CAST(... AS text);
+            //      quality_snapshot json → jsonb.
+            if ($archiveReady) {
+                // Паузы завершённых рейсов → архив (до рейсов: ссылаются на них).
+                DB::statement("
+                    INSERT INTO trip_pauses_archive
+                        (source_id, truck_trip_id, truck_id, type, reason, notes,
+                         started_at, ended_at, duration_seconds, archived_at)
+                    SELECT id, truck_trip_id, truck_id, CAST(type AS text), reason, notes,
+                           started_at, ended_at, duration_seconds, ?
+                    FROM trip_pauses
+                    WHERE truck_trip_id IN (SELECT id FROM truck_trips WHERE completed_at IS NOT NULL)
+                ", [$now]);
+
+                // Завершённые рейсы → архив.
+                DB::statement("
+                    INSERT INTO truck_trips_archive
+                        (source_id, truck_id, driver_id, miner_id, dump_id, zone_id, rock_id,
+                         mining_order_id, load_volume, distance_km, empty_run_km,
+                         started_at, paused_at, pause_type, wait_start, load_start,
+                         loaded_at, unloading_started_at, completed_at, quality_snapshot, archived_at)
+                    SELECT id, truck_id, driver_id, miner_id, dump_id, zone_id, rock_id,
+                           mining_order_id, load_volume, distance_km, empty_run_km,
+                           started_at, paused_at, pause_type, wait_start, load_start,
+                           loaded_at, unloading_started_at, completed_at,
+                           CAST(quality_snapshot AS jsonb), ?
+                    FROM truck_trips
+                    WHERE completed_at IS NOT NULL
+                ", [$now]);
+
+                // Закрытые простои забоев → архив.
+                DB::statement("
+                    INSERT INTO miner_pauses_archive
+                        (source_id, miner_id, type, reason, started_at, ended_at,
+                         duration_seconds, started_by, ended_by, archived_at)
+                    SELECT id, miner_id, type, reason, started_at, ended_at,
+                           duration_seconds, started_by, ended_by, ?
+                    FROM miner_pauses
+                    WHERE ended_at IS NOT NULL
+                ", [$now]);
+
+                // Отчёты смен → архив.
+                DB::statement("
+                    INSERT INTO shift_reports_archive
+                        (source_id, shift_date, started_at, ended_at, status,
+                         totals, by_rock, by_dump, by_miner, by_truck, events_log, archived_at)
+                    SELECT id, shift_date, started_at, ended_at, status,
+                           totals, by_rock, by_dump, by_miner, by_truck, events_log, ?
+                    FROM shift_reports
+                ", [$now]);
+            }
+
+            // 5. Чистка рабочих таблиц (то же условие выборки, что у архива).
+            DB::statement("DELETE FROM trip_pauses WHERE truck_trip_id IN (SELECT id FROM truck_trips WHERE completed_at IS NOT NULL)");
+            DB::statement("DELETE FROM truck_trips WHERE completed_at IS NOT NULL");
+            DB::statement("DELETE FROM miner_pauses WHERE ended_at IS NOT NULL");
+            DB::statement("DELETE FROM shift_reports");
+
+            return $stats;
+        });
+
+        // Хронометраж: смена спланирована, закрытая аналитика ушла в архив
+        // (или просто удалена — если архив-таблицы ещё не мигрированы).
+        EventLogger::log(
+            entityType: 'shift',
+            entityId: null,
+            action: 'analytics_archived',
+            newValue: sprintf(
+                'рейсов: %d, пауз рейсов: %d, простоев забоев: %d, отчётов: %d%s',
+                $stats['trips'], $stats['trip_pauses'], $stats['miner_pauses'], $stats['reports'],
+                $archiveReady ? '' : ' (без архива — миграция не применена)',
+            ),
+            entityLabel: 'Сброс аналитики смены',
+        );
 
         broadcast(new ShiftReset());
     }
