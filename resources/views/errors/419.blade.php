@@ -23,8 +23,11 @@
 @include('includes.session-guard-modal')
 
 <script>
-    // Сразу открываем модалку — пользователь уже видел 419
+    // Сразу открываем модалку — пользователь уже видел 419.
+    // Флаг: после успешного логина уходим на АРМ из redirect_to
+    // (reload здесь повторил бы протухший POST формы).
     window.addEventListener('DOMContentLoaded', () => {
+        window.__session419Page = true;
         window.dispatchEvent(new CustomEvent('session-expired'));
     });
 </script>

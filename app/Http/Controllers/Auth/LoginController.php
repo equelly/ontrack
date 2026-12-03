@@ -29,9 +29,18 @@ class LoginController extends Controller
      */
     protected function redirectTo()
     {
-        $user = auth()->user();
+        return self::homeFor(auth()->user());
+    }
 
-        return match($user->position) {
+    /**
+     * Адрес АРМ по должности. Публичный и статический, чтобы переиспользовать
+     * из обработчика 419 (Exceptions\Handler): если после истечения сессии
+     * доступ уже восстановлен remember-me cookie, пользователь сразу попадает
+     * в свой АРМ, минуя страницу «Сессия истекла» с модалкой входа.
+     */
+    public static function homeFor(?\App\Models\User $user): string
+    {
+        return match ($user?->position) {
             'admin'              => '/admin-panel',
             'driver'             => '/driver',
             'dispatcher'         => '/dispatcher',
@@ -40,13 +49,21 @@ class LoginController extends Controller
             'mechanic'            => '/maintenance',
             'electric'            => '/maintenance',
             'maintenance_dispatcher' => '/maintenance',
-            default              => '/home'
+            default              => '/home',
         };
     }
 
     public function __construct()
     {
-        $this->middleware('guest')->except('logout');
+        // ВАЖНО: ajaxLogin ДОЛЖЕН быть исключён из guest — иначе при живой
+        // remember-me cookie (сессия «истекла», но доступ тихо восстановился
+        // запросом GET /refresh-csrf) RedirectIfAuthenticated отвечает на
+        // POST 302-редиректом на HTML-страницу вместо JSON. Модалка не может
+        // распарсить такой ответ и показывает «Сетевая ошибка», хотя вход
+        // фактически уже выполнен. Для залогиненного пользователя ajaxLogin
+        // безвреден: Auth::attempt просто перелогинит переданные учётные
+        // данные (или честно вернёт 422 при неверном пароле).
+        $this->middleware('guest')->except('logout', 'ajaxLogin');
     }
 
     /**

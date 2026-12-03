@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Session\TokenMismatchException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -42,6 +43,15 @@ class Handler extends ExceptionHandler
 
             // Для обычных браузерных запросов — отдаём страницу 419,
             // которая через JS покажет модалку логина без изменения URL.
+            //
+            // ИСКЛЮЧЕНИЕ: если пользователь УЖЕ аутентифицирован (remember-me
+            // cookie тихо восстановила доступ во время этого же запроса) —
+            // страница «Сессия истекла» и модалка будут ложной тревогой:
+            // вход фактически работает. Сразу отправляем в его АРМ.
+            if (auth()->check()) {
+                return redirect()->to(LoginController::homeFor(auth()->user()));
+            }
+
             return response()->view('errors.419', [
                 'message' => 'Сессия истекла. Пожалуйста, войдите снова.',
             ], 419);

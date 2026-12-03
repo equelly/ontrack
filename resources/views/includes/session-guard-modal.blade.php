@@ -134,11 +134,19 @@
      * Ключевая логика:
      *   1. При показе модалки — получаем СВЕЖИЙ CSRF-токен через GET /refresh-csrf.
      *      Это нужно, потому что токен в meta уже протух вместе с сессией.
+     *      Если /refresh-csrf говорит, что пользователь УЖЕ аутентифицирован
+     *      (remember-me cookie тихо восстановила доступ) — модалку НЕ показываем:
+     *      логин не нужен, CSRF в meta уже свежий, страница продолжает работать.
      *   2. Используем свежий токен для POST /ajax-login.
      *      /ajax-login исключён из VerifyCsrfToken — но это дополнительная страховка.
-     *   3. После успешного входа — стопим heartbeat в SessionGuard, чтобы он
+     *   3. Ответ парсим через text() + JSON.parse: сервер может вернуть
+     *      редирект/HTML (например, гостевое middleware) — тогда response.json()
+     *      бросает SyntaxError и мы ложно показываем «Сетевую ошибку».
+     *      Вместо этого сверяемся с /refresh-csrf: залогинен — значит вход
+     *      фактически состоялся, перезагружаем страницу.
+     *   4. После успешного входа — стопим heartbeat в SessionGuard, чтобы он
      *      не запустил 419 снова во время reload.
-     *   4. Перезагружаем страницу — URL остаётся тот же.
+     *   5. Перезагружаем страницу — URL остаётся тот же.
      */
     function sessionGuardModal() {
         return {
@@ -155,10 +163,21 @@
 
             /**
              * Обработчик события session-expired — вызывается когда session-guard.js
-             * поймал 419. Сначала обновим CSRF-токен, потом откроем модалку.
+             * поймал 419. Сначала обновим CSRF-токен и проверим, не восстановил ли
+             * доступ remember-me cookie, потом (если нужно) откроем модалку.
              */
             async onSessionExpired() {
-                await this.refreshCsrfToken();
+                // Модалка уже открыта — не воруем фокус у ввода пароля.
+                if (this.open) return;
+
+                const authed = await this.refreshCsrfToken();
+                if (authed === true) {
+                    // Сессия восстановлена remember-me cookie, CSRF в meta свежий.
+                    // Логин не нужен: следующий запрос Livewire пройдёт с новым
+                    // токеном. Пользователь просто повторит действие.
+                    return;
+                }
+
                 this.open = true;
 
                 // Фокус на email после показа
@@ -168,7 +187,9 @@
             },
 
             /**
-             * Получить свежий CSRF-токен через GET /refresh-csrf.
+             * Получить свежий CSRF-токен через GET /refresh-csrf и положить его
+             * в meta/axios. Возвращает признак «пользователь аутентифицирован»
+             * (true/false) или null, если эндпоинт недоступен.
              * GET не требует CSRF, поэтому это сработает даже с истёкшей сессией.
              */
             async refreshCsrfToken() {
@@ -191,9 +212,43 @@
                                 window.axios.defaults.headers.common['X-CSRF-TOKEN'] = data.csrf_token;
                             }
                         }
+                        return data.is_authenticated === true;
                     }
+                    return null;
                 } catch (e) {
                     console.error('[session-guard] refresh-csrf failed:', e);
+                    return null;
+                }
+            },
+
+            /**
+             * Успешный вход: обновить CSRF, остановить heartbeat,
+             * закрыть модалку и перезагрузить страницу.
+             */
+            completeLogin(data) {
+                // Обновляем CSRF-токен в meta (Laravel его перегенерирует после login)
+                if (data && data.csrf_token) {
+                    const meta = document.querySelector('meta[name="csrf-token"]');
+                    if (meta) meta.setAttribute('content', data.csrf_token);
+                }
+
+                // КРИТИЧНО: стопим heartbeat в SessionGuard, иначе он
+                // может снова триггерить 419 во время reload
+                if (window.SessionGuard && window.SessionGuard.heartbeatTimer) {
+                    clearInterval(window.SessionGuard.heartbeatTimer);
+                }
+
+                // Закрываем модалку
+                this.open = false;
+
+                // На полностраничном 419 (обычная отправка формы) reload повторил
+                // бы POST с протухшим токеном — браузер спросил бы подтверждение
+                // и снова поймал 419. Поэтому уходим на АРМ, который вернул сервер.
+                // В остальных случаях перезагружаем текущий URL (в т.ч. query-параметры).
+                if (window.__session419Page && data && data.redirect_to) {
+                    window.location.replace(data.redirect_to);
+                } else {
+                    window.location.reload();
                 }
             },
 
@@ -217,38 +272,45 @@
                         body: JSON.stringify(this.form),
                     });
 
-                    const data = await response.json();
+                    // Читаем тело текстом и парсим JSON вручную: редиректы и
+                    // HTML-страницы ошибок не должны превращаться в SyntaxError
+                    // («Сетевая ошибка»), а разбираться по фактическому статусу.
+                    const text = await response.text();
+                    let data = null;
+                    try {
+                        data = text ? JSON.parse(text) : null;
+                    } catch (e) {
+                        data = null; // HTML-страница — разберём ниже по статусу
+                    }
 
-                    if (response.ok && data.success) {
-                        // Обновляем CSRF-токен в meta (Laravel его перегенерирует после login)
-                        if (data.csrf_token) {
-                            const meta = document.querySelector('meta[name="csrf-token"]');
-                            if (meta) meta.setAttribute('content', data.csrf_token);
-                        }
-
-                        // КРИТИЧНО: стопим heartbeat в SessionGuard, иначе он
-                        // может снова триггерить 419 во время reload
-                        if (window.SessionGuard && window.SessionGuard.heartbeatTimer) {
-                            clearInterval(window.SessionGuard.heartbeatTimer);
-                        }
-
-                        // Закрываем модалку
-                        this.open = false;
-
-                        // Перезагружаем страницу — URL остаётся тот же.
-                        // После reload браузер получит свежий HTML с новым CSRF-токеном
-                        // и Livewire-данными, так что 419 не повторится.
-                        window.location.reload();
-                    } else if (response.status === 422 && data.errors) {
+                    if (response.ok && data && data.success) {
+                        this.completeLogin(data);
+                    } else if (response.status === 422 && data && data.errors) {
                         this.errors = data.errors;
-                    } else if (response.status === 419) {
-                        // Даже после refresh CSRF мог снова протухнуть — обновим ещё раз
-                        await this.refreshCsrfToken();
-                        this.errorMessage = 'Сессия истекла. Попробуйте ещё раз.';
+                    } else if (response.status === 419 || response.redirected || !data) {
+                        // Сервер ответил не JSON: либо CSRF снова протух (419),
+                        // либо запрос ушёл редиректом (например, доступ уже
+                        // восстановлен remember-me cookie). Уточняем реальное
+                        // состояние сессии, прежде чем ругаться на сеть.
+                        const authed = await this.refreshCsrfToken();
+                        if (authed === true) {
+                            // Вход фактически уже выполнен — завершаем как успех.
+                            this.completeLogin(null);
+                            return;
+                        }
+                        if (response.status === 419) {
+                            // Даже после refresh CSRF мог снова протухнуть — обновим ещё раз
+                            this.errorMessage = 'Сессия истекла. Попробуйте ещё раз.';
+                        } else {
+                            this.errorMessage = 'Сервер вернул неожиданный ответ. Попробуйте ещё раз.';
+                        }
                     } else {
-                        this.errorMessage = data.message || 'Ошибка входа. Проверьте данные.';
+                        this.errorMessage = (data && data.message) || 'Ошибка входа. Проверьте данные.';
                     }
                 } catch (e) {
+                    // Сюда попадаем только при настоящей сетевой ошибке
+                    // (соединение оборвалось/сервер недоступен) — теперь
+                    // это сообщение честное.
                     this.errorMessage = 'Сетевая ошибка. Проверьте соединение.';
                     console.error('[session-guard] login error:', e);
                 } finally {
