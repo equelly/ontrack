@@ -202,7 +202,15 @@ trait WithTrucks
     public function openForceStatusModal(int $truckId): void
     {
         $this->forceStatusTruckId = $truckId;
-        $this->forceStatusNew = null;
+
+        // По умолчанию — «Вернуться к прежнему статусу» (before_breakdown), если
+        // самосвал в поломке/задержке. Иначе кнопка «Изменить» заблокирована
+        // (forceStatusNew=null), хотя селект первым показывает опцию «Вернуться к…» —
+        // и диспетчеру приходится идти через другой статус, чтобы активировать кнопку.
+        $truck = Truck::find($truckId);
+        $current = $this->truckStatusValue($truck?->status);
+        $prev = $truck?->before_breakdown;
+        $this->forceStatusNew = (in_array($current, ['breakdown', 'delayed'], true) && $prev) ? $prev : null;
     }
 
     public function closeForceStatusModal(): void

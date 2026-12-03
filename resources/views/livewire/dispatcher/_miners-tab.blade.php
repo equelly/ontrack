@@ -50,15 +50,14 @@
                                 <tr class="border-b hover:bg-slate-50 cursor-pointer" data-miner-id="{{ $miner->id }}" data-miner-name="{{ $miner->name_miner }}" wire:click="openMinerStatusModal({{ $miner->id }})" wire:key="miner-row-{{ $miner->id }}" title="Изменить статус">
                                     <td class="p-3">
                                         <span class="font-bold text-gray-800">{{ $miner->name_miner }}</span>
-                                        @if($miner->status !== 'active' && $miner->status_changed_at)
-                                            @php
-                                                $statusLabel = \App\Domain\MinerStatus::label($miner->status);
-                                                $duration = $miner->status_changed_at->locale('ru')->diffForHumans(null, true);
-                                            @endphp
-                                            <br><small class="text-gray-500">
-                                                {{ $statusLabel }}: {{ $duration }}
-                                            </small>
-                                        @endif
+                                    @if($miner->status !== 'active' && $miner->status_changed_at)
+                                        @php
+                                            $statusLabel = \App\Domain\MinerStatus::label($miner->status);
+                                        @endphp
+                                        <br><small class="text-gray-500">
+                                            {{ $statusLabel }}: <span class="miner-status-timer" data-status-changed-at="{{ $miner->status_changed_at->toIso8601String() }}">{{ $miner->status_changed_at->locale('ru')->diffForHumans(null, true) }}</span>
+                                        </small>
+                                    @endif
                                     </td>
                                     <td class="p-3">
                                         @if($miner->currentRock)
@@ -162,7 +161,7 @@
                                         </span>
                                         @if($miner->isDelayed())
                                             <small class="text-gray-400 block mt-1">
-                                                {{ $miner->getStatusDurationMinutes() }} мин
+                                                <span class="miner-status-timer" data-status-changed-at="{{ $miner->status_changed_at?->toIso8601String() }}">{{ $miner->getStatusDurationMinutes() }} мин</span>
                                             </small>
                                         @endif
                                     </td>
