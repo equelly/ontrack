@@ -880,7 +880,21 @@ class DriverPanel extends Component
             $task = $this->truck->currentServiceTask()->first();
 
             if (!$task) {
-                throw new \Exception('Нет активной задачи обслуживания');
+                // Нет активной задачи обслуживания (демо-режим: статус fueling/
+                // service/maintenance установлен без TruckPlannedTask, либо задача
+                // уже закрыта). Кнопки «Завершить заправку» / «Завершить обслуживание»
+                // / «Завершить ТО» из вкладки «Маршрут» должны штатно переводить
+                // самосвал в «отстой» (free), а не ронять панель ошибкой.
+                // releaseServiceStatusToFree() → TruckStatusService::changeStatus(free):
+                // закрывает внерейсовую паузу (onFree), логирует хронометраж и
+                // real-time уведомляет диспетчера (broadcast) — как при штатном завершении.
+                $this->releaseServiceStatusToFree();
+                $this->loadData();
+                $this->dispatch('notify', [
+                    'type'    => 'success',
+                    'message' => 'Самосвал переведён в отстой',
+                ]);
+                return;
             }
 
             $service = app(ServiceSchedulingService::class);
@@ -898,6 +912,33 @@ class DriverPanel extends Component
                 'message' => 'Ошибка: ' . $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Перевод самосвала из сервисного статуса (fueling/service/maintenance)
+     * в «отстой» (free), когда нет активной задачи обслуживания.
+     *
+     * Применяется в completeService() при отсутствии currentServiceTask (демо-режим,
+     * задача уже закрыта, статус установлен без задачи) — чтобы кнопки завершения
+     * сервисного статуса из вкладки «Маршрут» не роняли панель ошибкой
+     * «Нет активной задачи обслуживания», а штатно переводили самосвал в отстой.
+     *
+     * Через TruckStatusService::changeStatus — с проверкой графа переходов
+     * (fueling/service/maintenance → free разрешён), закрытием внерейсовой паузы
+     * (onFree), логированием хронометража и real-time уведомлением диспетчера.
+     * Идемпотентно: если самосвал уже не в сервисном статусе — no-op.
+     */
+    protected function releaseServiceStatusToFree(): void
+    {
+        $status = $this->truck->status;
+        $statusValue = $status instanceof TruckStatusEnum ? $status->value : (string) $status;
+
+        if (!in_array($statusValue, ['fueling', 'service', 'maintenance'], true)) {
+            // Уже не в сервисном статусе — идемпотентно ничего не делаем.
+            return;
+        }
+
+        app(TruckStatusService::class)->changeStatus($this->truck, TruckStatusEnum::Free);
     }
 
     /**
