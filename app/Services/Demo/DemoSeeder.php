@@ -476,10 +476,10 @@ class DemoSeeder
     private function seedUsers($trucks, $miners): void
     {
         $users = [
-            ['name' => 'Администратор', 'email' => 'admin@mine.ru',      'role' => 'admin',      'position' => 'admin'],
-            ['name' => 'Диспетчер',     'email' => 'dispatcher@mine.ru', 'role' => 'operational', 'position' => 'dispatcher'],
-            ['name' => 'Мастер',        'email' => 'master@mine.ru',     'role' => 'operational', 'position' => 'master'],
-            ['name' => 'Механик',       'email' => 'mechanic@mine.ru',   'role' => 'maintenance', 'position' => 'mechanic'],
+            ['name' => 'Администратор', 'email' => 'admin@simqa.ru',      'role' => 'admin',      'position' => 'admin'],
+            ['name' => 'Диспетчер',     'email' => 'dispatcher@simqa.ru', 'role' => 'operational', 'position' => 'dispatcher'],
+            ['name' => 'Мастер',        'email' => 'master@simqa.ru',     'role' => 'operational', 'position' => 'master'],
+            ['name' => 'Механик',       'email' => 'mechanic@simqa.ru',   'role' => 'maintenance', 'position' => 'mechanic'],
         ];
         foreach ($users as $u) {
             User::create(array_merge($u, ['password' => Hash::make('12345asdf')]));
@@ -490,7 +490,7 @@ class DemoSeeder
         foreach ($trucks as $number => $truck) {
             $driver = User::create([
                 'name'     => "Водитель {$number}",
-                'email'    => "driver{$i}@mine.ru",
+                'email'    => "driver{$i}@simqa.ru",
                 'password' => Hash::make('12345asdf'),
                 'role'     => 'operational',
                 'position' => 'driver',
@@ -504,7 +504,7 @@ class DemoSeeder
         foreach ($miners as $name => $miner) {
             User::create([
                 'name'     => "Машинист {$name}",
-                'email'    => "operator{$i}@mine.ru",
+                'email'    => "operator{$i}@simqa.ru",
                 'password' => Hash::make('12345asdf'),
                 'role'     => 'operational',
                 'position' => 'excavator_operator',
