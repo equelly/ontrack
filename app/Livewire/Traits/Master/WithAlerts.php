@@ -15,16 +15,16 @@ trait WithAlerts
 
     public function getNewAlertsCountProperty(): int
     {
-        // truck_anomaly направляются водителю самосвала — мастер их не видит.
+        // Алерты водителя самосвала (Аномалия рейса, Риск поломки — AiAlert::DRIVER_ONLY_TYPES) направляются водителю, мастер их не видит.
         return \App\Models\AiAlert::new()
-            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->whereNotIn('type', \App\Models\AiAlert::DRIVER_ONLY_TYPES)
             ->count();
     }
 
     public function getRecentAlertsProperty()
     {
         $query = \App\Models\AiAlert::active()
-            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY);
+            ->whereNotIn('type', \App\Models\AiAlert::DRIVER_ONLY_TYPES);
 
         if (!empty($this->alertFilters['type'])) {
             $query->whereIn('type', $this->alertFilters['type']);
@@ -51,7 +51,7 @@ trait WithAlerts
                 ['value' => 'productivity_drop',    'label' => 'Падение произв.', 'icon' => 'fa-chart-line'],
                 ['value' => 'empty_run_high',       'label' => 'Холостой пробег','icon' => 'fa-route'],
                 ['value' => 'zone_overflow',        'label' => 'Переполнение зоны','icon' => 'fa-layer-group'],
-                ['value' => 'maintenance_predict', 'label' => 'Риск поломки',    'icon' => 'fa-wrench'],
+                // «Риск поломки» (maintenance_predict) — направляется водителю самосвала (DRIVER_ONLY_TYPES), мастер не видит.
             ],
             'severity' => [
                 ['value' => 'critical', 'label' => 'Критично',  'icon' => 'fa-circle text-red-500'],
@@ -133,13 +133,13 @@ trait WithAlerts
 
     public function acknowledgeAllAlerts(): void
     {
-        // truck_anomaly направляются водителю — мастер их не подтверждает массово.
+        // Алерты водителя самосвала (AiAlert::DRIVER_ONLY_TYPES) направляются водителю — мастер их не подтверждает массово.
         $count = \App\Models\AiAlert::new()
-            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->whereNotIn('type', \App\Models\AiAlert::DRIVER_ONLY_TYPES)
             ->count();
 
         \App\Models\AiAlert::new()
-            ->where('type', '!=', \App\Models\AiAlert::TYPE_TRUCK_ANOMALY)
+            ->whereNotIn('type', \App\Models\AiAlert::DRIVER_ONLY_TYPES)
             ->update([
                 'status' => \App\Models\AiAlert::STATUS_ACKNOWLEDGED,
                 'acknowledged_at' => now(),

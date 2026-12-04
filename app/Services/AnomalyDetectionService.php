@@ -381,6 +381,9 @@ class AnomalyDetectionService
                 'message'  => $message,
                 'data'     => $alertData,
             ]);
+            // Повторное обнаружение — обновляем временную метку (иначе «застынет»
+            // на времени первой фиксации, хотя отклонение актуально прямо сейчас).
+            $existingAlert->refreshTimestamp();
             Log::info('AnomalyDetection: обновлён существующий AiAlert', [
                 'alert_id' => $existingAlert->id,
                 'zone_id'  => $zone->id,
@@ -526,6 +529,9 @@ class AnomalyDetectionService
                     'message'  => $message,
                     'data'     => $alertData,
                 ]);
+                // Повторное обнаружение «Мало материала» — освежаем временную метку,
+                // иначе карточка показывает устаревшее время создания.
+                $existingAlert->refreshTimestamp();
                 $alertsUpdated++;
             } else {
                 AiAlert::create([
@@ -727,6 +733,8 @@ class AnomalyDetectionService
                 'message'  => $message,
                 'data'     => $alertData,
             ]);
+            // Повторное обнаружение — обновляем временную метку.
+            $existingAlert->refreshTimestamp();
             $action = 'updated';
         } else {
             AiAlert::create([
@@ -965,26 +973,51 @@ class AnomalyDetectionService
             if ($prev5Avg > 0) {
                 $trendPct = (($last5Avg - $prev5Avg) / $prev5Avg) * 100;
 
-                // Если время рейса выросло на 25%+ — риск поломки
-                if ($trendPct > 25 && !AiAlert::hasActiveAlert(AiAlert::TYPE_MAINTENANCE_PREDICT, $truck->id, 'truck')) {
-                    AiAlert::create([
-                        'type'        => AiAlert::TYPE_MAINTENANCE_PREDICT,
-                        'severity'    => $trendPct > 50 ? AiAlert::SEVERITY_CRITICAL : AiAlert::SEVERITY_WARNING,
-                        'title'       => "Риск поломки: самосвал {$truck->number} (#{$truck->id})",
-                        'message'     => "Время рейса выросло на " . round($trendPct) . "% за последние 5 рейсов (норма: " . round($prev5Avg) . " мин, текущее: " . round($last5Avg) . " мин). Рекомендуется диагностика. Moto-часы: {$truck->moto_minutes_since_to}.",
-                        'data'        => [
-                            'truck_id'            => $truck->id,
-                            'truck_number'        => $truck->number,
-                            'trend_pct'           => round($trendPct, 1),
-                            'last5_avg_minutes'   => round($last5Avg, 1),
-                            'prev5_avg_minutes'   => round($prev5Avg, 1),
-                            'moto_hours_since_to' => $truck->moto_minutes_since_to,
-                        ],
-                        'entity_type' => 'truck',
-                        'entity_id'   => $truck->id,
-                        'status'      => AiAlert::STATUS_NEW,
-                    ]);
-                    $alerts++;
+                // Если время рейса выросло на 25%+ — риск поломки.
+                // Не создаём дубль, если активный алерт по этому самосвалу уже есть —
+                // обновляем его метрики + временную метку (повторная фиксация риска).
+                // Алерт направляется водителю самосвала (AiAlert::DRIVER_ONLY_TYPES).
+                if ($trendPct > 25) {
+                    $severity  = $trendPct > 50 ? AiAlert::SEVERITY_CRITICAL : AiAlert::SEVERITY_WARNING;
+                    $title     = "Риск поломки: самосвал {$truck->number} (#{$truck->id})";
+                    $message   = "Время рейса выросло на " . round($trendPct) . "% за последние 5 рейсов (норма: " . round($prev5Avg) . " мин, текущее: " . round($last5Avg) . " мин). Рекомендуется диагностика. Moto-часы: {$truck->moto_minutes_since_to}.";
+                    $alertData = [
+                        'truck_id'            => $truck->id,
+                        'truck_number'        => $truck->number,
+                        'trend_pct'           => round($trendPct, 1),
+                        'last5_avg_minutes'   => round($last5Avg, 1),
+                        'prev5_avg_minutes'   => round($prev5Avg, 1),
+                        'moto_hours_since_to' => $truck->moto_minutes_since_to,
+                    ];
+
+                    $existingAlert = AiAlert::active()
+                        ->where('type', AiAlert::TYPE_MAINTENANCE_PREDICT)
+                        ->where('entity_type', 'truck')
+                        ->where('entity_id', $truck->id)
+                        ->first();
+
+                    if ($existingAlert) {
+                        $existingAlert->update([
+                            'severity' => $severity,
+                            'title'    => $title,
+                            'message'  => $message,
+                            'data'     => $alertData,
+                        ]);
+                        // Повторная фиксация риска — освежаем временную метку.
+                        $existingAlert->refreshTimestamp();
+                    } else {
+                        AiAlert::create([
+                            'type'        => AiAlert::TYPE_MAINTENANCE_PREDICT,
+                            'severity'    => $severity,
+                            'title'       => $title,
+                            'message'     => $message,
+                            'data'        => $alertData,
+                            'entity_type' => 'truck',
+                            'entity_id'   => $truck->id,
+                            'status'      => AiAlert::STATUS_NEW,
+                        ]);
+                        $alerts++;
+                    }
                 }
             }
         }

@@ -36,6 +36,18 @@ class AiAlert extends Model
     const STATUS_ACKNOWLEDGED = 'acknowledged';
     const STATUS_RESOLVED = 'resolved';
 
+    /**
+     * Типы алертов, направляемые ТОЛЬКО водителю самосвала (привязка по
+     * entity_id = truck_id → Truck.driver_id): «Аномалия рейса» и «Риск поломки».
+     * Диспетчер и мастер их НЕ видят (исключены в их трейтах WithAlerts через
+     * whereNotIn('type', DRIVER_ONLY_TYPES)) — чтобы не дублировать уведомления,
+     * адресованные конкретному водителю. См. Driver\WithAlerts.
+     */
+    public const DRIVER_ONLY_TYPES = [
+        self::TYPE_TRUCK_ANOMALY,
+        self::TYPE_MAINTENANCE_PREDICT,
+    ];
+
     protected $fillable = [
         'type',
         'severity',
@@ -170,5 +182,45 @@ class AiAlert extends Model
         }
 
         return $query->exists();
+    }
+
+    /**
+     * Обновить временную метку алерта при повторном обнаружении отклонения.
+     *
+     * Вызывается в AnomalyDetectionService / MaintenancePlannerService в ветке
+     * «обновить существующий» (cron ai:analyze-fleet раз в час): ставит created_at
+     * и data.sim_time на актуальное sim-время демо-смены (или now() вне демо).
+     * Иначе «висящий» алерт (Мало материала / Переполнение зоны / Расстояние
+     * перевозки / Риск поломки) застывает на времени ПЕРВОЙ фиксации — карточка
+     * показывает устаревшее время, хотя отклонение актуально прямо сейчас.
+     *
+     * Статус НЕ трогаем: подтверждённый алерт остаётся подтверждённым (обновляем
+     * только «когда последний раз зафиксировано», без нового тоста).
+     */
+    public function refreshTimestamp(): void
+    {
+        $simTime = self::getSimTime();
+        $data = $this->data ?? [];
+        if (!is_array($data)) {
+            $data = [];
+        }
+
+        if ($simTime !== null) {
+            // Демо-смена: sim-время — и для data.sim_time (карточка), и для created_at
+            // (orderBy «свежие наверху» + tooltip «создан»). Совпадает с creating-хуком.
+            $data['sim_time'] = $simTime;
+            $this->data = $data;
+            $this->created_at = Carbon::today()->setTimeFromTimeString($simTime);
+        } else {
+            // Вне демо: real wall-clock. sim_time убираем — иначе карточка покажет
+            // застывший demo-снапшот вместо свежего created_at.
+            if (array_key_exists('sim_time', $data)) {
+                unset($data['sim_time']);
+                $this->data = $data;
+            }
+            $this->created_at = Carbon::now();
+        }
+
+        $this->save();
     }
 }

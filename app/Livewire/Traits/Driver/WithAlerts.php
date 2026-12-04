@@ -6,12 +6,12 @@ use App\Models\AiAlert;
 use App\Models\Truck;
 
 /**
- * AI-алерты водителя — только «Аномалии рейса» (truck_anomaly) для самосвалов,
- * на которых ездит данный водитель.
+ * AI-алерты водителя — «Аномалии рейса» (truck_anomaly) и «Риск поломки»
+ * (maintenance_predict) для самосвалов, на которых ездит данный водитель.
  *
- * Диспетчер и мастер эти алерты НЕ видят (исключены TYPE_TRUCK_ANOMALY в их
- * трейтах App\Livewire\Traits\Dispatcher\WithAlerts и .../Master\WithAlerts) —
- * уведомление направляется напрямую водителю, к которому относится аномалия.
+ * Диспетчер и мастер эти алерты НЕ видят (исключены AiAlert::DRIVER_ONLY_TYPES
+ * в их трейтах App\Livewire\Traits\Dispatcher\WithAlerts и .../Master\WithAlerts)
+ * — уведомление направляется напрямую водителю, к которому относится алерт.
  *
  * Привязка алерт→водитель: ai_alerts.entity_type='truck' + entity_id=truck_id,
  * а Truck.driver_id → User.id. Берём все самосвалы водителя (driver_id = auth id,
@@ -55,13 +55,13 @@ trait WithAlerts
     }
 
     /**
-     * Базовый запрос: активные «Аномалии рейса» по самосвалам водителя.
-     * Каждый вызов строит свежий Builder (AiAlert::active() — новый).
+     * Базовый запрос: активные алерты водителя (Аномалия рейса + Риск поломки)
+     * по самосвалам водителя. Каждый вызов строит свежий Builder (AiAlert::active()).
      */
     protected function driverAnomalyAlertsQuery()
     {
         return AiAlert::active()
-            ->where('type', AiAlert::TYPE_TRUCK_ANOMALY)
+            ->whereIn('type', AiAlert::DRIVER_ONLY_TYPES)
             ->where('entity_type', 'truck')
             ->whereIn('entity_id', $this->driverTruckIds());
     }
@@ -105,7 +105,7 @@ trait WithAlerts
         if (!$alert) {
             return;
         }
-        if ($alert->type !== AiAlert::TYPE_TRUCK_ANOMALY) {
+        if (!in_array($alert->type, AiAlert::DRIVER_ONLY_TYPES, true)) {
             return;
         }
         if (!in_array((int) $alert->entity_id, $this->driverTruckIds(), true)) {

@@ -123,12 +123,16 @@
             break;
     }
 
-    // Ссылка на связанную сущность
+    // Ссылка на связанную сущность.
+    // «К самосвалу #N» убрано: truck-алерты (Аномалия рейса, Риск поломки)
+    // направляются напрямую водителю самосвала (AiAlert::DRIVER_ONLY_TYPES) и
+    // видны только в его панели — ссылка на «свой» самосвал там избыточна
+    // (номер уже в заголовке: «Риск поломки: самосвал X (#N)» / «Аномалия
+    // времени рейса: самосвал X»). У диспетчера/мастера truck-алертов нет вовсе.
+    // Miner/zone-ссылки оставлены — эти алерты fleet-level, видны диспетчеру/
+    // мастеру, и переход к забою/зоне полезен.
     $entityLink = null;
-    if ($alert->entity_type === 'truck' && $alert->entity_id) {
-        // Можно сделать route('trucks.show', $alert->entity_id) если есть
-        $entityLink = ['label' => 'К самосвалу #' . $alert->entity_id, 'icon' => 'fa-truck'];
-    } elseif ($alert->entity_type === 'miner' && $alert->entity_id) {
+    if ($alert->entity_type === 'miner' && $alert->entity_id) {
         $entityLink = ['label' => 'К забою #' . $alert->entity_id, 'icon' => 'fa-hard-hat'];
     } elseif ($alert->entity_type === 'zone' && $alert->entity_id) {
         $entityLink = ['label' => 'К зоне', 'icon' => 'fa-map-marker-alt'];
