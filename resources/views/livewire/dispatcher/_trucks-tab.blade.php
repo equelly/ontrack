@@ -10,7 +10,29 @@
                   data-statuses='{{ json_encode($this->available_statuses, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}'></span>
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
+                    {{-- table-fixed + colgroup: ширины колонок фиксируются по <col>, а не по
+                        содержимому → при обновлении статусов/таймеров колонки НЕ пересчитываются
+                        и ряды не «прыгают» по горизонту. nowrap — текст не переносится (высота
+                        ряда стабильна); tabular-nums — цифры таймеров одной ширины. Статус-ячейка
+                        с overflow:visible — иначе тултип причины обрезался бы снизу. --}}
+                    <style>
+                        #trucksTab thead th,
+                        #trucksTab tbody td { white-space: nowrap; vertical-align: top; }
+                        #trucksTab tbody td { overflow: hidden; }
+                        #trucksTab tbody td.status-cell { overflow: visible; }
+                        #trucksTab .trip-timer,
+                        #trucksTab .pause-timer { font-variant-numeric: tabular-nums; }
+                    </style>
+                    <table class="w-full text-sm table-fixed">
+                        <colgroup>
+                            <col style="width:88px"><!-- Номер -->
+                            <col style="width:72px"><!-- Груз. -->
+                            <col style="width:176px"><!-- Статус -->
+                            <col style="width:104px"><!-- Порода -->
+                            <col><!-- Маршрут — остаток -->
+                            <col style="width:76px"><!-- Время -->
+                            <col style="width:120px"><!-- Задержка -->
+                        </colgroup>
                         <thead class="bg-slate-50 border-b">
                             <tr>
                                 <th class="text-left p-3 font-semibold text-gray-600">Номер</th>
@@ -72,64 +94,61 @@
                                 <tr class="border-b hover:bg-slate-50 cursor-pointer {{ $truck->status === TruckStatusEnum::Breakdown ? 'bg-red-50' : ($truck->status === TruckStatusEnum::Delayed ? 'bg-amber-50' : ($truck->status === TruckStatusEnum::WaitingUnloading ? 'bg-red-50' : '')) }}" data-truck-id="{{ $truck->id }}" data-truck-number="{{ $truck->number }}" data-status="{{ $statusValue }}" data-status-label="{{ $status['label'] }}" data-before-breakdown="{{ $truck->before_breakdown ?? '' }}" data-before-breakdown-label="{{ $truck->before_breakdown ? ($statusLabels[$truck->before_breakdown]['label'] ?? $truck->before_breakdown) : '' }}" wire:click="openForceStatusModal({{ $truck->id }})" wire:key="truck-row-{{ $truck->id }}" title="Изменить статус">
                                     <td class="p-3 font-bold text-gray-800">{{ $truck->number }}</td>
                                     <td class="p-3 text-gray-500">{{ $truck->load_capacity }}т</td>
-                                    <td class="p-3">
+                                    <td class="p-3 status-cell">
                                         <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-{{ $status['color'] }}-100 text-{{ $status['color'] }}-700">
                                             <i class="fas {{ $status['icon'] }} mr-1"></i>{{ $status['label'] }}
                                         </span>
-                                        {{-- Бейдж «Обваловка» если рейс назначен на зону под обваловкой --}}
-                                        @if($trip && $trip->zone_id && in_array($trip->zone_id, $bermZoneIds))
-                                            <span class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-500 text-white" title="Рейс на обваловку зоны {{ $trip->zone?->name_zone ?? '' }}">
-                                                <i class="fas fa-mountain mr-0.5"></i>Обваловка
-                                            </span>
-                                        @endif
-                                        {{-- Для свободных самосвалов без маршрута показываем точную причину --}}
+                                        {{-- Для свободных самосвалов без маршрута показываем точную причину.
+                                            Контейнер 2-й линии Статуса рендерим ВСЕГДА (min-height — зазор):
+                                            высота ряда не прыгает при появлении/исчезновении причины.
+                                            «Готов к назначению» НЕ выводим ВООБЩЕ (ни для free, ни для completed) —
+                                            он удлинял ячейку и вызывал скачки; контент ячейки примерно одинаков.
+                                            Бейдж «Обваловка» перенесён в колонку «Маршрут» (символ fa-mountain). --}}
                                         @if(in_array($statusValue, ['free', 'completed']))
                                             @php
                                                 $truckDiag = $this->truckDiagnostics[$truck->id] ?? null;
                                             @endphp
-                                            @if($truckDiag && $truckDiag['primary_reason'])
-                                                @php
-                                                    $reasonCode = $truckDiag['primary_reason'];
-                                                    $reasonLabel = \App\Domain\RouteBlockReason::shortLabel($reasonCode);
-                                                    $reasonColor = \App\Domain\RouteBlockReason::color($reasonCode);
-                                                    $reasonIcon = \App\Domain\RouteBlockReason::icon($reasonCode);
-                                                    $reasonAction = \App\Domain\RouteBlockReason::action($reasonCode);
-                                                    $reasonCount = $truckDiag['summary'][$reasonCode] ?? 0;
-                                                @endphp
-                                                <div class="mt-1 group relative inline-block">
-                                                    <span class="px-2 py-0.5 text-[10px] font-medium rounded-md bg-{{ $reasonColor }}-100 text-{{ $reasonColor }}-700 cursor-help"
-                                                          title="{{ \App\Domain\RouteBlockReason::label($reasonCode) }}. {{ $reasonAction }}">
-                                                        <i class="fas {{ $reasonIcon }} mr-0.5"></i>{{ $reasonLabel }}@if($reasonCount > 1) ×{{ $reasonCount }}@endif
+                                            <div class="mt-1" style="min-height:20px">
+                                                @if($truckDiag && $truckDiag['primary_reason'])
+                                                    @php
+                                                        $reasonCode = $truckDiag['primary_reason'];
+                                                        $reasonLabel = \App\Domain\RouteBlockReason::shortLabel($reasonCode);
+                                                        $reasonColor = \App\Domain\RouteBlockReason::color($reasonCode);
+                                                        $reasonIcon = \App\Domain\RouteBlockReason::icon($reasonCode);
+                                                        $reasonAction = \App\Domain\RouteBlockReason::action($reasonCode);
+                                                        $reasonCount = $truckDiag['summary'][$reasonCode] ?? 0;
+                                                    @endphp
+                                                    <span class="group relative inline-block">
+                                                        <span class="px-2 py-0.5 text-[10px] font-medium rounded-md bg-{{ $reasonColor }}-100 text-{{ $reasonColor }}-700 cursor-help"
+                                                              title="{{ \App\Domain\RouteBlockReason::label($reasonCode) }}. {{ $reasonAction }}">
+                                                            <i class="fas {{ $reasonIcon }} mr-0.5"></i>{{ $reasonLabel }}@if($reasonCount > 1) ×{{ $reasonCount }}@endif
+                                                        </span>
+                                                        {{-- Тултип с детальным описанием --}}
+                                                        <div class="hidden group-hover:block absolute z-50 left-0 top-full mt-1 w-64 bg-slate-800 text-white text-xs rounded-lg shadow-xl p-3">
+                                                            <div class="font-semibold mb-1">{{ \App\Domain\RouteBlockReason::label($reasonCode) }}</div>
+                                                            <div class="text-slate-300 mb-2">{{ $reasonAction }}</div>
+                                                            @if(!empty($truckDiag['orders']))
+                                                                <div class="border-t border-slate-600 pt-2 mt-2">
+                                                                    <div class="text-slate-400 mb-1">По маршрутам:</div>
+                                                                    @foreach(collect($truckDiag['orders'])->take(5) as $orderDiag)
+                                                                        <div class="text-slate-200 text-[10px]">
+                                                                            <span class="font-mono">#{{ $orderDiag['order_id'] }}</span>
+                                                                            {{ $orderDiag['miner_name'] }}
+                                                                            @if($orderDiag['rock_name'])
+                                                                                <span class="text-slate-400">({{ $orderDiag['rock_name'] }})</span>
+                                                                            @endif
+                                                                            — {{ $orderDiag['reason_label'] }}
+                                                                        </div>
+                                                                    @endforeach
+                                                                    @if(count($truckDiag['orders']) > 5)
+                                                                        <div class="text-slate-400 text-[10px] mt-1">…и ещё {{ count($truckDiag['orders']) - 5 }}</div>
+                                                                    @endif
+                                                                </div>
+                                                            @endif
+                                                        </div>
                                                     </span>
-                                                    {{-- Тултип с детальным описанием --}}
-                                                    <div class="hidden group-hover:block absolute z-50 left-0 top-full mt-1 w-64 bg-slate-800 text-white text-xs rounded-lg shadow-xl p-3">
-                                                        <div class="font-semibold mb-1">{{ \App\Domain\RouteBlockReason::label($reasonCode) }}</div>
-                                                        <div class="text-slate-300 mb-2">{{ $reasonAction }}</div>
-                                                        @if(!empty($truckDiag['orders']))
-                                                            <div class="border-t border-slate-600 pt-2 mt-2">
-                                                                <div class="text-slate-400 mb-1">По маршрутам:</div>
-                                                                @foreach(collect($truckDiag['orders'])->take(5) as $orderDiag)
-                                                                    <div class="text-slate-200 text-[10px]">
-                                                                        <span class="font-mono">#{{ $orderDiag['order_id'] }}</span>
-                                                                        {{ $orderDiag['miner_name'] }}
-                                                                        @if($orderDiag['rock_name'])
-                                                                            <span class="text-slate-400">({{ $orderDiag['rock_name'] }})</span>
-                                                                        @endif
-                                                                        — {{ $orderDiag['reason_label'] }}
-                                                                    </div>
-                                                                @endforeach
-                                                                @if(count($truckDiag['orders']) > 5)
-                                                                    <div class="text-slate-400 text-[10px] mt-1">…и ещё {{ count($truckDiag['orders']) - 5 }}</div>
-                                                                @endif
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                </div>
-                                            @else
-                                                <span class="ml-1 px-2 py-0.5 text-[10px] font-medium rounded-md bg-emerald-50 text-emerald-600">
-                                                    <i class="fas fa-check mr-0.5"></i>Готов к назначению
-                                                </span>
-                                            @endif
+                                                @endif
+                                            </div>
                                         @endif
                                     </td>
                                     <td class="p-3">
@@ -146,6 +165,9 @@
                                                 {{ $trip->miner?->name_miner ?? '-' }} → {{ $trip->dump?->name_dump ?? '-' }}
                                                 @if($trip->zone)
                                                     <span class="ml-1 px-2 py-0.5 text-xs bg-slate-200 rounded">{{ $trip->zone->name_zone }}</span>
+                                                    @if(in_array($trip->zone_id, $bermZoneIds))
+                                                        <span class="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500 text-white" title="Обваловка зоны {{ $trip->zone->name_zone }}"><i class="fas fa-mountain"></i></span>
+                                                    @endif
                                                 @endif
                                             </small>
                                         @else
@@ -201,5 +223,3 @@
                 </div>
             </div>
         </div>
-
-        <!-- Забои -->

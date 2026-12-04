@@ -23,7 +23,6 @@
             // DispatcherNotification event → broadcastAs 'truck-updated'
             // Когда водитель/экскаваторщик меняет статус — мастер видит обновление мгновенно.
             .listen('.truck-updated', (data) => {
-                console.log('[Echo master] .truck-updated', data);
                 // Триггерим refresh-master-data — MasterPanel слушает через #[On('refresh-master-data')]
                 // → loadMasterData() → сброс getters cache → render() пересчитывает данные
                 Livewire.dispatch('refresh-master-data');
@@ -45,7 +44,6 @@
                 Livewire.dispatch('refresh-master-data');
             })
             .listen('.zone.needs.berm', (data) => {
-                console.log('[Echo master] .zone.needs.berm', data);
                 // Toast для критического случая
                 Livewire.dispatch('notify', [{
                     type: 'error',
@@ -54,7 +52,6 @@
                 Livewire.dispatch('refresh-master-data');
             })
             .listen('.berm.progress', (data) => {
-                console.log('[Echo master] .berm.progress', data);
                 // Toast для прогресса обваловки
                 const status = data?.status ?? 'in_progress';
                 const type = status === 'completed' ? 'success'
@@ -68,11 +65,9 @@
             // demo:reset завершился — данные смены очищены. Мастер тоже обновляет
             // счётчики/статусы (иначе показывают старую смену до первого .truck-updated).
             .listen('.shift-reset', () => {
-                console.log('[Echo master] .shift-reset');
                 Livewire.dispatch('refresh-master-data');
             });
 
-        console.log('[Echo] Подписка на канал master активна');
     });
 </script>
 

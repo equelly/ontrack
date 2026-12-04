@@ -1,13 +1,31 @@
         <div x-show="tab === 'minersTab'" x-cloak class="mt-4" id="minersTab">
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
+                    {{-- table-fixed + colgroup: ширины колонок фиксируются по <col>, а не по
+                        содержимому → при обновлении чисел/таймеров колонки НЕ пересчитываются
+                        и ряды не «прыгают». nowrap — текст не переносится (высота ряда стабильна);
+                        tabular-nums — цифры таймера статуса забоя одной ширины. --}}
+                    <style>
+                        #minersTab thead th,
+                        #minersTab tbody td { white-space: nowrap; vertical-align: top; }
+                        #minersTab tbody td { overflow: hidden; }
+                        #minersTab .miner-status-timer { font-variant-numeric: tabular-nums; }
+                    </style>
+                    <table class="w-full text-sm table-fixed">
+                        <colgroup>
+                            <col style="width:128px"><!-- Забой -->
+                            <col style="width:104px"><!-- Порода -->
+                            <col style="width:128px"><!-- Цель/Факт -->
+                            <col style="width:100px"><!-- Ожидание -->
+                            <col><!-- В работе — остаток (увеличен) -->
+                            <col style="width:170px"><!-- Рекомендация (уже) -->
+                            <col style="width:196px"><!-- Статус -->
+                        </colgroup>
                         <thead class="bg-slate-50 border-b">
                             <tr>
                                 <th class="text-left p-3 font-semibold text-gray-600">Забой</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Порода</th>
-                                <th class="text-left p-3 font-semibold text-gray-600">Цель (сек)</th>
-                                <th class="text-left p-3 font-semibold text-gray-600">Факт (мин)</th>
+                                <th class="text-left p-3 font-semibold text-gray-600">Цель / Факт</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Ожидание</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">В работе</th>
                                 <th class="text-left p-3 font-semibold text-gray-600">Рекомендация</th>
@@ -70,32 +88,23 @@
                                         @endif
                                     </td>
                                     <td class="p-3">
-                                        @if($miner->target_load_time)
-                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-blue-100 text-blue-700">{{ $miner->target_load_time }}с</span>
-                                        @else
-                                            <span class="text-gray-400 text-xs">Не задано</span>
-                                        @endif
-                                    </td>
-                                    <td class="p-3">
                                         @php $avgLoadTime = $miner->getAvgLoadTime(5); @endphp
-                                        @if($avgLoadTime)
-                                            @if($miner->target_load_time)
-                                                @php 
-                                                    // target_load_time в секундах, конвертируем в минуты
-                                                    $targetInMinutes = $miner->target_load_time / 60;
-                                                    $diff = $avgLoadTime - $targetInMinutes;
-                                                    $percent = round(($avgLoadTime / $targetInMinutes) * 100);
-                                                @endphp
-                                                @if($diff <= 0)
-                                                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-emerald-100 text-emerald-700">{{ $avgLoadTime }} мин</span>
-                                                @else
-                                                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-amber-100 text-amber-700" title="Превышение на {{ round($diff, 1) }} мин">
-                                                        {{ $avgLoadTime }} мин ({{ $percent }}%)
-                                                    </span>
-                                                @endif
-                                            @else
-                                                <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-200 text-slate-700">{{ $avgLoadTime }} мин</span>
-                                            @endif
+                                        @if($avgLoadTime && $miner->target_load_time)
+                                            @php
+                                                // target_load_time и avg — сводим к секундам: «цель/факт»
+                                                $avgLoadSec = (int) round($avgLoadTime * 60);
+                                                $diffSec = $avgLoadSec - (int) $miner->target_load_time;
+                                                $onTarget = $diffSec <= 0;
+                                            @endphp
+                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md {{ $onTarget ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}"
+                                                  title="Цель {{ $miner->target_load_time }}с, факт {{ $avgLoadSec }}с — {{ $onTarget ? ('ниже на ' . abs($diffSec)) : ('превышение на ' . $diffSec) }}с">
+                                                {{ $miner->target_load_time }}с/{{ $avgLoadSec }}с
+                                            </span>
+                                        @elseif($miner->target_load_time)
+                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-blue-100 text-blue-700" title="Цель {{ $miner->target_load_time }}с, факта ещё нет">{{ $miner->target_load_time }}с/—</span>
+                                        @elseif($avgLoadTime)
+                                            @php $avgLoadSec = (int) round($avgLoadTime * 60); @endphp
+                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-200 text-slate-700" title="Цель не задана">{{ $avgLoadSec }}с</span>
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif
@@ -119,16 +128,20 @@
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif
-                                        @if($trucksWaitingUnloading->count() > 0)
-                                            <br>
-                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-red-100 text-red-700 mt-1 inline-block">
-                                                <i class="fas fa-exclamation-triangle mr-1"></i>
-                                                {{ $trucksWaitingUnloading->count() }} ожидает!
-                                            </span>
-                                            <small class="text-gray-500 ml-1">
-                                                {{ $trucksWaitingUnloading->map(fn($t) => $t->number)->join(', ') }}
-                                            </small>
-                                        @endif
+                                        {{-- 2-я линия «В работе» (ожидание разгрузки) — резервируем
+                                            место ПОСТОЯННО (min-height), чтобы высота ряда не прыгала
+                                            при появлении/исчезновении ожидающих самосвалов. --}}
+                                        <div class="mt-1" style="min-height:20px">
+                                            @if($trucksWaitingUnloading->count() > 0)
+                                                <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-red-100 text-red-700 inline-block">
+                                                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                                                    {{ $trucksWaitingUnloading->count() }} ожидает!
+                                                </span>
+                                                <small class="text-gray-500 ml-1">
+                                                    {{ $trucksWaitingUnloading->map(fn($t) => $t->number)->join(', ') }}
+                                                </small>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="p-3">
                                         @if($recommendations)
@@ -149,7 +162,7 @@
                                                 </span>
                                             </div>
                                             <small class="text-gray-400 block mt-1">
-                                                необходимо: {{ $recommendations['recommended'] }} самосвалов
+                                                нужно: {{ $recommendations['recommended'] }} ТС
                                             </small>
                                         @else
                                             <span class="text-gray-400 text-xs">Данных нет</span>
@@ -172,5 +185,3 @@
                 </div>
             </div>
         </div>
-
-        <!-- Маршруты (управление mining_orders) -->
