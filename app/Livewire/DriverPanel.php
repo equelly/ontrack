@@ -547,6 +547,28 @@ class DriverPanel extends Component
                 return;
             }
 
+            // Страховка от ошибочного клика «прибыл на погрузку»: на одном забое
+            // может грузиться только один самосвал (одна машина/ковш). Если по
+            // этому забою уже кто-то в статусе loading — не пускаем, водитель
+            // ждёт очереди; в «loading» его переведёт машинист (confirmArrival)
+            // когда экскаватор освободится.
+            $minerId = $this->currentTrip?->miner_id;
+            if ($minerId) {
+                $busyLoader = Truck::where('id', '!=', $this->truck->id)
+                    ->where('status', TruckStatusEnum::Loading)
+                    ->whereHas('trips', fn ($q) => $q
+                        ->where('miner_id', $minerId)
+                        ->whereNull('completed_at'))
+                    ->exists();
+                if ($busyLoader) {
+                    $this->dispatch('notify', [
+                        'type' => 'error',
+                        'message' => 'На этом забое уже грузится другой самосвал — ожидайте своей очереди.',
+                    ]);
+                    return;
+                }
+            }
+
             $statusService = app(TruckStatusService::class);
             $statusService->changeStatus($this->truck, 'loading');
             $this->loadData();

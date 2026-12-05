@@ -1,3 +1,8 @@
+{{-- Leaflet 1.9.4 (локально, plugins/leaflet) — для интерактивной карты во вкладке «Маршруты».
+     Перенесено из Панели Мастера (master/_scripts.blade.php). --}}
+<link rel="stylesheet" href="{{ asset('plugins/leaflet/leaflet.css') }}" />
+<script src="{{ asset('plugins/leaflet/leaflet.js') }}"></script>
+
     <script>
         function updateTripTimers() {
             // sim-часы демо-смены: симулятор идёт 5 сим-мин / 5 реал-сек (compression 60),

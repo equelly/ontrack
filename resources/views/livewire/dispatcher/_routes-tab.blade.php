@@ -26,6 +26,10 @@
                     <button type="button" @click="$dispatch('open-routes-help')" class="px-3 py-2 bg-slate-100 text-slate-600 rounded-md text-xs font-semibold uppercase hover:bg-slate-200 hover:text-slate-800 transition" title="Шпаргалка по вкладке «Маршруты»">
                         <i class="fas fa-question-circle"></i>
                     </button>
+                    {{-- Интерактивная карта карьера (перенесена из Панели Мастера) --}}
+                    <button type="button" @click="$dispatch('open-map')" class="px-4 py-2 bg-slate-100 text-slate-600 rounded-md text-xs font-semibold uppercase hover:bg-slate-200 hover:text-slate-800 transition" title="Интерактивная карта карьера">
+                        <i class="fas fa-map-marked-alt mr-1"></i>Открыть карту
+                    </button>
                 </div>
             </div>
 
@@ -428,5 +432,58 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- Назначение маршрута -->
+
+        {{-- Интерактивная карта карьера (перенесена из Панели Мастера во вкладку «Маршруты»).
+             Leaflet 1.9.4 подключается в dispatcher/_scripts. Client-side, без привязки
+             к данным: координаты в системе не обязательны (расстояния вводятся вручную),
+             тайлы кешированы локально (закрытый контур / Минцифры). --}}
+        <div
+            x-data="{ showMap: false, initMap() {
+                if (!window.leafletMapInstance) {
+                    const QUARRY_CENTER = [51.280247, 37.633032];
+                    const TILE_BBOX = [[51.230247, 37.583032], [51.330247, 37.683032]];
+                    window.leafletMapInstance = L.map('leafletMap', {
+                        attributionControl: false,
+                        maxBounds: TILE_BBOX,
+                        maxBoundsViscosity: 1.0,
+                        minZoom: 14,
+                        maxZoom: 16
+                    }).setView(QUARRY_CENTER, 14);
+                    L.tileLayer('/tiles/{z}/{y}/{x}.jpg', {
+                        attribution: '© Esri, Maxar, Earthstar Geographics',
+                        maxZoom: 16
+                    }).addTo(window.leafletMapInstance);
+                    window.leafletMapInstance.on('click', function(e) {
+                        L.popup()
+                            .setLatLng(e.latlng)
+                            .setContent(`<b>Координаты:</b><br>Широта: ${e.latlng.lat.toFixed(6)}<br>Долгота: ${e.latlng.lng.toFixed(6)}`)
+                            .openOn(window.leafletMapInstance);
+                    });
+                }
+                setTimeout(() => window.leafletMapInstance.invalidateSize(), 100);
+            } }"
+            x-on:open-map.window="showMap = true; initMap()"
+            x-on:keydown.escape.window="showMap = false"
+            x-show="showMap"
+            x-cloak
+            style="display: none;"
+        >
+            <div class="fixed inset-0 z-[9999] bg-black/70 flex items-center justify-center p-4">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col">
+                    <div class="p-4 border-b flex justify-between items-center">
+                        <h5 class="font-bold text-gray-800 uppercase">Интерактивная карта карьера</h5>
+                        <button @click="showMap = false" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                    </div>
+                    <div id="leafletMap" class="flex-1 w-full h-full bg-slate-200 rounded-b-xl overflow-hidden"></div>
+                    <div class="p-3 bg-slate-50 border-t text-xs text-gray-500 space-y-1">
+                        <div><i class="fas fa-info-circle"></i> Кликните по карте, чтобы поставить точку.</div>
+                        <div class="text-amber-600"><i class="fas fa-tools"></i> Демонстрационный режим: спутниковая подложка кеширована локально. Интеграция с GEOMIX-подобными сервисами — на этапе внедрения системы.</div>
+                        <div class="text-gray-400"><i class="fas fa-route"></i> Координаты необязательны: система работает на расстояниях, вводимых вручную.</div>
+                    </div>
+                </div>
             </div>
         </div>
