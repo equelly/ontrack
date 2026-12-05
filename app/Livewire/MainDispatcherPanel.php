@@ -398,11 +398,12 @@ class MainDispatcherPanel extends Component
                 action: 'route_assigned',
                 newValue: 'Забой ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
                     . ' → отвал ' . ($order->dump?->name_dump ?? '#' . $order->dump_id)
-                    . ', зона ' . $zone->name_zone . ' (вручную)',
+                    . ', зона ' . $zone->name_zone . ', порода ' . ($order->rock?->name_rock ?? '—') . ' (вручную)',
                 context: [
                     'trip_id'   => $trip->id,
                     'driver_id' => $truck->driver_id,
                     'order_id'  => $order->id,
+                    'rock'      => $order->rock?->name_rock,
                     'manual'    => true,
                 ],
                 entityLabel: 'Самосвал ' . ($truck->number ?: '#' . $truck->id),

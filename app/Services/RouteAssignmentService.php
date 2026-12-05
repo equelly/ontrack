@@ -1079,11 +1079,13 @@ class RouteAssignmentService
                 action: 'route_assigned',
                 newValue: 'Забой ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
                     . ' → отвал ' . ($order->dump?->name_dump ?? '#' . $order->dump_id)
-                    . ', зона ' . ($zone->name_zone ?? '#' . $zone->id),
+                    . ', зона ' . ($zone->name_zone ?? '#' . $zone->id)
+                    . ', порода ' . ($order->rock?->name_rock ?? '—'),
                 context: [
                     'trip_id'    => $trip->id,
                     'driver_id'  => $truck->driver_id,
                     'order_id'   => $order->id,
+                    'rock'       => $order->rock?->name_rock,
                     'distance_km' => $trip->distance_km,
                     'empty_run_km' => $trip->empty_run_km,
                 ],

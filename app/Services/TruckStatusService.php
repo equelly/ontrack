@@ -685,10 +685,13 @@ class TruckStatusService
             entityType: 'miner',
             entityId: $miner?->id,
             action: 'loading_started',
+            newValue: 'Самосвал ' . ($truck->number ?: '#' . $truck->id)
+                . ($minerRock?->name_rock ? ' · ' . $minerRock->name_rock : ''),
             context: [
-                'truck_id' => $truck->id,
-                'trip_id'  => $trip->id,
-                'rock'     => $minerRock?->name_rock,
+                'truck_id'     => $truck->id,
+                'truck_number' => $truck->number,
+                'trip_id'      => $trip->id,
+                'rock'         => $minerRock?->name_rock,
             ],
             entityLabel: 'Экскаватор ' . ($miner?->name_miner ?: ('#' . $trip->miner_id)),
             occurredAt: $trip->load_start,
@@ -730,10 +733,13 @@ class TruckStatusService
             entityType: 'miner',
             entityId: $trip->miner_id,
             action: 'loading_completed',
-            newValue: $parts ? implode(' · ', $parts) : null,
+            newValue: 'Самосвал ' . ($truck->number ?: '#' . $truck->id)
+                . ($parts ? ': ' . implode(' · ', $parts) : ''),
             context: [
-                'truck_id' => $truck->id,
-                'trip_id'  => $trip->id,
+                'truck_id'     => $truck->id,
+                'truck_number' => $truck->number,
+                'trip_id'      => $trip->id,
+                'rock'         => $trip->rock?->name_rock,
             ],
             entityLabel: 'Экскаватор ' . ($trip->miner?->name_miner ?: ('#' . $trip->miner_id)),
             occurredAt: $trip->loaded_at,
