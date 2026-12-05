@@ -118,7 +118,7 @@ class ReferenceDataSeeder extends Seeder
     }
 
     /**
-     * trip_pause_types — 7 значений.
+     * trip_pause_types — 9 значений (7 пауз рейса + заправка/ТО).
      */
     private function seedTripPauseTypes(): void
     {

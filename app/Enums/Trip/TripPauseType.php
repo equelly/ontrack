@@ -3,9 +3,15 @@
 namespace App\Enums\Trip;
 
 /**
- * Тип паузы в рейсе самосвала.
+ * Тип паузы самосвала.
  *
- * Нативный PostgreSQL ENUM тип `trip_pause_type`.
+ * Хранится строкой + FK на справочник trip_pause_types (reference-таблица,
+ * НЕ нативный PG ENUM). Справочник наполняется сеетером
+ * ReferenceDataSeeder::seedTripPauseTypes из cases()/label()/color() этого
+ * enum'а — поэтому новые кейсы автоматически попадают в БД после db:seed.
+ *
+ * Fueling / Maintenance — плановые остановки (заправка / ТО): пишутся с
+ * truck_trip_id = null (простой ВНЕ рейса), стартуют из onPlannedStop.
  *
  * Используется в таблицах:
  *  - trip_pauses.type (главная таблица пауз)
@@ -19,6 +25,8 @@ enum TripPauseType: string
     case WaitingUnloading  = 'waiting_unloading';
     case Weather           = 'weather';
     case Traffic           = 'traffic';
+    case Fueling           = 'fueling';
+    case Maintenance       = 'maintenance';
     case Other             = 'other';
 
     public function label(): string
@@ -30,6 +38,8 @@ enum TripPauseType: string
             self::WaitingUnloading  => 'Ожидание разгрузки',
             self::Weather           => 'Погода',
             self::Traffic           => 'Пробка',
+            self::Fueling           => 'Заправка',
+            self::Maintenance       => 'Обслуживание',
             self::Other             => 'Другое',
         };
     }
@@ -43,6 +53,8 @@ enum TripPauseType: string
             self::WaitingUnloading  => 'bg-amber-100 text-amber-700',
             self::Weather           => 'bg-blue-100 text-blue-700',
             self::Traffic           => 'bg-purple-100 text-purple-700',
+            self::Fueling           => 'bg-teal-100 text-teal-700',
+            self::Maintenance       => 'bg-indigo-100 text-indigo-700',
             self::Other             => 'bg-slate-100 text-slate-700',
         };
     }
