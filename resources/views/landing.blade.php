@@ -354,27 +354,107 @@
             </div>
 
             <div class="sq-license">
-                <div class="row g-4 align-items-start">
-                    <div class="col-lg-4">
-                        <div class="sq-kicker">Лицензирование</div>
-                        <h3>Стоимость и порядок предоставления прав</h3>
+                <div class="sq-kicker">Лицензирование</div>
+                <h3>Стоимость и порядок предоставления прав</h3>
+                <p>
+                    Программное обеспечение распространяется на условиях неисключительной лицензии
+                    (срочной или бессрочной) для развёртывания на инфраструктуре заказчика.
+                    Стоимость формируется из трёх компонентов: разовое внедрение, бессрочные
+                    лицензии на рабочие места и годовая подписка на поддержку и обновления.
+                    Доступна также облачная модель SaaS.
+                </p>
+
+                <style>
+                    .sq-license .sq-price-row {
+                        display: flex; flex-wrap: wrap; align-items: center;
+                        gap: 14px 28px; padding: 22px 0;
+                        border-bottom: 1px solid var(--sq-line);
+                    }
+                    .sq-license .sq-price-row:last-of-type { border-bottom: 0; }
+                    .sq-license .sq-price-head {
+                        display: flex; align-items: flex-start; gap: 14px;
+                        flex: 1 1 260px; min-width: 220px;
+                    }
+                    .sq-license .sq-price-head .sq-icon { margin-bottom: 0; flex: 0 0 auto; }
+                    .sq-license .sq-price-head h3 { margin: 0 0 4px; font-size: 1.06rem; font-weight: 800; color: var(--sq-ink); }
+                    .sq-license .sq-price-head p { margin: 0; color: var(--sq-muted); font-size: .88rem; line-height: 1.55; }
+                    .sq-license .sq-price-items {
+                        display: flex; flex-wrap: wrap; align-items: baseline;
+                        gap: 10px 26px; flex: 2 1 380px;
+                    }
+                    .sq-license .sq-price-item small { display: block; color: var(--sq-muted); font-size: .78rem; line-height: 1.3; margin-bottom: 2px; }
+                    .sq-license .sq-price-item strong { font-size: 1.14rem; font-weight: 800; color: var(--sq-ink); white-space: nowrap; }
+                    @media (max-width: 575px) {
+                        .sq-license .sq-price-row { gap: 12px 16px; padding: 18px 0; }
+                        .sq-license .sq-price-items { gap: 8px 18px; }
+                    }
+                </style>
+
+                <div class="sq-price-row">
+                    <div class="sq-price-head">
+                        <div class="sq-icon teal"><i class="fas fa-truck-loading"></i></div>
+                        <div>
+                            <h3>Внедрение «под ключ»</h3>
+                            <p>Единовременно. Установка на сервер заказчика, настройка справочников, интеграция с телематикой ГЛОНАСС, обучение персонала, пилотная смена.</p>
+                        </div>
                     </div>
-                    <div class="col-lg-8">
-                        <p>
-                            Программное обеспечение распространяется на условиях неисключительной лицензии
-                            (срочной или бессрочной) для развёртывания на инфраструктуре заказчика.
-                            Подписка <strong>от 20 000 ₽ в месяц</strong> за карьер (до 10 единиц
-                            горнотранспортного оборудования), далее 2 000 ₽ за каждую единицу сверх.
-                            Бессрочная лицензия, расширенные конфигурации и интеграции — по запросу.
-                        </p>
-                        <p class="mb-0">
-                            Первые 30 дней — бесплатный пилот на исторических данных заказчика.
-                            Для получения коммерческого предложения, организации пилотного тестирования
-                            или обсуждения технологического партнёрства направьте запрос по контактным
-                            данным ниже.
-                        </p>
+                    <div class="sq-price-items">
+                        <div class="sq-price-item"><small>Малый карьер, до 10 самосвалов</small><strong>350 000 ₽</strong></div>
+                        <div class="sq-price-item"><small>Средний карьер, 10–30 самосвалов</small><strong>750 000 ₽</strong></div>
+                        <div class="sq-price-item"><small>Крупный карьер, от 30 самосвалов</small><strong>от 1 500 000 ₽</strong></div>
                     </div>
                 </div>
+
+                <div class="sq-price-row">
+                    <div class="sq-price-head">
+                        <div class="sq-icon amber"><i class="fas fa-id-card"></i></div>
+                        <div>
+                            <h3>Лицензии на рабочие места</h3>
+                            <p>Единовременно, бессрочно. Стоимость указана за одно рабочее место.</p>
+                        </div>
+                    </div>
+                    <div class="sq-price-items">
+                        <div class="sq-price-item"><small>Полное АРМ (мастер, диспетчер)</small><strong>35 000 ₽</strong></div>
+                        <div class="sq-price-item"><small>Мобильное АРМ (водитель, машинист)</small><strong>12 000 ₽</strong></div>
+                        <div class="sq-price-item"><small>Серверная лицензия (на инсталляцию)</small><strong>250 000 ₽</strong></div>
+                    </div>
+                </div>
+
+                <div class="sq-price-row">
+                    <div class="sq-price-head">
+                        <div class="sq-icon green"><i class="fas fa-life-ring"></i></div>
+                        <div>
+                            <h3>Поддержка и обновления</h3>
+                            <p>Годовая подписка — процент от стоимости лицензий на рабочие места.</p>
+                        </div>
+                    </div>
+                    <div class="sq-price-items">
+                        <div class="sq-price-item"><small>Стандарт — обновления, баг-фиксы, консультации в рабочее время</small><strong>20&nbsp;%/год</strong></div>
+                        <div class="sq-price-item"><small>Премиум — SLA 24/7, реакция на критические инциденты до 2 часов</small><strong>30&nbsp;%/год</strong></div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info mt-4 mb-3">
+                    <div class="sq-kicker">Альтернатива — облачная подписка SaaS</div>
+                    <p class="mb-0">
+                        Развёртывание на стороне разработчика. Плата за единицу техники и
+                        диспетчерское место, внедрение и онбординг — единовременно.
+                    </p>
+                    <div class="sq-price-items mt-2">
+                        <div class="sq-price-item"><small>За самосвал (с водителем)</small><strong>6 500 ₽/мес</strong></div>
+                        <div class="sq-price-item"><small>За диспетчерское АРМ</small><strong>4 500 ₽/мес</strong></div>
+                        <div class="sq-price-item"><small>Внедрение и онбординг</small><strong>350 000 ₽</strong></div>
+                    </div>
+                </div>
+
+                <p class="mb-0">
+                    Предварительно проведём тест системы на ваших исторических данных,
+                    затем — бесплатный пилот в течение первых 30 дней. Бессрочная лицензия,
+                    расширенные конфигурации и интеграции — по запросу. Для получения
+                    коммерческого предложения, организации пилотного тестирования или
+                    обсуждения технологического партнёрства направьте запрос по контактным
+                    данным ниже.
+                </p>
             </div>
 
         </div>
