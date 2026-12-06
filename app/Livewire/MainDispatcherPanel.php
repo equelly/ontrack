@@ -215,6 +215,15 @@ class MainDispatcherPanel extends Component
         unset($this->orders);
         unset($this->bermZoneIds);
 
+        // Вкладка «Маршруты»: ordersGroupedByMiner строится ПОВЕРХ
+        // ordersForManagement — оба кэшируются в снапшоте отдельно от
+        // orders. Без сброса Echo-refresh (.truck-updated на каждом
+        // назначении маршрута = момент пересчёта системных весов) морфит
+        // вкладку со СТАРЫМИ weight/weight_source — бейдж веса не
+        // зеленеет/не меняет число до F5.
+        unset($this->ordersForManagement);
+        unset($this->ordersGroupedByMiner);
+
         // Analytics-getters (WithAnalytics) — иначе KPI/графики/таблица скоростей
         // не обновляются на Echo-refresh при завершении рейсов в реальном времени.
         unset($this->analytics_trends);

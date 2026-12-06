@@ -18,6 +18,10 @@ use App\Enums\Trip\TripPauseType;
  * - weight_adjustment: временная корректировка веса при перегрузке зоны
  * - wrr_cursor: курсор для WRR алгоритма
  * - last_assigned_at: время последнего назначения (для распределения по времени)
+ * - base_weight: опорный вес для K_q (100 по умолчанию или задан диспетчером);
+ *   системная корректировка считается ОТ НЕГО, чтобы не накапливалась
+ * - weight_source: кто установил текущий weight — default (синий бейдж),
+ *   system = base × K_q (зелёный), manual = закрепил диспетчер (красный)
  *
  * Метрики ожидания разгрузки:
  * - avg_wait_time: среднее время ожидания разгрузки (секунды)
@@ -44,6 +48,8 @@ class MiningOrder extends Model
         'distance_km',
         'active',
         'weight',
+        'base_weight',
+        'weight_source',
         'weight_adjustment',
         'avg_wait_time',
         'total_wait_time',
@@ -56,6 +62,7 @@ class MiningOrder extends Model
         'distance_km' => 'decimal:2',
         'active' => 'boolean',
         'weight' => 'integer',
+        'base_weight' => 'integer',
         'weight_adjustment' => 'integer',
         'avg_wait_time' => 'integer',
         'total_wait_time' => 'integer',
@@ -74,6 +81,8 @@ class MiningOrder extends Model
     protected $attributes = [
         'active' => false,
         'weight' => 100,
+        'base_weight' => 100,
+        'weight_source' => 'default',
         'weight_adjustment' => 0,
         'avg_wait_time' => 0,
         'total_wait_time' => 0,

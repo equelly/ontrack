@@ -224,6 +224,8 @@ trait WithProcessEvents
         return [
             'route_assigned'        => 'назначение маршрута',
             'route_cancelled'       => 'отмена маршрута',
+            'route_weight_system'   => 'вес маршрута: система',
+            'route_weight_manual'   => 'вес маршрута: диспетчер',
             'status_changed'        => 'смена статуса',
             'loading_started'       => 'начало погрузки',
             'loading_completed'     => 'погрузка завершена',

@@ -7,6 +7,7 @@ use App\Models\Miner;
 use App\Models\TruckTrip;
 use App\Models\MiningOrder;
 use App\Models\SystemSetting;
+use App\Services\EventLogger;
 use Illuminate\Support\Facades\Log;
 
 trait WithRoutes
@@ -196,6 +197,11 @@ trait WithRoutes
             'rock_id'     => $this->newOrderRockId,
             'distance_km' => $this->newOrderDistanceKm, // = distance_km из miner_dump_distances
             'weight'      => $this->newOrderWeight,
+            // Заданный при создании вес нестандартен → считаем ручным (красный),
+            // стандартные 100 — вес по умолчанию (синий), дальше система
+            // корректирует под K_q (зелёный).
+            'base_weight'  => max(1, (int) $this->newOrderWeight),
+            'weight_source' => ((int) $this->newOrderWeight === 100) ? 'default' : 'manual',
             'active'      => false, // По умолчанию неактивен — пусть оптимизатор решит
             'wrr_cursor'  => 0,
         ]);
@@ -280,6 +286,8 @@ trait WithRoutes
                     'rock_id'     => $miner->current_rock_id,
                     'distance_km' => $distance,
                     'weight'      => 100,
+                    'base_weight' => 100,
+                    'weight_source' => 'default',
                     'active'      => false,
                     'wrr_cursor'  => 0,
                 ]);
@@ -378,6 +386,8 @@ trait WithRoutes
                     'round' => $round,
                     'available_zones' => $availableZones,
                     'has_zones' => $availableZones->isNotEmpty(),
+                    'weight_source' => $order->weight_source ?? 'default',
+                    'base_weight'   => $order->base_weight ?? 100,
                 ];
             });
     }
@@ -539,7 +549,30 @@ trait WithRoutes
         }
 
         $weight = max(1, min(1000, (int)$this->editWeight));
-        $order->update(['weight' => $weight]);
+        $oldWeight = (int) ($order->weight ?? 100);
+        $order->update([
+            'weight'       => $weight,
+            'base_weight'  => $weight, // ручное значение становится опорным для K_q
+            'weight_source' => 'manual',
+        ]);
+
+        // Хронометраж: ручная установка веса диспетчером (красный бейдж).
+        if ($weight !== $oldWeight) {
+            EventLogger::log(
+                entityType: 'mining_order',
+                entityId: $order->id,
+                action: 'route_weight_manual',
+                oldValue: (string) $oldWeight,
+                newValue: (string) $weight,
+                context: [
+                    'base_weight' => $weight,
+                    'miner'       => $order->miner?->name_miner,
+                    'dump'        => $order->dump?->name_dump,
+                ],
+                entityLabel: 'Маршрут ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                    . ' → ' . ($order->dump?->name_dump ?? '#' . $order->dump_id),
+            );
+        }
 
         $this->editOrderId = null;
         $this->editWeight = null;
@@ -567,8 +600,76 @@ trait WithRoutes
             return;
         }
 
-        $newWeight = max(1, min(1000, ($order->weight ?? 100) + $delta));
-        $order->update(['weight' => $newWeight]);
+        $oldWeight = (int) ($order->weight ?? 100);
+        $newWeight = max(1, min(1000, $oldWeight + $delta));
+        $order->update([
+            'weight'       => $newWeight,
+            'base_weight'  => $newWeight, // ручное значение становится опорным для K_q
+            'weight_source' => 'manual',
+        ]);
+
+        // Хронометраж: ручная корректировка веса диспетчером (красный бейдж).
+        if ($newWeight !== $oldWeight) {
+            EventLogger::log(
+                entityType: 'mining_order',
+                entityId: $order->id,
+                action: 'route_weight_manual',
+                oldValue: (string) $oldWeight,
+                newValue: (string) $newWeight,
+                context: [
+                    'base_weight' => $newWeight,
+                    'delta'       => $delta,
+                    'miner'       => $order->miner?->name_miner,
+                    'dump'        => $order->dump?->name_dump,
+                ],
+                entityLabel: 'Маршрут ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                    . ' → ' . ($order->dump?->name_dump ?? '#' . $order->dump_id),
+            );
+        }
+
         $this->loadData();
+    }
+
+    /**
+     * Вернуть вес под управление системы (↺ в колонке «Вес»): база 100,
+     * ручное закрепление снято. Следующий расчёт K_q снова станет зелёным
+     * бейджем — система продолжит усреднение грузопотоков по качеству.
+     */
+    public function resetWeight(int $orderId): void
+    {
+        $order = MiningOrder::find($orderId);
+        if (!$order) {
+            return;
+        }
+
+        $oldWeight = (int) ($order->weight ?? 100);
+        $order->update([
+            'weight'       => 100,
+            'base_weight'  => 100,
+            'weight_source' => 'default',
+        ]);
+
+        // Хронометраж: диспетчер вернул вес авторежиму.
+        EventLogger::log(
+            entityType: 'mining_order',
+            entityId: $order->id,
+            action: 'route_weight_manual',
+            oldValue: (string) $oldWeight,
+            newValue: '100',
+            context: [
+                'reset'       => true,
+                'base_weight' => 100,
+                'miner'       => $order->miner?->name_miner,
+                'dump'        => $order->dump?->name_dump,
+            ],
+            entityLabel: 'Маршрут ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                . ' → ' . ($order->dump?->name_dump ?? '#' . $order->dump_id),
+        );
+
+        $this->loadData();
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'message' => 'Вес возвращён авторежиму: система снова корректирует по качеству породы',
+        ]);
     }
 }

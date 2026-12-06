@@ -471,31 +471,47 @@ class RouteAssignmentService
      *
      * K_q рассчитывается из пары (забой → зона) по показателям ПОРОДЫ РЕЙСА
      * (per-rock): насколько забой двигает накопленное качество зоны к цели
-     * (см. QualityCalculator::computeKq).
+     * (см. QualityCalculator::computeKq). Это и есть «динамическое усреднение
+     * грузопотоков с колёс»: пока накопленное качество зоны ниже цели —
+     * забой с лучшим содержанием полезного компонента получает вес выше,
+     * как только цель достигнута/примеси растут — вес снижается.
      *
      * Мастер-переключатель rocks.quality_controlled: если порода рейса не
      * контролируется по качеству (вскрыша, или флаг выключен) → K_q = 1,
      * маршрутится как сегодня (только базовый WRR). Если у зоны нет target_quality
      * или у забоя нет quality_params — тоже 1. Любая ошибка — fallback на базовый
      * вес, чтобы качество никогда не ломало маршрутизацию.
+     *
+     * ВАЖНО: опорным служит base_weight (100 или значение диспетчера), а НЕ
+     * текущий weight — последний хранит системную корректировку предыдущего
+     * цикла, и умножение поправки на саму себя накапливало бы сдвиг.
+     * Ручное закрепление (weight_source=manual, красный бейдж) диспетчером
+     * не корректируется вовсе: вес возвращается как есть.
      */
     protected function effectiveWeight(array $route): float
     {
-        $baseWeight = $route['weight'] ?? ($route['order']->weight ?? 1);
+        $order = $route['order'];
+
+        // Ручное закрепление веса диспетчером — алгоритм не вмешивается.
+        if (($order->weight_source ?? 'default') === 'manual') {
+            return max(1, (float) ($order->weight ?? 100));
+        }
+
+        $baseWeight = $order->base_weight ?? ($route['weight'] ?? ($order->weight ?? 100));
         $baseWeight = max(1, (float) $baseWeight);
 
         try {
             // rock_id рейса — определяет набор показателей (per-rock).
             // Приоритет: явный rock_id маршрута → current_rock_id забоя.
             $rockId = $route['rock_id']
-                ?? $route['order']->miner?->current_rock_id
+                ?? $order->miner?->current_rock_id
                 ?? null;
 
             if ($rockId === null || !QualityMetrics::isControlled((int) $rockId)) {
                 return $baseWeight;
             }
 
-            $miner = $route['order']->miner ?? null;
+            $miner = $order->miner ?? null;
             $zone = $route['zone'] ?? null;
             if (!$miner || !$zone) {
                 return $baseWeight;
@@ -519,6 +535,55 @@ class RouteAssignmentService
             ]);
             return $baseWeight;
         }
+    }
+
+    /**
+     * Персистенс + хронометраж системной корректировки веса (зелёный бейдж).
+     *
+     * effectiveWeight() чистая — вызывается повторно в usort, поэтому запись
+     * вынесена сюда и выполняется один раз на маршрут в цикле выбора.
+     * Пишем только ИЗМЕНЕНИЕ округлённого значения: журнал не заливается
+     * на каждом назначении, а фиксирует фактический дрейф K_q. Ручное
+     * закрепление (weight_source=manual) не трогаем — красный бейдж
+     * держится, пока диспетчер не снимет его сам.
+     *
+     * EventLogger безопасен внутри бизнес-транзакций (afterCommit), ошибки
+     * записи не роняют назначение маршрута.
+     */
+    protected function syncSystemWeight(MiningOrder $order, float $effectiveWeight): void
+    {
+        if (($order->weight_source ?? 'default') === 'manual') {
+            return;
+        }
+
+        $newWeight = max(1, (int) round($effectiveWeight));
+        $oldWeight = (int) ($order->weight ?? 100);
+        if ($newWeight === $oldWeight) {
+            return;
+        }
+
+        $order->weight = $newWeight;
+        $order->weight_source = 'system';
+        $order->save();
+
+        $baseWeight = max(1, (int) ($order->base_weight ?? 100));
+
+        // Хронометраж: система пересчитала вес маршрута под качество породы.
+        EventLogger::log(
+            entityType: 'mining_order',
+            entityId: $order->id,
+            action: 'route_weight_system',
+            oldValue: (string) $oldWeight,
+            newValue: (string) $newWeight,
+            context: [
+                'base_weight' => $baseWeight,
+                'kq'          => round($effectiveWeight / $baseWeight, 3),
+                'miner'       => $order->miner?->name_miner,
+                'dump'        => $order->dump?->name_dump,
+            ],
+            entityLabel: 'Маршрут ' . ($order->miner?->name_miner ?? '#' . $order->miner_id)
+                . ' → ' . ($order->dump?->name_dump ?? '#' . $order->dump_id),
+        );
     }
 
     protected function qualityCalculator(): QualityCalculator
@@ -550,6 +615,9 @@ class RouteAssignmentService
             // Дополняем единственный маршрут информацией для логирования
             $routes[0]['empty_run_km'] = $this->calculateEmptyRun($truck, $routes[0]['order']->miner_id);
             $routes[0]['miner_priority'] = $this->calculateMinerPriority($routes[0]['order']->miner_id);
+            // Конкурентов нет, но системную корректировку веса обновляем —
+            // вкладка «Маршруты» показывает актуальный расчёт K_q.
+            $this->syncSystemWeight($routes[0]['order'], $this->effectiveWeight($routes[0]));
             Log::info('WRR: только один маршрут, выбор без сравнения', [
                 'truck_id'  => $truck->id,
                 'order_id'  => $routes[0]['order']->id,
@@ -564,6 +632,9 @@ class RouteAssignmentService
             $order = $route['order'];
 
             $effectiveWeight = $this->effectiveWeight($route);
+            // Системная корректировка веса: персистим и пишем в хронометраж
+            // только при изменении (см. syncSystemWeight).
+            $this->syncSystemWeight($order, $effectiveWeight);
             $baseScore = ($order->wrr_cursor ?? 0) / $effectiveWeight;
             $loadingTimeSeconds = ($route['loading_time'] ?? 0) * 60;
 
