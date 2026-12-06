@@ -41,9 +41,9 @@
                     </div>
                 </div>
                 <div class="mt-3 flex justify-end">
-                    <button wire:click="addMiner" wire:loading.attr="disabled" class="relative px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 disabled:bg-emerald-300 whitespace-nowrap min-w-[110px] inline-flex items-center justify-center">
-                        <span wire:loading.class="invisible"><i class="fas fa-plus mr-1"></i> Добавить экскаватор</span>
-                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <button wire:click="addMiner" wire:target="addMiner" wire:loading.attr="disabled" class="relative px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 disabled:bg-emerald-300 whitespace-nowrap min-w-[110px] inline-flex items-center justify-center">
+                        <span wire:target="addMiner" wire:loading.class="invisible"><i class="fas fa-plus mr-1"></i> Добавить экскаватор</span>
+                        <div wire:target="addMiner" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                             <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>

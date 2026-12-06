@@ -77,10 +77,10 @@
                             @endif
                         </div>
                         <button wire:click="acknowledgeAllAlerts"
-                                wire:loading.attr="disabled"
+                                wire:target="acknowledgeAllAlerts" wire:loading.attr="disabled"
                                 class="relative inline-flex items-center justify-center text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50 whitespace-nowrap min-w-[110px]">
-                            <span wire:loading.class="invisible">Подтвердить все</span>
-                            <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <span wire:target="acknowledgeAllAlerts" wire:loading.class="invisible">Подтвердить все</span>
+                            <div wire:target="acknowledgeAllAlerts" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                                 <svg class="animate-spin h-3 w-3 text-emerald-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -200,9 +200,9 @@
 
             <!-- ПРАВЫЙ БЛОК: Планировать смену, Обновить, Пользователь, Выход -->
             <div class="flex items-center gap-4">
-                <button wire:click="runShiftPlanning" wire:confirm="Запланировать смену? Аналитика прошлой смены (завершённые рейсы, закрытые простои, отчёты) будет сброшена. Незавершённые рейсы и текущие статусы техники сохранятся." wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-calendar-check mr-1"></i> Планировать смену</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                <button wire:click="runShiftPlanning" wire:confirm="Запланировать смену? Аналитика прошлой смены (завершённые рейсы, закрытые простои, отчёты) будет сброшена. Незавершённые рейсы и текущие статусы техники сохранятся." wire:target="runShiftPlanning" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 rounded-md font-semibold uppercase text-xs tracking-wider hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
+                    <span wire:target="runShiftPlanning" wire:loading.class="invisible"><i class="whitespace-nowrap fas fa-calendar-check mr-1"></i> Планировать смену</span>
+                    <div wire:target="runShiftPlanning" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -212,8 +212,8 @@
                 {{-- «Отчёт по смене» перенесён в демо-блок под <header> (_demo-block.blade.php) --}}
 
                 <!-- Кнопка обновления данных (только для диспетчера, у остальных можно убрать) -->
-                <button wire:click="loadData" wire:loading.attr="disabled" class="whitespace-nowrap text-gray-400 hover:text-white" title="Обновить данные">
-                    <i class="fas fa-sync-alt" wire:loading.class="fa-spin"></i>
+                <button wire:click="loadData" wire:target="loadData" wire:loading.attr="disabled" class="whitespace-nowrap text-gray-400 hover:text-white" title="Обновить данные">
+                    <i class="fas fa-sync-alt" wire:target="loadData" wire:loading.class="fa-spin"></i>
                 </button>
 
                 <!-- Информация о пользователе (скрывается на малых экранах) -->

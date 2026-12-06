@@ -176,11 +176,11 @@
     <div class="flex items-center justify-between gap-2 pt-1">
         @if($alert->status === 'new')
             <button wire:click="acknowledgeAlert({{ $alert->id }})"
-                    wire:loading.attr="disabled"
+                    wire:target="acknowledgeAlert({{ $alert->id }})" wire:loading.attr="disabled"
                     class="px-2.5 py-1 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-md text-xs font-semibold transition whitespace-nowrap flex items-center gap-1">
                 <i class="fas fa-check"></i>
-                <span wire:loading.remove>Подтвердить</span>
-                <span wire:loading>...</span>
+                <span wire:target="acknowledgeAlert({{ $alert->id }})" wire:loading.remove>Подтвердить</span>
+                <span wire:target="acknowledgeAlert({{ $alert->id }})" wire:loading>...</span>
             </button>
         @else
             <span class="text-xs text-emerald-600 flex items-center gap-1">

@@ -32,7 +32,9 @@
                 </div>
                 <div class="p-4 border-t flex justify-end gap-2">
                     <button wire:click="closeForceStatusModal" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Отмена</button>
-                    <button onclick="window.DispatcherForceStatus?.submitServerModal()" wire:loading.attr="disabled" class="px-4 py-2 bg-amber-500 text-white rounded-md uppercase text-sm hover:bg-amber-600" @if(!$forceStatusNew) disabled @endif>Изменить</button>
+                    {{-- wire:target по имени метода: submitServerModal дёргает comp.call('forceChangeStatus', …)
+                         — без таргета кнопка блокировалась на ЛЮБОМ запросе панели --}}
+                    <button onclick="window.DispatcherForceStatus?.submitServerModal()" wire:target="forceChangeStatus" wire:loading.attr="disabled" class="px-4 py-2 bg-amber-500 text-white rounded-md uppercase text-sm hover:bg-amber-600" @if(!$forceStatusNew) disabled @endif>Изменить</button>
                 </div>
             </div>
         </div>

@@ -474,7 +474,7 @@
                     <i class="fas fa-scale-balanced text-amber-500"></i> Сверка объёмов: породы × зоны (завезено vs в БД)
                 </h3>
                 <button wire:click="refreshVolumesReconciliation"
-                        wire:loading.attr="disabled"
+                        wire:target="refreshVolumesReconciliation" wire:loading.attr="disabled"
                         class="text-xs border-gray-300 rounded-md py-1.5 px-3 hover:bg-slate-50 inline-flex items-center gap-1.5 disabled:opacity-50">
                     <i class="fas fa-rotate-right" wire:loading.class="fa-spin" wire:target="refreshVolumesReconciliation"></i>
                     Обновить

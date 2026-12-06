@@ -13,9 +13,9 @@
                             <option value="{{ $m->id }}">{{ $m->name_miner }}</option>
                         @endforeach
                     </select>
-                <button wire:click="selectMiner" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">Выбрать</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                <button wire:click="selectMiner" wire:target="selectMiner" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
+                    <span wire:target="selectMiner" wire:loading.class="invisible">Выбрать</span>
+                    <div wire:target="selectMiner" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -94,12 +94,12 @@
                                 <option value="{{ $rock->id }}">{{ $rock->name_rock }}</option>
                             @endforeach
                         </select>
-                        <button wire:click="setRock" wire:loading.attr="disabled" class="px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-xs hover:bg-emerald-700 whitespace-nowrap">Сменить</button>
+                        <button wire:click="setRock" wire:target="setRock" wire:loading.attr="disabled" class="px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-xs hover:bg-emerald-700 whitespace-nowrap">Сменить</button>
                     </div>
                     <div class="flex-1 flex items-center gap-2">
                         <input type="number" wire:model.defer="targetLoadTime" class="w-24 border-gray-300 rounded-md shadow-sm py-2 text-sm" min="25" max="3600">
                         <span class="text-xs text-gray-500">сек (Норма)</span>
-                        <button wire:click="setTargetLoadTime" wire:loading.attr="disabled" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md font-semibold uppercase text-xs hover:bg-slate-300 whitespace-nowrap">OK</button>
+                        <button wire:click="setTargetLoadTime" wire:target="setTargetLoadTime" wire:loading.attr="disabled" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md font-semibold uppercase text-xs hover:bg-slate-300 whitespace-nowrap">OK</button>
                     </div>
                 </div>
                 @if($miner->current_rock_id)
@@ -198,7 +198,7 @@
                 <div class="p-4 border-b flex justify-between items-center">
                     <h3 class="font-bold text-gray-800 uppercase tracking-wider text-sm sm:text-base">Самосвалы в направлении забоя</h3>
                     <button wire:click="loadMinerData" class="text-gray-500 hover:text-emerald-600">
-                        <svg wire:loading.class="animate-spin" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        <svg wire:target="loadMinerData" wire:loading.class="animate-spin" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                     </button>
                 </div>
                 <div class="overflow-x-auto">
@@ -222,8 +222,8 @@
                                                 <input type="number" wire:model="volumes.{{ $truck->id }}" class="w-20 border-gray-300 rounded-md shadow-sm py-1 text-sm" min="0" step="0.1">
                                                 <span class="text-gray-500 text-xs">т</span>
                                                 <button wire:click="completeLoading({{ $truck->id }})" class="relative px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700 whitespace-nowrap min-w-[110px]">
-                                                    <span wire:loading.class="invisible">Загружен</span>
-                                                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                    <span wire:target="completeLoading({{ $truck->id }})" wire:loading.class="invisible">Загружен</span>
+                                                    <div wire:target="completeLoading({{ $truck->id }})" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                                                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -233,8 +233,8 @@
                                             </div>
                                         @elseif($truck->status === TruckStatusEnum::ToMiner)
                                             <button wire:click="confirmArrival({{ $truck->id }})" class="relative px-3 py-1 bg-emerald-600 text-white rounded-md text-xs font-semibold uppercase hover:bg-emerald-700 w-full sm:w-auto whitespace-nowrap min-w-[110px]">
-                                                <span wire:loading.class="invisible">Прибыл</span>
-                                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                <span wire:target="confirmArrival({{ $truck->id }})" wire:loading.class="invisible">Прибыл</span>
+                                                <div wire:target="confirmArrival({{ $truck->id }})" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                                                     <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -243,8 +243,8 @@
                                             </button>
                                         @elseif($truck->status === TruckStatusEnum::WaitingLoading)
                                             <button wire:click="confirmArrival({{ $truck->id }})" class="relative px-3 py-1 bg-amber-500 text-white rounded-md text-xs font-semibold uppercase hover:bg-amber-600 w-full sm:w-auto whitespace-nowrap min-w-[110px]">
-                                                <span wire:loading.class="invisible">Начать погрузку</span>
-                                                <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                                <span wire:target="confirmArrival({{ $truck->id }})" wire:loading.class="invisible">Начать погрузку</span>
+                                                <div wire:target="confirmArrival({{ $truck->id }})" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                                                     <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -595,9 +595,9 @@
                     <i class="fas fa-info-circle mr-1"></i> Заявка автоматически попадёт в категорию «текущие».
                 </div>
                 <div class="flex gap-2 pt-2">
-                    <button type="submit" wire:loading.attr="disabled" class="relative flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white rounded-md font-medium transition whitespace-nowrap min-w-[110px]">
-                        <span wire:loading.class="invisible"><i class="fas {{ $editingOrderId ? 'fa-save' : 'fa-paper-plane' }} mr-1"></i> {{ $editingOrderId ? 'Сохранить' : 'Создать заявку' }}</span>
-                        <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <button type="submit" wire:target="saveOrder" wire:loading.attr="disabled" class="relative flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white rounded-md font-medium transition whitespace-nowrap min-w-[110px]">
+                        <span wire:target="saveOrder" wire:loading.class="invisible"><i class="fas {{ $editingOrderId ? 'fa-save' : 'fa-paper-plane' }} mr-1"></i> {{ $editingOrderId ? 'Сохранить' : 'Создать заявку' }}</span>
+                        <div wire:target="saveOrder" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                             <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>

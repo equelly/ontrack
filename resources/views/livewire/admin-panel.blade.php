@@ -216,7 +216,7 @@
                                             @if(!empty($minerStatusesReady))
                                                 <button wire:click="openEditStatusModal({{ $row->id }})" class="text-blue-600 hover:text-blue-800 text-xs font-semibold mr-2">Изменить</button>
                                                 @if(!$row->is_system)
-                                                    <button wire:click="toggleMinerStatusActive({{ $row->id }})" wire:loading.attr="disabled"
+                                                    <button wire:click="toggleMinerStatusActive({{ $row->id }})" wire:target="toggleMinerStatusActive({{ $row->id }})" wire:loading.attr="disabled"
                                                         class="text-xs font-semibold {{ $row->is_active ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800' }}">
                                                         {{ $row->is_active ? 'Скрыть' : 'Показать' }}
                                                     </button>
@@ -247,7 +247,7 @@
             <div class="space-y-6">
                 <div class="flex items-center justify-between">
                     <h2 class="text-2xl font-bold text-gray-800">Системные настройки</h2>
-                    <button wire:click="saveSettings" wire:loading.attr="disabled"
+                    <button wire:click="saveSettings" wire:target="saveSettings" wire:loading.attr="disabled"
                         class="inline-flex items-center px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-semibold text-sm uppercase tracking-wider transition">
                         <span wire:target="saveSettings" wire:loading.remove>Сохранить настройки</span>
                         <span wire:target="saveSettings" wire:loading>Сохранение…</span>
@@ -360,7 +360,7 @@
                 {{-- Нижняя панель сохранения — кнопка под рукой после прокрутки всех настроек --}}
                 <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-3 bg-white rounded-xl border shadow-sm p-4 sticky bottom-2">
                     <span class="text-xs text-gray-400">Применяется при следующем расчёте маршрутов; открытые панели диспетчера обновятся после перезагрузки страницы.</span>
-                    <button wire:click="saveSettings" wire:loading.attr="disabled"
+                    <button wire:click="saveSettings" wire:target="saveSettings" wire:loading.attr="disabled"
                         class="inline-flex items-center px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-semibold text-sm uppercase tracking-wider shadow-sm transition whitespace-nowrap">
                         <span wire:target="saveSettings" wire:loading.remove>Сохранить и применить</span>
                         <span wire:target="saveSettings" wire:loading>Сохранение…</span>
@@ -665,7 +665,7 @@
                                     <td class="px-5 py-2 text-gray-500">{{ $dump->id }}</td>
                                     <td class="px-5 py-2 font-medium text-gray-800">{{ $dump->name_dump }}</td>
                                     <td class="px-5 py-2 text-center">
-                                        <button wire:click="toggleDumpServicePoint({{ $dump->id }})" wire:loading.attr="disabled"
+                                        <button wire:click="toggleDumpServicePoint({{ $dump->id }})" wire:target="toggleDumpServicePoint({{ $dump->id }})" wire:loading.attr="disabled"
                                             class="text-xs px-2.5 py-1 rounded font-semibold transition {{ $dump->is_service_point ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-slate-200 text-slate-700 hover:bg-slate-300' }}"
                                             title="{{ $dump->is_service_point ? 'Снять статус сервисной точки' : 'Назначить сервисной точкой' }}">
                                             {{ $dump->is_service_point ? 'Сервисная' : 'Сделать сервисной' }}
@@ -760,10 +760,10 @@
                     class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
                     Отмена
                 </button>
-                <button wire:click="saveUser" wire:loading.attr="disabled"
+                <button wire:click="saveUser" wire:target="saveUser" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">{{ $editUserId ? 'Сохранить' : 'Создать' }}</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span wire:target="saveUser" wire:loading.class="invisible">{{ $editUserId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:target="saveUser" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -844,10 +844,10 @@
                     class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
                     Отмена
                 </button>
-                <button wire:click="saveModel" wire:loading.attr="disabled"
+                <button wire:click="saveModel" wire:target="saveModel" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">{{ $editModelId ? 'Сохранить' : 'Создать' }}</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span wire:target="saveModel" wire:loading.class="invisible">{{ $editModelId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:target="saveModel" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -918,10 +918,10 @@
                     class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
                     Отмена
                 </button>
-                <button wire:click="saveMinerStatus" wire:loading.attr="disabled"
+                <button wire:click="saveMinerStatus" wire:target="saveMinerStatus" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">{{ $editStatusId ? 'Сохранить' : 'Создать' }}</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span wire:target="saveMinerStatus" wire:loading.class="invisible">{{ $editStatusId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:target="saveMinerStatus" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -988,10 +988,10 @@
                     class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
                     Отмена
                 </button>
-                <button wire:click="saveRockFallbackChain" wire:loading.attr="disabled"
+                <button wire:click="saveRockFallbackChain" wire:target="saveRockFallbackChain" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-emerald-700 transition whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">{{ $editFallbackId ? 'Сохранить' : 'Создать' }}</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span wire:target="saveRockFallbackChain" wire:loading.class="invisible">{{ $editFallbackId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:target="saveRockFallbackChain" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -1105,10 +1105,10 @@
                     class="px-4 py-2 text-sm font-semibold uppercase text-gray-600 hover:bg-slate-200 rounded-md transition whitespace-nowrap">
                     Отмена
                 </button>
-                <button wire:click="saveQualityMetric" wire:loading.attr="disabled"
+                <button wire:click="saveQualityMetric" wire:target="saveQualityMetric" wire:loading.attr="disabled"
                     class="relative inline-flex items-center justify-center px-4 py-2 bg-sky-600 text-white rounded-md font-semibold uppercase text-sm hover:bg-sky-700 transition whitespace-nowrap min-w-[110px]">
-                    <span wire:loading.class="invisible">{{ $editQualityMetricId ? 'Сохранить' : 'Создать' }}</span>
-                    <div wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <span wire:target="saveQualityMetric" wire:loading.class="invisible">{{ $editQualityMetricId ? 'Сохранить' : 'Создать' }}</span>
+                    <div wire:target="saveQualityMetric" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                         <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
