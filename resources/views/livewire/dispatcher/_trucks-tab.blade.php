@@ -1,4 +1,4 @@
-        <div x-show="tab === 'trucksTab'" x-cloak class="mt-4" id="trucksTab">
+      <div x-show="tab === 'trucksTab'" x-cloak class="mt-4" id="trucksTab">
             {{-- sim-часы для JS-таймера (WithDemoControl::getDemoSimClockProperty +
                  _scripts.blade.php::updateTripTimers). Скрытый JSON-узел: run_started_at /
                  shift_start / shift_end / compression. --}}

@@ -1,4 +1,4 @@
-        <div x-show="tab === 'routesTab'" x-cloak class="mt-4" id="routesTab">  
+     <div x-show="tab === 'routesTab'" x-cloak class="mt-4" id="routesTab">  
             <!-- Панель управления режимами -->
             <div class="bg-white rounded-xl border shadow-sm p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div class="flex items-center gap-4">
