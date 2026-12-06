@@ -399,12 +399,53 @@ class ExcavatorPanel extends Component
     {
         $truck = Truck::find($truckId);
 
-        if (!$truck || !in_array($truck->status, [TruckStatus::ToMiner, TruckStatus::WaitingLoading])) {
+        if (!$truck) {
+            $this->dispatch('notify', [
+                'type' => 'error',
+                'message' => 'Самосвал не найден',
+            ]);
+            return;
+        }
+
+        // Идемпотентность: уже в статусе loading — не вызываем changeStatus повторно
+        // (переход loading → loading запрещён сервисом статусов). Просто обновляем
+        // UI и информируем — повторный клик по уже принятому самосвалу безопасен.
+        if ($truck->status === TruckStatus::Loading) {
+            $this->loadMinerData();
+            $this->dispatch('notify', [
+                'type' => 'info',
+                'message' => 'Самосвал ' . $truck->number . ' уже на погрузке',
+            ]);
+            return;
+        }
+
+        if (!in_array($truck->status, [TruckStatus::ToMiner, TruckStatus::WaitingLoading])) {
             $this->dispatch('notify', [
                 'type' => 'error',
                 'message' => 'Самосвал не ожидает погрузки',
             ]);
             return;
+        }
+
+        // Страховка: на одном забое может грузиться только один самосвал (один
+        // ковш/стрела). Если по этому забою уже кто-то в статусе loading — не
+        // пускаем: оператор должен завершить текущую погрузку (completeLoading)
+        // прежде чем принимать следующий. Аналогичная проверка в DriverPanel::startLoading.
+        $minerId = $this->miner?->id;
+        if ($minerId) {
+            $busyLoader = Truck::where('id', '!=', $truck->id)
+                ->where('status', TruckStatus::Loading)
+                ->whereHas('trips', fn ($q) => $q
+                    ->where('miner_id', $minerId)
+                    ->whereNull('completed_at'))
+                ->exists();
+            if ($busyLoader) {
+                $this->dispatch('notify', [
+                    'type' => 'error',
+                    'message' => 'На этом забое уже грузится другой самосвал — завершите текущую погрузку прежде чем принимать следующий.',
+                ]);
+                return;
+            }
         }
 
         try {
