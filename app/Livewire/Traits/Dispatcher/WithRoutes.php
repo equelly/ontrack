@@ -382,6 +382,11 @@ trait WithRoutes
                     'current_rock' => $currentRock,
                     'distance_km' => $distance,
                     'weight' => $order->weight ?? 100,
+                    // Источник веса для цвета бейджа (синий/зелёный/красный) и
+                    // опорный вес для тултипа «база × K_q». Без них blade всегда
+                    // видел null → 'default' → бейдж вечно синий.
+                    'weight_source' => $order->weight_source ?? 'default',
+                    'base_weight' => $order->base_weight ?? 100,
                     'active' => $order->active,
                     'round' => $round,
                     'available_zones' => $availableZones,
