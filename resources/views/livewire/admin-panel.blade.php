@@ -714,7 +714,7 @@
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Email</label>
                     <input type="email" wire:model="newUserEmail"
                         class="w-full border-gray-300 rounded-md shadow-sm py-2 px-3 text-sm"
-                        placeholder="user@mine.ru">
+                        placeholder="user@simqa.ru">
                     @error('newUserEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 

@@ -32,32 +32,32 @@ class DemoAccountsSeeder extends Seeder
         $accounts = [
             [
                 'name'     => 'Демо: Диспетчер',
-                'email'    => 'demo_disp@mine.ru',
+                'email'    => 'demo_disp@simqa.ru',
                 'position' => User::POSITION_DISPATCHER,
             ],
             [
                 'name'     => 'Демо: Горный мастер',
-                'email'    => 'demo_master@mine.ru',
+                'email'    => 'demo_master@simqa.ru',
                 'position' => User::POSITION_MASTER,
             ],
             [
                 'name'     => 'Демо: Сервисная служба',
-                'email'    => 'demo_service@mine.ru',
+                'email'    => 'demo_service@simqa.ru',
                 'position' => User::POSITION_MAINTENANCE_DISPATCHER,
             ],
             [
                 'name'     => 'Демо: Водитель самосвала',
-                'email'    => 'demo_driver@mine.ru',
+                'email'    => 'demo_driver@simqa.ru',
                 'position' => User::POSITION_DRIVER,
             ],
             [
                 'name'     => 'Демо: Машинист экскаватора',
-                'email'    => 'demo_excavator@mine.ru',
+                'email'    => 'demo_excavator@simqa.ru',
                 'position' => User::POSITION_EXCAVATOR_OPERATOR,
             ],
             [
                 'name'     => 'Демо: Администратор',
-                'email'    => 'demo_admin@mine.ru',
+                'email'    => 'demo_admin@simqa.ru',
                 'position' => User::POSITION_ADMIN,
             ],
         ];

@@ -243,7 +243,7 @@ class DatabaseSeeder extends Seeder
         // Пользователи
         User::create([
             'name' => 'Администратор',
-            'email' => 'admin@mine.ru',
+            'email' => 'admin@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'admin',
             'position' => 'admin'
@@ -251,7 +251,7 @@ class DatabaseSeeder extends Seeder
 
         User::create([
             'name' => 'Диспетчер',
-            'email' => 'dispatcher@mine.ru',
+            'email' => 'dispatcher@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'operational',
             'position' => 'dispatcher'
@@ -261,7 +261,7 @@ class DatabaseSeeder extends Seeder
         for ($i = 0; $i < 4; $i++) {
             $user = User::create([
                 'name' => "Водитель {$trucks[$i]->number}",
-                'email' => "driver" . ($i + 1) . "@mine.ru",
+                'email' => "driver" . ($i + 1) . "@simqa.ru",
                 'password' => Hash::make('12345asdf'),
                 'role' => 'operational',
                 'position' => 'driver'
@@ -273,7 +273,7 @@ class DatabaseSeeder extends Seeder
         for ($i = 0; $i < 3; $i++) {
             User::create([
                 'name' => "Машинист {$miners[$i]->name_miner}",
-                'email' => "operator" . ($i + 1) . "@mine.ru",
+                'email' => "operator" . ($i + 1) . "@simqa.ru",
                 'password' => Hash::make('12345asdf'),
                 'role' => 'operational',
                 'position' => 'excavator_operator'
@@ -283,7 +283,7 @@ class DatabaseSeeder extends Seeder
         // Мастер
         User::create([
             'name' => 'Мастер',
-            'email' => 'master@mine.ru',
+            'email' => 'master@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'operational',
             'position' => 'master'
@@ -292,7 +292,7 @@ class DatabaseSeeder extends Seeder
         // Механик
         User::create([
             'name' => 'Механик',
-            'email' => 'mechanic@mine.ru',
+            'email' => 'mechanic@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'maintenance',
             'position' => 'mechanic'
@@ -301,7 +301,7 @@ class DatabaseSeeder extends Seeder
         // Электрик
         User::create([
             'name' => 'Электрик',
-            'email' => 'electric@mine.ru',
+            'email' => 'electric@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'maintenance',
             'position' => 'electric'
@@ -310,7 +310,7 @@ class DatabaseSeeder extends Seeder
         // Диспетчер по обслуживанию
         User::create([
             'name' => 'Диспетчер ТО',
-            'email' => 'maint_dispatcher@mine.ru',
+            'email' => 'maint_dispatcher@simqa.ru',
             'password' => Hash::make('12345asdf'),
             'role' => 'maintenance',
             'position' => 'maintenance_dispatcher'

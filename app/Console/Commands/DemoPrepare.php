@@ -29,7 +29,7 @@ class DemoPrepare extends Command
             ['Зоны', $summary['zones']],
             ['Самосвалы', $summary['trucks']],
         ]);
-        $this->info('Учётные записи: admin@mine.ru / dispatcher@mine.ru / master@mine.ru / driver1..8@mine.ru / operator1..4@mine.ru');
+        $this->info('Учётные записи: admin@simqa.ru / dispatcher@simqa.ru / master@simqa.ru / driver1..8@simqa.ru / operator1..4@simqa.ru');
         $this->info('Пароль везде: 12345asdf');
         $this->info('→ Запустите смену: php artisan demo:run-shift');
         return self::SUCCESS;
