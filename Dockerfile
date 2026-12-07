@@ -1,3 +1,10 @@
+FROM node:20-alpine AS frontend
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
 FROM php:8.3-fpm-alpine
 
 # Системные пакеты
@@ -15,6 +22,8 @@ RUN apk add --no-cache \
     bash \
     git \
     curl
+    linux-headers \
+    nginx \
 
 # PHP расширения (ИСПРАВЛЕНО: добавлено корректное расширение redis через pecl)
 RUN docker-php-ext-install \
@@ -35,6 +44,7 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # Код приложения
 WORKDIR /var/www/html
 COPY . /var/www/html
+COPY --from=frontend /app/public/build /var/www/html/public/build
 
 # Права (ИСПРАВЛЕНО: даем права и пользователю root, так как supervisor в докере работает от root)
 RUN chown -R www-data:www-data /var/www/html \

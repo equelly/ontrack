@@ -36,7 +36,8 @@ services:
     container_name: laravel-nginx
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
+
     volumes:
       - ./:/var/www/html
       - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf
@@ -107,7 +108,7 @@ services:
       - REVERB_HOST=0.0.0.0
       - REVERB_PORT=8081
     ports:
-      - "8081:8081"  # Проброс порта Reverb WebSocket для планшетов и фронтенда
+      - "127.0.0.1:8081:8081"  # Проброс порта Reverb WebSocket для планшетов и фронтенда
 
 networks:
   laravel-network:
