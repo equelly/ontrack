@@ -100,6 +100,7 @@ class DemoSeeder
         $this->seedDistances($miners, $dumps);
         $this->seedMiningOrders($miners, $dumps, $zones, $rocks);
         $this->seedUsers($trucks, $miners);
+        $this->seedDemoAccounts();
         $this->seedMashines($trucks, $miners);
         $this->seedServiceInfrastructure();
         $this->seedServiceOrders();
@@ -510,6 +511,22 @@ class DemoSeeder
                 'position' => 'excavator_operator',
             ]);
             $i++;
+        }
+    }
+
+    /**
+     * Демо-аккаунты лендинга (блок 5 — интерактивный стенд): demo_disp/master/
+     * service/driver/excavator/admin @simqa.ru, пароль demo12345. prepare() чистит
+     * users целиком — поэтому пересоздаём их здесь, иначе вход в демо-панель
+     * ломается после demo:prepare. Идемпотентно (updateOrCreate) — безопасно
+     * и при db:seed, и при demo:prepare.
+     */
+    private function seedDemoAccounts(): void
+    {
+        try {
+            Artisan::call('db:seed', ['class' => 'DemoAccountsSeeder', '--force' => true]);
+        } catch (\Throwable $e) {
+            Log::warning('DemoSeeder: демо-аккаунты лендинга не посеяны', ['error' => $e->getMessage()]);
         }
     }
 

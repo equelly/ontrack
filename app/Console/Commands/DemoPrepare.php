@@ -29,8 +29,8 @@ class DemoPrepare extends Command
             ['Зоны', $summary['zones']],
             ['Самосвалы', $summary['trucks']],
         ]);
-        $this->info('Учётные записи: admin@simqa.ru / dispatcher@simqa.ru / master@simqa.ru / driver1..8@simqa.ru / operator1..4@simqa.ru');
-        $this->info('Пароль везде: 12345asdf');
+        $this->info('Учётные записи (основные панели): admin@simqa.ru / dispatcher@simqa.ru / master@simqa.ru / driver1..8@simqa.ru / operator1..4@simqa.ru — пароль 12345asdf');
+        $this->info('Учётные записи (демо-стенд лендинга): demo_disp@ / demo_master@ / demo_service@ / demo_driver@ / demo_excavator@ / demo_admin@simqa.ru — пароль demo12345');
         $this->info('→ Запустите смену: php artisan demo:run-shift');
         return self::SUCCESS;
     }

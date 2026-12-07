@@ -1,0 +1,50 @@
+diff --git a/app/Console/Commands/DemoPrepare.php b/app/Console/Commands/DemoPrepare.php
+index 3346712..8d68e7b 100644
+--- a/app/Console/Commands/DemoPrepare.php
++++ b/app/Console/Commands/DemoPrepare.php
+@@ -29,8 +29,8 @@ public function handle(DemoSeeder $seeder): int
+             ['Зоны', $summary['zones']],
+             ['Самосвалы', $summary['trucks']],
+         ]);
+-        $this->info('Учётные записи: admin@simqa.ru / dispatcher@simqa.ru / master@simqa.ru / driver1..8@simqa.ru / operator1..4@simqa.ru');
+-        $this->info('Пароль везде: 12345asdf');
++        $this->info('Учётные записи (основные панели): admin@simqa.ru / dispatcher@simqa.ru / master@simqa.ru / driver1..8@simqa.ru / operator1..4@simqa.ru — пароль 12345asdf');
++        $this->info('Учётные записи (демо-стенд лендинга): demo_disp@ / demo_master@ / demo_service@ / demo_driver@ / demo_excavator@ / demo_admin@simqa.ru — пароль demo12345');
+         $this->info('→ Запустите смену: php artisan demo:run-shift');
+         return self::SUCCESS;
+     }
+diff --git a/app/Services/Demo/DemoSeeder.php b/app/Services/Demo/DemoSeeder.php
+index ab56ce6..bea4b25 100644
+--- a/app/Services/Demo/DemoSeeder.php
++++ b/app/Services/Demo/DemoSeeder.php
+@@ -100,6 +100,7 @@ public function prepare(): array
+         $this->seedDistances($miners, $dumps);
+         $this->seedMiningOrders($miners, $dumps, $zones, $rocks);
+         $this->seedUsers($trucks, $miners);
++        $this->seedDemoAccounts();
+         $this->seedMashines($trucks, $miners);
+         $this->seedServiceInfrastructure();
+         $this->seedServiceOrders();
+@@ -513,6 +514,22 @@ private function seedUsers($trucks, $miners): void
+         }
+     }
+ 
++    /**
++     * Демо-аккаунты лендинга (блок 5 — интерактивный стенд): demo_disp/master/
++     * service/driver/excavator/admin @simqa.ru, пароль demo12345. prepare() чистит
++     * users целиком — поэтому пересоздаём их здесь, иначе вход в демо-панель
++     * ломается после demo:prepare. Идемпотентно (updateOrCreate) — безопасно
++     * и при db:seed, и при demo:prepare.
++     */
++    private function seedDemoAccounts(): void
++    {
++        try {
++            Artisan::call('db:seed', ['class' => 'DemoAccountsSeeder', '--force' => true]);
++        } catch (\Throwable $e) {
++            Log::warning('DemoSeeder: демо-аккаунты лендинга не посеяны', ['error' => $e->getMessage()]);
++        }
++    }
++
+     private function seedServiceInfrastructure(): void
+     {
+         ServicePost::createDefaultPosts();
