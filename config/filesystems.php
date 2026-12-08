@@ -71,7 +71,9 @@ return [
 
     'links' => [
         public_path('storage') => storage_path('app/public'),
-        public_path('images') => storage_path('app/images'),
+        // public/images убран: storage/app/images не существует (нет
+        // .gitignore-keeper), а /images/ не используется ни в одном Blade.
+        // storage:link создавал dangling symlink → 404 на любых /images/*.
     ],
 
 ];

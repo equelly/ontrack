@@ -27,16 +27,23 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Проверяем, используется ли связь с пакетом Doctrine
+        // Регистрация enum→string маппинга для Doctrine DBAL.
+        // ВАЖНО: обёрнуто в try/catch. getDoctrineSchemaManager() открывает
+        // РЕАЛЬНОЕ DB-соединение на каждом boot() — значит каждый artisan-
+        // запрос (migrate, config:cache, key:generate) и каждый HTTP-запрос
+        // зависит от доступности БД. При рестарте postgres или во время
+        // сборки образа (composer install → package:discover → boot()) всё
+        // падало бы с Doctrine\DBAL\Exception. Laravel 10+ не требует этого
+        // маппинга для enum-колонок на PostgreSQL (native schema operations),
+        // поэтому при ошибке просто пропускаем — функциональность не страдает.
         if (class_exists(\Doctrine\DBAL\Connection::class)) {
-            $platform = DB::connection()->getDoctrineSchemaManager()->getDatabasePlatform();
-            // Говорим Doctrine воспринимать enum как обычную строку
-            $platform->registerDoctrineTypeMapping('enum', 'string');
+            try {
+                $platform = DB::connection()->getDoctrineSchemaManager()->getDatabasePlatform();
+                $platform->registerDoctrineTypeMapping('enum', 'string');
+            } catch (\Throwable $e) {
+                // DB недоступен или драйвер Doctrine не поддерживается — не критично.
+            }
         }
-        // Doctrine DBAL — убрано. На PostgreSQL getDoctrineSchemaManager()
-        // падает с "could not find driver". Laravel 10+ не требует Doctrine
-        // для enum columns (используется native schema operations).
-        // if (class_exists(\Doctrine\DBAL\Connection::class)) { ... } — убрано.
 
                 // Установка московского часового пояса
         date_default_timezone_set('Europe/Moscow');

@@ -63,7 +63,16 @@ RUN composer install --no-interaction --no-dev --optimize-autoloader
 COPY deploy/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 COPY deploy/supervisor/laravel-worker.conf /etc/supervisor/conf.d/laravel-worker.conf
 COPY deploy/supervisor/laravel-reverb.conf /etc/supervisor/conf.d/laravel-reverb.conf
+COPY deploy/supervisor/laravel-scheduler.conf /etc/supervisor/conf.d/laravel-scheduler.conf
+
+# Entrypoint — автоматическая инициализация при старте контейнера:
+# .env/APP_KEY, права storage, ожидание БД, migrate, storage:link,
+# config/route/view:cache. Делает `git pull && docker compose up -d`
+# беспроблемным — без ручных artisan-команд после каждого деплоя.
+COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 9000 8081
 
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["php-fpm"]

@@ -36,7 +36,15 @@ services:
     environment:
       - DB_HOST=postgres
       - REDIS_HOST=redis
-      - REVERB_HOST=supervisor  # ИСПРАВЛЕНО: указывает на контейнер с запущенным Reverb
+      - REVERB_HOST=supervisor  # указывает на контейнер с запущенным Reverb
+      # Принудительно prod-драйверы. Иначе .env.example (dev: log/sync/file)
+      # утекает в прод при `cp .env.example .env` → Reverb не получает события,
+      # воркеры простаивают (sync), сессии в file (не шарятся между контейнерами).
+      # Laravel immutable-dotenv: переменные окружения ПЕРЕКРЫВАЮТ значения .env.
+      - BROADCAST_DRIVER=reverb
+      - CACHE_STORE=redis
+      - QUEUE_CONNECTION=redis
+      - SESSION_DRIVER=redis
 
   nginx:
     image: nginx:alpine
@@ -111,6 +119,7 @@ services:
       - ./deploy/supervisor/supervisord.conf:/etc/supervisor/supervisord.conf
       - ./deploy/supervisor/laravel-worker.conf:/etc/supervisor/conf.d/laravel-worker.conf
       - ./deploy/supervisor/laravel-reverb.conf:/etc/supervisor/conf.d/laravel-reverb.conf
+      - ./deploy/supervisor/laravel-scheduler.conf:/etc/supervisor/conf.d/laravel-scheduler.conf
     networks:
       - laravel-network
     depends_on:
@@ -121,6 +130,12 @@ services:
       - REDIS_HOST=redis
       - REVERB_HOST=0.0.0.0
       - REVERB_PORT=8081
+      # Те же prod-драйверы, что у app — воркеры и scheduler должны читать
+      # из Redis и вещать через Reverb, а не из .env.example (log/sync).
+      - BROADCAST_DRIVER=reverb
+      - CACHE_STORE=redis
+      - QUEUE_CONNECTION=redis
+      - SESSION_DRIVER=redis
     ports:
       - "127.0.0.1:8081:8081"  # Проброс порта Reverb WebSocket для планшетов и фронтенда
 

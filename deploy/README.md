@@ -88,8 +88,11 @@ crontab -e
 
 Добавить строку:
 ```
-* * * * * cd /opt/lampp/htdocs/lavue && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /path/to/ontrack && php artisan schedule:run >> /dev/null 2>&1
 ```
+
+> Для **Docker**-деплоя cron НЕ нужен — scheduler запускается через supervisor
+> (`deploy/supervisor/laravel-scheduler.conf`, программа `laravel-scheduler`).
 
 ### 6. Проверка системы
 
@@ -122,26 +125,53 @@ cp .env.example .env
 ### 2. Запустить стек
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
 Сервисы:
 - `app` — PHP-FPM (порт 9000, для nginx)
 - `nginx` — reverse proxy (порт 8080 → http://localhost:8080)
-- `postgres` — база данных (порт 5432)
-- `redis` — кэш/очередь/сессии (порт 6379)
-- `supervisor` — queue workers + Reverb (порт 8081)
+- `postgres` — база данных (порт 5432, изолирован внутри сети)
+- `redis` — кэш/очередь/сессии (порт 6379, изолирован внутри сети)
+- `supervisor` — queue workers + Reverb (порт 8081) + scheduler (каждую минуту)
 
-### 3. Инициализация
+### 3. Инициализация (автоматическая)
+
+Контейнер `app` (и `supervisor`) при старте прогоняет `deploy/docker-entrypoint.sh`:
+- создаёт `.env` из `.env.example`, если его нет;
+- генерирует `APP_KEY`, если пустой;
+- выставляет права на `storage`/`bootstrap/cache` (bind-mounted с хоста);
+- ждёт готовности PostgreSQL;
+- `php artisan migrate --force` (идемпотентно, без `--seed`);
+- `php artisan storage:link`;
+- `php artisan config:cache && route:cache && view:cache`.
+
+То есть после `git pull && docker compose up -d --build` **дополнительно ничего
+запускать не нужно** — миграции и кэш применятся сами.
+
+### 4. Одноразовые шаги (только для свежего стенда)
+
+На свежей БД один раз запустить сидирование:
 
 ```bash
-docker compose exec app php artisan key:generate
-docker compose exec app php artisan reverb:install
-docker compose exec app php artisan migrate
-docker compose exec app php artisan config:cache
+docker compose exec app php artisan db:seed --force
 ```
 
-### 4. Проверка
+Для **стабильного** `APP_KEY` across container recreates (чтобы не разлогинивать
+пользователей при пересборке) — задайте его в host `.env` до `docker compose build`:
+
+```bash
+cp .env.example .env
+docker compose run --rm app php artisan key:generate   # запишет APP_KEY в .env
+# затем заполните DB_PASSWORD, REVERB_APP_ID/KEY/SECRET в .env
+docker compose up -d --build
+```
+
+> Драйверы `BROADCAST_DRIVER/CACHE_STORE/QUEUE_CONNECTION/SESSION_DRIVER`
+> принудительно выставлены в `docker-compose.yml` (`reverb`/`redis`) и
+> перекрывают значения `.env` — править их в `.env` не нужно.
+
+### 5. Проверка
 
 ```bash
 docker compose exec app php artisan health:check

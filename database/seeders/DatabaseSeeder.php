@@ -20,16 +20,11 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Заполняем справочники enum-значений (truck_statuses, etc.)
-        // ВАЖНО: должно быть ПЕРВЫМ — иначе FK на enum-колонки не сработает.
-        $this->call(ReferenceDataSeeder::class);
-
-        // 2. Отключаем MinerObserver — он создаёт MiningOrder автоматически
-        // при Miner::create(), что мешает DatabaseSeeder (duplicate violation).
-        // DatabaseSeeder создаст MiningOrder вручную с правильными zone_id, rock_id.
-        Miner::flushEventListeners();
-
-        // Породы
+        // 0. Породы — ДО ReferenceDataSeeder.
+        // ВАЖНО: ReferenceDataSeeder::seedQualityMetrics() ищет rocks WHERE
+        // name_rock='руда' и иначе молча пропускает → quality_metrics для руды
+        // не создаётся, подсистема контроля качества тихо отключена.
+        // Породы не имеют FK на enum-справочники → безопасно создать их первыми.
         $rocks = collect([
             Rock::create(['name_rock' => 'руда']),
             Rock::create(['name_rock' => 'вскрыша']),
@@ -37,6 +32,16 @@ class DatabaseSeeder extends Seeder
             Rock::create(['name_rock' => 'руда_S']),
             Rock::create(['name_rock' => 'руда_ЦПТ']),
         ])->keyBy('name_rock');
+
+        // 1. Заполняем справочники enum-значений (truck_statuses, miner_statuses, etc.)
+        // ВАЖНО: должно быть ДО создания miners/dumps/zones/trucks — иначе FK на
+        // enum-колонки (status и пр.) не сработает.
+        $this->call(ReferenceDataSeeder::class);
+
+        // 2. Отключаем MinerObserver — он создаёт MiningOrder автоматически
+        // при Miner::create(), что мешает DatabaseSeeder (duplicate violation).
+        // DatabaseSeeder создаст MiningOrder вручную с правильными zone_id, rock_id.
+        Miner::flushEventListeners();
 
         // Забои
         $minerNames = ['ЭКГ-13', 'ЭКГ-15', 'ЭКГ-17', 'ЭКГ-18', 'ЭКГ-19', 'ЭКГ-20', 'ЭКГ-25', 'ЭКГ-31', 'П-449', 'П-450'];
