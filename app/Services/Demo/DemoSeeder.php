@@ -158,7 +158,11 @@ class DemoSeeder
         foreach (Zone::all() as $zone) {
             $row = $scenarioDelivery[$zone->name_zone] ?? null;
             $zone->update([
-                'volume'              => 0,
+                // Начальный объём зоны — РАНДОМНЫЙ (DemoScenario::zones
+                // теперь отдаёт случайные доли capacity, а не 0): каждая
+                // смена начинается с живым остатком, объём — ключевой
+                // показатель для диспетчера (M1 у пола / M2 у потолка).
+                'volume'              => $row['volume'] ?? 0,
                 'current_accumulated' => null,
                 'accumulated_mass_t'  => 0,
                 'delivery'            => $row['delivery'] ?? true,

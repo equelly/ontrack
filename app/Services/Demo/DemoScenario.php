@@ -118,14 +118,22 @@ final class DemoScenario
      */
     public static function zones(): array
     {
+        $v = VolumeConverter::vertushkaM3();
+        $cap = 60 * $v;
+        // fill = случайная доля capacity, кратная вертушке (естественная
+        // единица накопления зоны: отгрузка/приёмка шла составами)
+        $fill = function (float $min, float $max) use ($v, $cap): int {
+            $frac = $min + \mt_rand(0, 10000) / 10000 * ($max - $min);
+            return (int) \round($frac * $cap / $v) * $v; // целые вертушки
+        };
         return [
-            ['dump' => 0, 'name' => 'Зона 1', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
-            ['dump' => 0, 'name' => 'Зона 2', 'rock' => 'вскрыша',  'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => false], // берм 11:15
-            ['dump' => 0, 'name' => 'Зона 3', 'rock' => 'песчаник', 'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
-            ['dump' => 1, 'name' => 'Зона 4', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
-            ['dump' => 1, 'name' => 'Зона 5', 'rock' => 'известняк','capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],  // приём известняка (ЭКГ-12); берм 15:40
-            ['dump' => 1, 'name' => 'Зона 6', 'rock' => 'вскрыша',  'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
-            ['dump' => 2, 'name' => 'Зона 7', 'rock' => 'руда',     'capacity' => 60 * VolumeConverter::vertushkaM3(), 'volume' => 0,  'delivery' => true],
+            ['dump' => 0, 'name' => 'Зона 1', 'rock' => 'руда',     'capacity' => $cap, 'volume' => $fill(0.25, 0.45), 'delivery' => true],
+            ['dump' => 0, 'name' => 'Зона 2', 'rock' => 'вскрыша',  'capacity' => $cap, 'volume' => $fill(0.15, 0.60), 'delivery' => false], // берм 11:15
+            ['dump' => 0, 'name' => 'Зона 3', 'rock' => 'песчаник', 'capacity' => $cap, 'volume' => $fill(0.10, 0.55), 'delivery' => true],
+            ['dump' => 1, 'name' => 'Зона 4', 'rock' => 'руда',     'capacity' => $cap, 'volume' => $fill(0.05, 0.15), 'delivery' => true],  // часто у пола → M1
+            ['dump' => 1, 'name' => 'Зона 5', 'rock' => 'известняк','capacity' => $cap, 'volume' => $fill(0.25, 0.45), 'delivery' => true],  // приём известняка (ЭКГ-12); берм 15:40
+            ['dump' => 1, 'name' => 'Зона 6', 'rock' => 'вскрыша',  'capacity' => $cap, 'volume' => $fill(0.75, 0.95), 'delivery' => true],  // у потолка → M2
+            ['dump' => 2, 'name' => 'Зона 7', 'rock' => 'руда',     'capacity' => $cap, 'volume' => $fill(0.25, 0.45), 'delivery' => true],
         ];
     }
 

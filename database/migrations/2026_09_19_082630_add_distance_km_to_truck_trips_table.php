@@ -24,22 +24,25 @@ return new class extends Migration
         });
 
         // Заполняем distance_km для существующих trip из mining_orders.
-        // MySQL и PostgreSQL имеют разный синтаксис для UPDATE с JOIN.
-        if (DB::getDriverName() === 'pgsql') {
-            // PostgreSQL: UPDATE ... FROM ... WHERE ...
-            DB::statement('
-                UPDATE truck_trips
-                SET distance_km = COALESCE(mining_orders.distance_km, 0)
-                FROM mining_orders
-                WHERE mining_orders.id = truck_trips.mining_order_id
-                  AND truck_trips.distance_km = 0
-            ');
-        } else {
+        // MySQL/PostgreSQL/SQLite имеют разный синтаксис для UPDATE с JOIN.
+        // SQLite не умеет JOIN в UPDATE и не умеет ALTER ... AFTER (Laravel
+        // молча игнорирует after()) — коррелированный подзапрос работает везде.
+        if (DB::getDriverName() === 'mysql') {
             // MySQL: UPDATE ... INNER JOIN ... SET ...
             DB::statement('
                 UPDATE truck_trips
                 INNER JOIN mining_orders ON mining_orders.id = truck_trips.mining_order_id
                 SET truck_trips.distance_km = COALESCE(mining_orders.distance_km, 0)
+                WHERE truck_trips.distance_km = 0
+            ');
+        } else {
+            // PostgreSQL / SQLite: коррелированный подзапрос
+            DB::statement('
+                UPDATE truck_trips
+                SET distance_km = COALESCE(
+                    (SELECT mining_orders.distance_km
+                     FROM mining_orders
+                     WHERE mining_orders.id = truck_trips.mining_order_id), 0)
                 WHERE truck_trips.distance_km = 0
             ');
         }

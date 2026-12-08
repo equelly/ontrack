@@ -57,8 +57,14 @@ return new class extends Migration
                 Schema::table('trip_pauses', function (Blueprint $table) {
                     $table->foreign('truck_trip_id')->references('id')->on('truck_trips')->cascadeOnDelete();
                 });
-            } else {
+            } elseif (DB::getDriverName() === 'pgsql') {
                 DB::statement('ALTER TABLE trip_pauses ALTER COLUMN truck_trip_id DROP NOT NULL');
+            } else {
+                // SQLite: ALTER COLUMN не поддерживается — change() с rebuild-механикой
+                // Laravel (create new → copy → rename) делает колонку nullable.
+                Schema::table('trip_pauses', function (Blueprint $table) {
+                    $table->foreignId('truck_trip_id')->nullable()->change();
+                });
             }
         }
     }
