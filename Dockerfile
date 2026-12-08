@@ -8,6 +8,10 @@ RUN npm run build
 FROM php:8.3-fpm-alpine
 
 # Системные пакеты
+# ВАЖНО: каждый пакет — отдельная строка с обратным слэшем продолжения.
+# Раньше после `curl` (без \) шли две «висящие» строки `linux-headers \` и
+# `nginx \` — Docker трактовал их как неизвестную директиву LINUX-HEADERS и
+# сборка образа падала с ошибкой парсинга. Дублирующий `nginx` убран.
 RUN apk add --no-cache \
     nginx \
     supervisor \
@@ -21,9 +25,8 @@ RUN apk add --no-cache \
     librdkafka-dev \
     bash \
     git \
-    curl
-    linux-headers \
-    nginx \
+    curl \
+    linux-headers
 
 # PHP расширения (ИСПРАВЛЕНО: добавлено корректное расширение redis через pecl)
 RUN docker-php-ext-install \
