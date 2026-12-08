@@ -10,6 +10,9 @@ use App\Models\Miner;
 trait WithEquipment
 {
     public $newMinerName;
+    public $newMinerCapacityPerTrip;
+    public $newMinerTargetLoadTime;
+    public $newMinerRockId;
     public $newTruckNumber;
     public $newTruckModelId;
     public $newTruckFuel;
@@ -71,20 +74,30 @@ trait WithEquipment
 
     public function addMiner()
     {
-        $this->validate(['newMinerName' => 'required|string|max:255']);
-        
+        $this->validate([
+            'newMinerName'            => 'required|string|max:255',
+            'newMinerCapacityPerTrip' => 'required|numeric|min:0',
+            'newMinerTargetLoadTime'  => 'required|numeric|min:0',
+            'newMinerRockId'          => 'required|exists:rocks,id',
+        ]);
+
         // 1. Сначала создаем карточку оборудования (Mashine)
         $mashine = \App\Models\Mashine::create([
             'number' => $this->newMinerName // Название забоя будет номером карточки
         ]);
 
-        // 2. Создаем забой и сразу привязываем к карточке
-        \App\Models\Miner::create([
-            'name_miner' => $this->newMinerName,
-            'mashine_id' => $mashine->id
+        // 2. Создаем забой и сразу привязываем к карточке + породе
+        $miner = \App\Models\Miner::create([
+            'name_miner'         => $this->newMinerName,
+            'mashine_id'         => $mashine->id,
+            'capacity_per_trip'  => $this->newMinerCapacityPerTrip,
+            'target_load_time'   => $this->newMinerTargetLoadTime,
+            'current_rock_id'    => $this->newMinerRockId,
+            'status'             => 'active',
         ]);
+        $miner->rocks()->syncWithoutDetaching([$this->newMinerRockId]);
 
-        $this->reset('newMinerName');
+        $this->reset(['newMinerName', 'newMinerCapacityPerTrip', 'newMinerTargetLoadTime', 'newMinerRockId']);
 
         // 3. Автозапуск оптимизации — добавлен новый забой, нужно пересчитать маршруты
         $this->autoOptimizeRoutes('добавлении забоя');

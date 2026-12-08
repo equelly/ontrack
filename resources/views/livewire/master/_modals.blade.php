@@ -1,4 +1,3 @@
--- Модальное окно «Запрос обваловки» — упрощённое --}}
 <div
     x-data="{ open: @entangle('showBermModal') }"
     x-show="open"

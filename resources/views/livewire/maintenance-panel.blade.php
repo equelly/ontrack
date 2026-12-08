@@ -47,7 +47,7 @@
 
     {{-- KPI-сводка --}}
     @php $summary = $this->summary; @endphp
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4" x-show="tab === 'orders'" x-cloak>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4" x-show="tab === 'orders'">
         <div class="bg-white p-3 rounded-xl border shadow-sm text-center cursor-pointer hover:border-amber-400"
              wire:click="$set('filterStatus', 'new')">
             <p class="text-[10px] text-gray-500 uppercase font-semibold">Новые</p>
@@ -74,7 +74,7 @@
     </div>
 
     {{-- Фильтры --}}
-    <div class="bg-white rounded-xl border shadow-sm p-4 mb-4" x-show="tab === 'orders'" x-cloak>
+    <div class="bg-white rounded-xl border shadow-sm p-4 mb-4" x-show="tab === 'orders'">
         <div class="flex flex-wrap items-center gap-2">
             <select wire:model.live="filterStatus" class="text-xs border-gray-300 rounded-md py-1.5 px-2">
                 <option value="all">Все статусы</option>
@@ -128,7 +128,7 @@
     </div>
 
     {{-- Лента заявок --}}
-    <div class="bg-white rounded-xl border shadow-sm overflow-hidden" x-show="tab === 'orders'" x-cloak>
+    <div class="bg-white rounded-xl border shadow-sm overflow-hidden" x-show="tab === 'orders'">
         @if($orders->isNotEmpty())
             <div class="divide-y divide-gray-100">
                 @foreach ($orders as $order)
@@ -339,9 +339,10 @@
                         <select wire:model="newOrderMashineId" class="w-full border-gray-300 rounded-md py-2 text-sm">
                             <option value="">Выберите оборудование</option>
                             @foreach ($mashines as $m)
-                                <option value="{{ $m->id }}">{{ $m->number }}</option>
+                                <option value="{{ $m->id }}" wire:key="opt-{{ $m->id }}">{{ $m->number }}</option>
                             @endforeach
                         </select>
+                        @error('newOrderMashineId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="block text-xs uppercase text-gray-500 mb-1">Тип работ</label>
@@ -350,6 +351,7 @@
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
+                        @error('newOrderWorkType') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="block text-xs uppercase text-gray-500 mb-1">Приоритет</label>
@@ -358,10 +360,12 @@
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
                         </select>
+                        @error('newOrderPriority') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="block text-xs uppercase text-gray-500 mb-1">Описание</label>
                         <textarea wire:model="newOrderContent" rows="3" class="w-full border-gray-300 rounded-md py-2 text-sm" placeholder="Опишите неисправность..."></textarea>
+                        @error('newOrderContent') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="p-4 border-t flex justify-end gap-2">

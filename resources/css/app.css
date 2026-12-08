@@ -16,11 +16,11 @@
    Применяется ко ВСЕМ кнопкам во ВСЕХ панелях (мастер, диспетчер,
    водитель, экскаваторщик, maintenance).
    ============================================================ */
-/* Базовые стили кнопки */
-button {
-    white-space: nowrap;
-    min-width: max-content;
-}
+/* Базовые стили кнопки.
+   ВАЖНО: НЕ ставим min-width:max-content на ВСЕ кнопки — это ломает вёрстку на
+   узких экранах (кнопки не сжимаются, flex-ряды переполняют экран у водителя/
+   экскаваторщика). Стабилизацию размера оставляем только для кнопок с
+   wire:loading (ниже) — там она и нужна. */
 button:disabled,
 button[disabled] {
     cursor: not-allowed;
@@ -29,6 +29,7 @@ button[disabled] {
 /* Кнопки с wire:loading — сохраняют размер при переключении spinner/text */
 button[wire\:loading\.attr="disabled"],
 button:has(span[wire\:loading]) {
+    white-space: nowrap;
     min-width: max-content;
 }
 

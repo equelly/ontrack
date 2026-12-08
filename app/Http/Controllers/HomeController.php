@@ -27,19 +27,10 @@ class HomeController extends Controller
             return redirect()->route('login');
         }
 
-        $position = auth()->user()->position;
-
-        switch ($position) {
-            case 'driver':
-                return redirect()->route('driver.panel');
-            case 'dispatcher':
-                return redirect()->route('dispatcher.index');
-            case 'excavator_operator':
-                return redirect()->route('excavator.index');
-            case 'master':
-                return redirect()->route('master.panel');
-            default:
-                return redirect()->route('dump.index');
-        }
+        // Единый источник истины для позиции → АРМ: LoginController::homeFor().
+        // Раньше отдельный switch с default → route('dump.index') (мёртвый
+        // /user/dump): admin/mechanic/electric/maintenance_dispatcher не попадали
+        // в case и сбрасывались на /user/dump. Теперь делегируем в homeFor().
+        return redirect(\App\Http\Controllers\Auth\LoginController::homeFor(auth()->user()));
     }
 }

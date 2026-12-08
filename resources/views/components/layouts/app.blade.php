@@ -109,10 +109,6 @@
 
     {{ $slot }}
 
-    @livewireScripts
-  
-    @livewireScriptConfig
-
     <script>
         document.addEventListener('livewire:init', () => {
             // === Сетевой статус: обрыв/восстановление связи ===
@@ -435,5 +431,14 @@
         // внутри одного <script> + document.addEventListener('livewire:init', ...).
         // Это работает так же как DriverPanel (driver-panel.blade.php — у которого всё работает).
     </script>
+
+    {{-- Livewire + bundled Alpine: ПОСЛЕ кастомного <script>, чтобы слушатели
+         alpine:init (offlineIndicator, offlineQueueIndicator, analyticsCharts
+         из слота) регистрировались ДО старта Alpine — иначе x-data="offlineIndicator"
+         бросает undefined и Alpine прерывает обход DOM (вкладки/x-show не работают,
+         тело панели обслуживания скрыто за x-cloak). --}}
+    @livewireScripts
+
+    @livewireScriptConfig
 </body>
 </html>
