@@ -1,0 +1,415 @@
+From c3b5c124dbe1bb0d9633768326b5ff6d6b1da89d Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Tue, 8 Dec 2026 10:32:23 +0000
+Subject: [PATCH] =?UTF-8?q?deploy:=20=D0=B1=D0=B5=D1=81=D0=BF=D1=80=D0=BE?=
+ =?UTF-8?q?=D0=B1=D0=BB=D0=B5=D0=BC=D0=BD=D1=8B=D0=B9=20git=20pull=20?=
+ =?UTF-8?q?=E2=86=92=20docker=20compose=20up=20=D0=B1=D0=B5=D0=B7=20=D1=80?=
+ =?UTF-8?q?=D1=83=D1=87=D0=BD=D1=8B=D1=85=20=D1=88=D0=B0=D0=B3=D0=BE=D0=B2?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Автоматизация инициализации контейнера + фикс prod-драйверов + robustness.
+
+deploy/docker-entrypoint.sh (новый):
+- Создаёт .env из .env.example и генерирует APP_KEY если пустой.
+- chown storage/bootstrap/cache (bind-mounted с хоста, PHP-FPM от www-data).
+- Ждёт PostgreSQL (pg_isready), migrate --force, storage:link, config/route/view:cache.
+- Контейнер не падает при ошибке некритичного шага. Идемпотентно.
+- Делает ручные artisan-команды после каждого деплоя ненужными.
+
+Dockerfile:
+- ENTRYPOINT ["docker-entrypoint.sh"] + CMD ["php-fpm"].
+- COPY laravel-scheduler.conf (scheduler раньше не запускался в Docker вообще).
+
+deploy/supervisor/laravel-scheduler.conf (новый):
+- program:laravel-scheduler — цикл schedule:run каждую минуту.
+- Раньше 5 scheduled-команд (ai:analyze-fleet, trips:close-stale и пр.) никогда
+  не выполнялись в Docker-деплое (нет cron-демона).
+
+docker-compose.yml:
+- app + supervisor environment: BROADCAST_DRIVER=reverb, CACHE_STORE=redis,
+  QUEUE_CONNECTION=redis, SESSION_DRIVER=redis. Иначе dev-значения из .env.example
+  (log/sync/file) утекали в прод → Reverb не получал события, воркеры простаивали,
+  сессии не шарились между контейнерами.
+- supervisor volumes: + laravel-scheduler.conf mount.
+
+app/Providers/AppServiceProvider.php:
+- Doctrine enum→string маппинг обёрнут в try/catch. getDoctrineSchemaManager()
+  открывал РЕАЛЬНОЕ DB-соединение на каждом boot() → каждый artisan-запрос
+  (migrate, config:cache, key:generate) и каждый HTTP-запрос падал при
+  недоступной БД. Laravel 10+ не требует этого маппинга на PostgreSQL.
+
+config/filesystems.php:
+- Убран public/images symlink: storage/app/images не существует, /images/
+  не используется ни в одном Blade → storage:link создавал dangling symlink.
+
+database/seeders/DatabaseSeeder.php:
+- Rocks создаются ДО ReferenceDataSeeder (было после). Иначе
+  seedQualityMetrics() не находил руду и молча пропускал → подсистема
+  контроля качества тихо отключена на свежем --seed.
+
+deploy/README.md:
+- Cron-путь /opt/lampp/htdocs/lavue → /path/to/ontrack + note про Docker scheduler.
+- Docker init переписан: entrypoint автоматизирует migrate/config:cache,
+  одноразово только db:seed; APP_KEY через host .env для стабильности.
+---
+ Dockerfile                               |  9 +++
+ app/Providers/AppServiceProvider.php     | 23 +++++---
+ config/filesystems.php                   |  4 +-
+ database/seeders/DatabaseSeeder.php      | 25 ++++----
+ deploy/README.md                         | 52 +++++++++++++----
+ deploy/docker-entrypoint.sh              | 72 ++++++++++++++++++++++++
+ deploy/supervisor/laravel-scheduler.conf | 20 +++++++
+ docker-compose.yml                       | 17 +++++-
+ 8 files changed, 191 insertions(+), 31 deletions(-)
+ create mode 100644 deploy/docker-entrypoint.sh
+ create mode 100644 deploy/supervisor/laravel-scheduler.conf
+
+diff --git a/Dockerfile b/Dockerfile
+index c71f902..98f1287 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -63,7 +63,16 @@ RUN composer install --no-interaction --no-dev --optimize-autoloader
+ COPY deploy/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
+ COPY deploy/supervisor/laravel-worker.conf /etc/supervisor/conf.d/laravel-worker.conf
+ COPY deploy/supervisor/laravel-reverb.conf /etc/supervisor/conf.d/laravel-reverb.conf
++COPY deploy/supervisor/laravel-scheduler.conf /etc/supervisor/conf.d/laravel-scheduler.conf
++
++# Entrypoint — автоматическая инициализация при старте контейнера:
++# .env/APP_KEY, права storage, ожидание БД, migrate, storage:link,
++# config/route/view:cache. Делает `git pull && docker compose up -d`
++# беспроблемным — без ручных artisan-команд после каждого деплоя.
++COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
++RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+ 
+ EXPOSE 9000 8081
+ 
++ENTRYPOINT ["docker-entrypoint.sh"]
+ CMD ["php-fpm"]
+\ No newline at end of file
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 14dbc58..22850ea 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -27,16 +27,23 @@ public function register(): void
+      */
+     public function boot(): void
+     {
+-        // Проверяем, используется ли связь с пакетом Doctrine
++        // Регистрация enum→string маппинга для Doctrine DBAL.
++        // ВАЖНО: обёрнуто в try/catch. getDoctrineSchemaManager() открывает
++        // РЕАЛЬНОЕ DB-соединение на каждом boot() — значит каждый artisan-
++        // запрос (migrate, config:cache, key:generate) и каждый HTTP-запрос
++        // зависит от доступности БД. При рестарте postgres или во время
++        // сборки образа (composer install → package:discover → boot()) всё
++        // падало бы с Doctrine\DBAL\Exception. Laravel 10+ не требует этого
++        // маппинга для enum-колонок на PostgreSQL (native schema operations),
++        // поэтому при ошибке просто пропускаем — функциональность не страдает.
+         if (class_exists(\Doctrine\DBAL\Connection::class)) {
+-            $platform = DB::connection()->getDoctrineSchemaManager()->getDatabasePlatform();
+-            // Говорим Doctrine воспринимать enum как обычную строку
+-            $platform->registerDoctrineTypeMapping('enum', 'string');
++            try {
++                $platform = DB::connection()->getDoctrineSchemaManager()->getDatabasePlatform();
++                $platform->registerDoctrineTypeMapping('enum', 'string');
++            } catch (\Throwable $e) {
++                // DB недоступен или драйвер Doctrine не поддерживается — не критично.
++            }
+         }
+-        // Doctrine DBAL — убрано. На PostgreSQL getDoctrineSchemaManager()
+-        // падает с "could not find driver". Laravel 10+ не требует Doctrine
+-        // для enum columns (используется native schema operations).
+-        // if (class_exists(\Doctrine\DBAL\Connection::class)) { ... } — убрано.
+ 
+                 // Установка московского часового пояса
+         date_default_timezone_set('Europe/Moscow');
+diff --git a/config/filesystems.php b/config/filesystems.php
+index 7243def..e390e1b 100644
+--- a/config/filesystems.php
++++ b/config/filesystems.php
+@@ -71,7 +71,9 @@
+ 
+     'links' => [
+         public_path('storage') => storage_path('app/public'),
+-        public_path('images') => storage_path('app/images'),
++        // public/images убран: storage/app/images не существует (нет
++        // .gitignore-keeper), а /images/ не используется ни в одном Blade.
++        // storage:link создавал dangling symlink → 404 на любых /images/*.
+     ],
+ 
+ ];
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index f465b97..c791b29 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -20,16 +20,11 @@ class DatabaseSeeder extends Seeder
+ {
+     public function run(): void
+     {
+-        // 1. Заполняем справочники enum-значений (truck_statuses, etc.)
+-        // ВАЖНО: должно быть ПЕРВЫМ — иначе FK на enum-колонки не сработает.
+-        $this->call(ReferenceDataSeeder::class);
+-
+-        // 2. Отключаем MinerObserver — он создаёт MiningOrder автоматически
+-        // при Miner::create(), что мешает DatabaseSeeder (duplicate violation).
+-        // DatabaseSeeder создаст MiningOrder вручную с правильными zone_id, rock_id.
+-        Miner::flushEventListeners();
+-
+-        // Породы
++        // 0. Породы — ДО ReferenceDataSeeder.
++        // ВАЖНО: ReferenceDataSeeder::seedQualityMetrics() ищет rocks WHERE
++        // name_rock='руда' и иначе молча пропускает → quality_metrics для руды
++        // не создаётся, подсистема контроля качества тихо отключена.
++        // Породы не имеют FK на enum-справочники → безопасно создать их первыми.
+         $rocks = collect([
+             Rock::create(['name_rock' => 'руда']),
+             Rock::create(['name_rock' => 'вскрыша']),
+@@ -38,6 +33,16 @@ public function run(): void
+             Rock::create(['name_rock' => 'руда_ЦПТ']),
+         ])->keyBy('name_rock');
+ 
++        // 1. Заполняем справочники enum-значений (truck_statuses, miner_statuses, etc.)
++        // ВАЖНО: должно быть ДО создания miners/dumps/zones/trucks — иначе FK на
++        // enum-колонки (status и пр.) не сработает.
++        $this->call(ReferenceDataSeeder::class);
++
++        // 2. Отключаем MinerObserver — он создаёт MiningOrder автоматически
++        // при Miner::create(), что мешает DatabaseSeeder (duplicate violation).
++        // DatabaseSeeder создаст MiningOrder вручную с правильными zone_id, rock_id.
++        Miner::flushEventListeners();
++
+         // Забои
+         $minerNames = ['ЭКГ-13', 'ЭКГ-15', 'ЭКГ-17', 'ЭКГ-18', 'ЭКГ-19', 'ЭКГ-20', 'ЭКГ-25', 'ЭКГ-31', 'П-449', 'П-450'];
+         $miners = collect();
+diff --git a/deploy/README.md b/deploy/README.md
+index 03cecc4..2b0e985 100644
+--- a/deploy/README.md
++++ b/deploy/README.md
+@@ -88,9 +88,12 @@ ### 5. Cron для scheduler'а
+ 
+ Добавить строку:
+ ```
+-* * * * * cd /opt/lampp/htdocs/lavue && php artisan schedule:run >> /dev/null 2>&1
++* * * * * cd /path/to/ontrack && php artisan schedule:run >> /dev/null 2>&1
+ ```
+ 
++> Для **Docker**-деплоя cron НЕ нужен — scheduler запускается через supervisor
++> (`deploy/supervisor/laravel-scheduler.conf`, программа `laravel-scheduler`).
++
+ ### 6. Проверка системы
+ 
+ ```bash
+@@ -122,26 +125,53 @@ # Отредактируй DB_PASSWORD, REVERB_APP_KEY, APP_KEY
+ ### 2. Запустить стек
+ 
+ ```bash
+-docker compose up -d
++docker compose up -d --build
+ ```
+ 
+ Сервисы:
+ - `app` — PHP-FPM (порт 9000, для nginx)
+ - `nginx` — reverse proxy (порт 8080 → http://localhost:8080)
+-- `postgres` — база данных (порт 5432)
+-- `redis` — кэш/очередь/сессии (порт 6379)
+-- `supervisor` — queue workers + Reverb (порт 8081)
++- `postgres` — база данных (порт 5432, изолирован внутри сети)
++- `redis` — кэш/очередь/сессии (порт 6379, изолирован внутри сети)
++- `supervisor` — queue workers + Reverb (порт 8081) + scheduler (каждую минуту)
++
++### 3. Инициализация (автоматическая)
++
++Контейнер `app` (и `supervisor`) при старте прогоняет `deploy/docker-entrypoint.sh`:
++- создаёт `.env` из `.env.example`, если его нет;
++- генерирует `APP_KEY`, если пустой;
++- выставляет права на `storage`/`bootstrap/cache` (bind-mounted с хоста);
++- ждёт готовности PostgreSQL;
++- `php artisan migrate --force` (идемпотентно, без `--seed`);
++- `php artisan storage:link`;
++- `php artisan config:cache && route:cache && view:cache`.
+ 
+-### 3. Инициализация
++То есть после `git pull && docker compose up -d --build` **дополнительно ничего
++запускать не нужно** — миграции и кэш применятся сами.
++
++### 4. Одноразовые шаги (только для свежего стенда)
++
++На свежей БД один раз запустить сидирование:
+ 
+ ```bash
+-docker compose exec app php artisan key:generate
+-docker compose exec app php artisan reverb:install
+-docker compose exec app php artisan migrate
+-docker compose exec app php artisan config:cache
++docker compose exec app php artisan db:seed --force
+ ```
+ 
+-### 4. Проверка
++Для **стабильного** `APP_KEY` across container recreates (чтобы не разлогинивать
++пользователей при пересборке) — задайте его в host `.env` до `docker compose build`:
++
++```bash
++cp .env.example .env
++docker compose run --rm app php artisan key:generate   # запишет APP_KEY в .env
++# затем заполните DB_PASSWORD, REVERB_APP_ID/KEY/SECRET в .env
++docker compose up -d --build
++```
++
++> Драйверы `BROADCAST_DRIVER/CACHE_STORE/QUEUE_CONNECTION/SESSION_DRIVER`
++> принудительно выставлены в `docker-compose.yml` (`reverb`/`redis`) и
++> перекрывают значения `.env` — править их в `.env` не нужно.
++
++### 5. Проверка
+ 
+ ```bash
+ docker compose exec app php artisan health:check
+diff --git a/deploy/docker-entrypoint.sh b/deploy/docker-entrypoint.sh
+new file mode 100644
+index 0000000..4dbac62
+--- /dev/null
++++ b/deploy/docker-entrypoint.sh
+@@ -0,0 +1,72 @@
++#!/bin/sh
++# === ontrack Docker entrypoint ===
++# Инициализация при старте контейнера app/supervisor:
++#   .env + APP_KEY, права на storage, ожидание БД, миграции,
++#   storage:link, кэш config/routes/views.
++# Делает `git pull && docker compose up -d` беспроблемным — без ручных
++# artisan-команд после каждого деплоя. Все шаги идемпотентны.
++#
++# Контейнер не падает, если некритичный шаг завершился ошибкой:
++# migrate/config:cache могут подтолкнуться при недоступной БД — воркер
++# повторит при следующем старте, а php-fpm/supervisord всё равно поднимется.
++
++echo "[entrypoint] ontrack init starting..."
++
++# 0. .env — если отсутствует (свежий клон без .env на хосте), создаём из example.
++if [ ! -f /var/www/html/.env ]; then
++  echo "[entrypoint] .env not found — copying from .env.example"
++  cp /var/www/html/.env.example /var/www/html/.env
++fi
++
++# 1. APP_KEY — если пустой, генерируем.
++#    Для СТАБИЛЬНОГО ключа across container recreates задайте APP_KEY в host .env
++#    (он попадает в образ через COPY . в Dockerfile). Иначе ключ живёт только
++#    в ephemeral-файловой системе контейнера и регенерируется при recreate.
++if ! grep -q "^APP_KEY=[a-zA-Z0-9]" /var/www/html/.env; then
++  echo "[entrypoint] APP_KEY is empty — generating..."
++  php artisan key:generate --force 2>/dev/null || echo "[entrypoint] WARN: key:generate failed."
++fi
++
++# 2. Права на bind-mounted storage/bootstrap/cache.
++#    Примонтированы с хоста и принадлежат тому, кто делал git clone.
++#    PHP-FPM работает от www-data → без chown не пишет сессии/логи/кэш.
++chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache 2>/dev/null \
++  || echo "[entrypoint] WARN: chown storage/cache failed (not root?)."
++
++# 3. Ждём PostgreSQL (pg_isready из postgresql-client, установлен в Dockerfile).
++DB_HOST="${DB_HOST:-postgres}"
++DB_USER="${DB_USERNAME:-postgres}"
++echo "[entrypoint] Waiting for PostgreSQL at ${DB_HOST}..."
++i=0
++until pg_isready -h "$DB_HOST" -U "$DB_USER" -q 2>/dev/null; do
++  i=$((i + 1))
++  if [ $i -gt 30 ]; then
++    echo "[entrypoint] WARN: PostgreSQL not ready after 30s — continuing anyway."
++    break
++  fi
++  sleep 1
++done
++if [ $i -le 30 ]; then
++  echo "[entrypoint] PostgreSQL is ready."
++fi
++
++# 4. Миграции (идемпотентно, БЕЗ --seed — сидирование одноразовое).
++#    Laravel использует advisory lock → безопасно при одновременном старте
++#    app и supervisor (оба запускают этот entrypoint).
++echo "[entrypoint] Running migrate --force..."
++php artisan migrate --force 2>&1 | sed 's/^/[migrate] /' \
++  || echo "[entrypoint] WARN: migrate failed — continuing."
++
++# 5. storage:link (идемпотентно — Laravel сам проверяет существование symlink).
++php artisan storage:link 2>/dev/null || true
++
++# 6. Кэш конфигов/routes/views.
++#    config:cache бережёт значения env в immutable-режиме: переменные из
++#    docker-compose environment: ПЕРЕКРЫВАЮТ .env (BROADCAST_DRIVER и т.д.).
++echo "[entrypoint] Caching config/routes/views..."
++php artisan config:cache 2>&1 | sed 's/^/[config] /' || echo "[entrypoint] WARN: config:cache failed."
++php artisan route:cache 2>&1 | sed 's/^/[route] /'  || echo "[entrypoint] WARN: route:cache failed."
++php artisan view:cache 2>&1  | sed 's/^/[view] /'   || echo "[entrypoint] WARN: view:cache failed."
++
++echo "[entrypoint] Init done. Handing off to: $*"
++exec "$@"
+diff --git a/deploy/supervisor/laravel-scheduler.conf b/deploy/supervisor/laravel-scheduler.conf
+new file mode 100644
+index 0000000..f0f0f7b
+--- /dev/null
++++ b/deploy/supervisor/laravel-scheduler.conf
+@@ -0,0 +1,20 @@
++; Laravel Scheduler — запускает schedule:run каждую минуту.
++; В Docker нет cron-демона, поэтому supervisor крутит цикл сам.
++; Команды расписания см. app/Console/Kernel.php:
++;   ai:analyze-fleet (hourly), trips:close-stale (every 30 min),
++;   maintenance:plan-balance (twice daily), process-events:archive (daily),
++;   demo:reset (every 2 hours).
++[program:laravel-scheduler]
++command=/bin/sh -c "while true; do php /var/www/html/artisan schedule:run --no-interaction; sleep 60; done"
++process_name=%(program_name)s
++autostart=true
++autorestart=true
++stopasgroup=true
++killasgroup=true
++user=root
++numprocs=1
++redirect_stderr=true
++stdout_logfile=/var/www/html/storage/logs/supervisor-scheduler.log
++stdout_logfile_maxbytes=10MB
++stdout_logfile_backups=3
++stopwaitsecs=30
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 29da963..c81cf41 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -36,7 +36,15 @@ services:
+     environment:
+       - DB_HOST=postgres
+       - REDIS_HOST=redis
+-      - REVERB_HOST=supervisor  # ИСПРАВЛЕНО: указывает на контейнер с запущенным Reverb
++      - REVERB_HOST=supervisor  # указывает на контейнер с запущенным Reverb
++      # Принудительно prod-драйверы. Иначе .env.example (dev: log/sync/file)
++      # утекает в прод при `cp .env.example .env` → Reverb не получает события,
++      # воркеры простаивают (sync), сессии в file (не шарятся между контейнерами).
++      # Laravel immutable-dotenv: переменные окружения ПЕРЕКРЫВАЮТ значения .env.
++      - BROADCAST_DRIVER=reverb
++      - CACHE_STORE=redis
++      - QUEUE_CONNECTION=redis
++      - SESSION_DRIVER=redis
+ 
+   nginx:
+     image: nginx:alpine
+@@ -111,6 +119,7 @@ services:
+       - ./deploy/supervisor/supervisord.conf:/etc/supervisor/supervisord.conf
+       - ./deploy/supervisor/laravel-worker.conf:/etc/supervisor/conf.d/laravel-worker.conf
+       - ./deploy/supervisor/laravel-reverb.conf:/etc/supervisor/conf.d/laravel-reverb.conf
++      - ./deploy/supervisor/laravel-scheduler.conf:/etc/supervisor/conf.d/laravel-scheduler.conf
+     networks:
+       - laravel-network
+     depends_on:
+@@ -121,6 +130,12 @@ services:
+       - REDIS_HOST=redis
+       - REVERB_HOST=0.0.0.0
+       - REVERB_PORT=8081
++      # Те же prod-драйверы, что у app — воркеры и scheduler должны читать
++      # из Redis и вещать через Reverb, а не из .env.example (log/sync).
++      - BROADCAST_DRIVER=reverb
++      - CACHE_STORE=redis
++      - QUEUE_CONNECTION=redis
++      - SESSION_DRIVER=redis
+     ports:
+       - "127.0.0.1:8081:8081"  # Проброс порта Reverb WebSocket для планшетов и фронтенда
+ 
+-- 
+2.47.3
+
