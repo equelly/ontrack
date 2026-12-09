@@ -98,7 +98,7 @@ class TruckStatus
             'free'              => ['to_miner', 'maintenance', 'fueling', 'service'],
             'completed'         => ['to_miner', 'free'],
             'to_miner'          => ['loading', 'delayed', 'breakdown'],
-            'loading'           => ['transporting', 'waiting_loading', 'breakdown'],
+            'loading'           => ['transporting', 'waiting_loading', 'delayed', 'breakdown'],
             'transporting'      => ['unloading', 'delayed', 'breakdown'],
             'unloading'         => ['completed', 'waiting_unloading', 'breakdown'],
             'waiting_loading'   => ['loading', 'breakdown'],

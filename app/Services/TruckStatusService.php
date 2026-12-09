@@ -198,7 +198,7 @@ class TruckStatusService
             'free'              => ['to_miner', 'maintenance', 'fueling', 'service'],
             'completed'         => ['to_miner', 'free'], // Получить маршрут или в отстой
             'to_miner'          => ['loading', 'waiting_loading', 'delayed', 'breakdown'],
-            'loading'           => ['transporting', 'waiting_loading', 'waiting_unloading', 'breakdown'],
+            'loading'           => ['transporting', 'waiting_loading', 'waiting_unloading', 'delayed', 'breakdown'],
             'transporting'      => ['unloading', 'delayed', 'breakdown'],
             'unloading'         => ['completed', 'waiting_unloading', 'breakdown'],
             'waiting_loading'   => ['loading', 'breakdown'],

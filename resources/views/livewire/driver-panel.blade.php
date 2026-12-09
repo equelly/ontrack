@@ -1,11 +1,11 @@
 <div class="min-h-screen flex flex-col bg-slate-50" x-data="{ tab: 'route' }">
-<!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ГРУЗОВИКА (Адаптивная) -->
+    <!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ГРУЗОВИКА (Адаптивная) -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
-        <div class="px-4 py-3 flex items-center justify-between">
-            <h1 class="text-lg font-bold uppercase tracking-wider">Панель водителя</h1> 
+        <div class="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
+            <h1 class="text-lg font-bold uppercase tracking-wider whitespace-nowrap">Панель водителя</h1> 
             
             <!-- ПРАВЫЙ БЛОК: Обновить, Пользователь, Выход -->
-            <div class="ml-auto flex items-center gap-4">
+            <div class="w-full lg:w-auto lg:ml-auto flex flex-wrap items-center justify-between lg:justify-end gap-2 sm:gap-4">
                 {{-- AI Алерты водителя: только «Аномалии рейса» (truck_anomaly) по своим
                     самосвалам. Кнопка всегда в DOM (зарезервированное место) — цвет/точка
                     условно, чтобы при появлении/исчезновении алертов соседние элементы
@@ -13,7 +13,7 @@
                 @php $newAlertsCount = $this->new_alerts_count; @endphp
                 <div x-data="{ showAlerts: false }" class="relative">
                     <button @click="showAlerts = !showAlerts"
-                            class="relative flex items-center gap-1.5 px-3 py-1.5 {{ $newAlertsCount > 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600' }} text-white rounded-md text-xs font-semibold uppercase transition">
+                            class="relative flex items-center gap-1.5 px-3 py-2 {{ $newAlertsCount > 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600' }} text-white rounded-md text-xs font-semibold uppercase transition">
                         <i class="fas fa-bell"></i>
                         <span class="min-w-[1ch] text-center inline-flex justify-center tabular-nums">{{ $newAlertsCount }}</span>
                         @if($newAlertsCount > 0)
@@ -23,8 +23,8 @@
 
                     {{-- Выпадающий список алертов водителя (без фильтров — только свои аномалии рейса) --}}
                     <div x-show="showAlerts" x-cloak x-transition
-                         @click.outside="showAlerts = false"
-                         class="absolute right-0 top-full mt-1 min-w-[320px] max-w-[480px] w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[85vh] overflow-y-auto">
+                        @click.outside="showAlerts = false"
+                        class="absolute left-0 lg:left-auto lg:right-0 top-full mt-1 min-w-[290px] sm:min-w-[320px] max-w-[480px] w-[calc(100vw-2rem)] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[85vh] overflow-y-auto">
 
                         <div class="sticky top-0 bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center rounded-t-xl z-20">
                             <div class="flex items-center gap-2">
@@ -63,46 +63,54 @@
                     </div>
                 </div>
 
-                <select wire:model.live="selectedTruckId" class="bg-slate-800 border-slate-700 text-white focus:border-emerald-500 focus:ring-emerald-500 rounded-md shadow-sm py-2 pl-3 pr-8 text-sm flex-1 min-w-0">
-                    <option value="">-- Выберите грузовик --</option>
-                    @foreach($trucks as $t)
-                        <option value="{{ $t['id'] }}" {{ $t['id'] == $selectedTruckId ? 'selected' : '' }}>
-                            {{ $t['number'] }}
-                            @if($t['is_mine'] && $t['is_breakdown'])
-                                (на ремонте)
-                            @elseif(!$t['is_free'] && !$t['is_mine'])
-                                ({{ $t['driver_name'] ?? 'занят' }})
-                            @endif
-                        </option>
-                    @endforeach
-                </select>
-                <button wire:click="selectTruck" wire:target="selectTruck" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
-                    <span wire:target="selectTruck" wire:loading.class="invisible">Выбрать</span>
-                    <div wire:target="selectTruck" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                    </div>
-                </button>
-                <!-- Информация о пользователе (скрывается на малых экранах) -->
-                <div class="text-right text-sm hidden md:block">
-                    <p class="text-gray-400">{{ Auth::user()->name }}</p>
-                    @php $currentShift = app(\App\Services\ShiftService::class)->getCurrentShift(); @endphp
-                    @if(is_array($currentShift))
-                        <p class="font-bold text-white">Смена {{ $currentShift['shift_id'] }} ({{ $currentShift['shift_type'] === 'day' ? 'День' : 'Ночь' }})</p>
-                    @else
-                        <p class="font-bold text-red-400">Смена не определена</p>
-                    @endif
+                <!-- Селект и Кнопка (группируем, чтобы не разрывались) -->
+                <div class="flex items-center gap-2 w-full sm:w-auto sm:flex-1 lg:flex-initial min-w-[240px] order-3 sm:order-none">
+                    <select wire:model.live="selectedTruckId" class="bg-slate-800 border-slate-700 text-white focus:border-emerald-500 focus:ring-emerald-500 rounded-md shadow-sm py-2 pl-3 pr-8 text-sm flex-1 min-w-0">
+                        <option value="">-- Выберите грузовик --</option>
+                        @foreach($trucks as $t)
+                            <option value="{{ $t['id'] }}" {{ $t['id'] == $selectedTruckId ? 'selected' : '' }}>
+                                {{ $t['number'] }}
+                                @if($t['is_mine'] && $t['is_breakdown'])
+                                    (на ремонте)
+                                @elseif(!$t['is_free'] && !$t['is_mine'])
+                                    ({{ $t['driver_name'] ?? 'занят' }})
+                                @endif
+                            </option>
+                        @endforeach
+                    </select>
+                    
+                    <button wire:click="selectTruck" wire:target="selectTruck" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
+                        <span wire:target="selectTruck" wire:loading.class="invisible">Выбрать</span>
+                        <div wire:target="selectTruck" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
+                    </button>
                 </div>
 
-                <!-- Кнопка выхода -->
-                <form action="{{ route('logout') }}" method="POST">
-                    @csrf
-                    <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition">
-                        Выйти
-                    </button>
-                </form>
+                <!-- Информация о пользователе и кнопка Выход -->
+                <div class="flex items-center gap-4 ml-auto sm:ml-0">
+                    <!-- Информация о пользователе (скрывается на малых экранах) -->
+                    <div class="text-right text-sm hidden md:block whitespace-nowrap">
+                        <p class="text-gray-400">{{ Auth::user()->name }}</p>
+                        @php $currentShift = app(\App\Services\ShiftService::class)->getCurrentShift(); @endphp
+                        @if(is_array($currentShift))
+                            <p class="font-bold text-white">Смена {{ $currentShift['shift_id'] }} ({{ $currentShift['shift_type'] === 'day' ? 'День' : 'Ночь' }})</p>
+                        @else
+                            <p class="font-bold text-red-400">Смена не определена</p>
+                        @endif
+                    </div>
+
+                    <!-- Кнопка выхода -->
+                    <form action="{{ route('logout') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition whitespace-nowrap">
+                            Выйти
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </header>
@@ -793,8 +801,8 @@
 
     <!-- Модальные окна (Tailwind + JS overlay) -->
     @if($showZoneModal)
-    <div wire:key="zone-modal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4" style="display: flex;">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg">
+    <div wire:key="zone-modal" class="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center bg-black/70 p-4 overflow-y-auto" style="display: flex;">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto my-4">
             <div class="p-4 border-b flex justify-between items-center">
                 <h5 class="font-bold text-gray-800 uppercase text-sm sm:text-base">Выбор зоны разгрузки</h5>
                 <button wire:click="closeZoneModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
@@ -814,8 +822,8 @@
     @endif
 
     @if($showDelayModal)
-    <div wire:key="delay-modal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4" style="display: flex;">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg">
+    <div wire:key="delay-modal" class="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center bg-black/70 p-4 overflow-y-auto" style="display: flex;">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto my-4">
             <div class="p-4 border-b flex justify-between items-center">
                 <h5 class="font-bold text-gray-800 uppercase text-sm sm:text-base">Задержка</h5>
                 <button wire:click="closeDelayModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
@@ -823,13 +831,30 @@
             <div class="p-4">
                 <div class="mb-4">
                     <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Причина</label>
+                    @php
+                        // Опции задержки фильтруются по текущему статусу самосвала:
+                        //  • to_miner (движение к забою за погрузкой) — «Очередь на выгрузку» неактуальна
+                        //  • transporting (перевозка груза к выгрузке) — «Ожидание погрузки» неактуально
+                        $delayOptions = [
+                            'traffic'           => 'Пробки',
+                            'road_works'        => 'Дорожные работы',
+                            'waiting_loading'   => 'Ожидание погрузки',
+                            'waiting_unloading' => 'Очередь на выгрузку',
+                            'weather'           => 'Погодные условия',
+                            'other'             => 'Другое',
+                        ];
+                        $curStatus  = $truck->status;
+                        $statusVal  = $curStatus instanceof \App\Enums\Truck\TruckStatus ? $curStatus->value : $curStatus;
+                        if ($statusVal === 'to_miner') {
+                            unset($delayOptions['waiting_unloading']);
+                        } elseif ($statusVal === 'transporting') {
+                            unset($delayOptions['waiting_loading']);
+                        }
+                    @endphp
                     <select wire:model="delayReason" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
-                        <option value="traffic">Пробки</option>
-                        <option value="road_works">Дорожные работы</option>
-                        <option value="waiting_loading">Ожидание погрузки</option>
-                        <option value="waiting_unloading">Очередь на выгрузку</option>
-                        <option value="weather">Погодные условия</option>
-                        <option value="other">Другое</option>
+                        @foreach($delayOptions as $delayValue => $delayLabel)
+                            <option value="{{ $delayValue }}">{{ $delayLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="mb-4">

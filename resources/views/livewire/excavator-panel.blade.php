@@ -2,53 +2,65 @@
      <div wire:loading.delay class="fixed top-0 left-0 right-0 z-[99999] h-1 bg-blue-600 animate-pulse"></div>
     <!-- ТЕМНАЯ ШАПКА С ВЫБОРОМ ЭКСКАВАТОРА -->
     <header class="bg-slate-900 text-white shadow-lg mb-4 rounded-xl">
-        <div class="px-4 py-3 flex items-center justify-between">
-            <h1 class="text-lg font-bold uppercase tracking-wider">Панель экскаваторщика</h1> 
-            <!-- ПРАВЫЙ БЛОК: Обновить, Пользователь, Выход -->
-            <div class="ml-auto flex items-center gap-4">
-                <div class="flex items-center gap-2 w-full">
+        <div class="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
+            <h1 class="text-lg font-bold uppercase tracking-wider whitespace-nowrap">Панель экскаваторщика</h1> 
+
+            <!-- ПРАВЫЙ БЛОК: Выбор экскаватора, Пользователь, Выход -->
+            <div class="w-full lg:w-auto lg:ml-auto flex flex-wrap items-center justify-between lg:justify-end gap-2 sm:gap-4">
+                
+                <!-- Селект и Кнопка -->
+                <div class="flex items-center gap-2 w-full sm:w-auto sm:flex-1 lg:flex-initial min-w-[240px]">
                     <select wire:model.live="selectedMinerId" class="bg-slate-800 border-slate-700 text-white focus:border-emerald-500 focus:ring-emerald-500 rounded-md shadow-sm py-2 pl-3 pr-8 text-sm flex-1 min-w-0">
                         <option value="">-- Выберите экскаватор --</option>
                         @foreach($miners as $m)
                             <option value="{{ $m->id }}">{{ $m->name_miner }}</option>
                         @endforeach
                     </select>
-                <button wire:click="selectMiner" wire:target="selectMiner" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
-                    <span wire:target="selectMiner" wire:loading.class="invisible">Выбрать</span>
-                    <div wire:target="selectMiner" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                    </div>
-                </button>
-                <!-- Информация о пользователе (скрывается на малых экранах) -->
-                <div class="text-right text-sm hidden md:block">
-                    <p class="text-gray-400">{{ Auth::user()->name }}</p>
-                    @php $currentShift = app(\App\Services\ShiftService::class)->getCurrentShift(); @endphp
-                    @if(is_array($currentShift))
-                        <p class="font-bold text-white">Смена {{ $currentShift['shift_id'] }} ({{ $currentShift['shift_type'] === 'day' ? 'День' : 'Ночь' }})</p>
-                    @else
-                        <p class="font-bold text-red-400">Смена не определена</p>
-                    @endif
+
+                    <button wire:click="selectMiner" wire:target="selectMiner" wire:loading.attr="disabled" class="relative inline-flex items-center justify-center px-4 py-2 bg-emerald-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-emerald-700 active:bg-emerald-900 transition ease-in-out duration-150 whitespace-nowrap min-w-[110px]">
+                        <span wire:target="selectMiner" wire:loading.class="invisible">Выбрать</span>
+                        <div wire:target="selectMiner" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                            <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
+                    </button>
                 </div>
 
-                <!-- Кнопка выхода -->
-                <form action="{{ route('logout') }}" method="POST">
-                    @csrf
-                    <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition">
-                        Выйти
-                    </button>
-                </form>
+                <!-- Информация о пользователе и кнопка Выход -->
+                <div class="flex items-center gap-4 ml-auto sm:ml-0">
+                    <div class="text-right text-sm hidden md:block whitespace-nowrap">
+                        <p class="text-gray-400">{{ Auth::user()->name }}</p>
+                        @php $currentShift = app(\App\Services\ShiftService::class)->getCurrentShift(); @endphp
+                        @if(is_array($currentShift))
+                            <p class="font-bold text-white">Смена {{ $currentShift['shift_id'] }} ({{ $currentShift['shift_type'] === 'day' ? 'День' : 'Ночь' }})</p>
+                        @else
+                            <p class="font-bold text-red-400">Смена не определена</p>
+                        @endif
+                    </div>
+
+                    <!-- Кнопка выхода -->
+                    <form action="{{ route('logout') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition whitespace-nowrap">
+                            Выйти
+                        </button>
+                    </form>
+                </div>
+
             </div>
         </div>
     </header>
+
 
     @if($miner)
     <!-- Навигация (Tabs) -->
     <nav class="bg-white border-b shadow-sm sticky top-0 z-10">
         <div class="max-w-7xl mx-auto px-2 sm:px-4 flex overflow-x-auto gap-1 sm:gap-2 py-2 justify-around sm:justify-start">
-            <button @click="tab='face'" :class="tab === 'face' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'" class="px-3 sm:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5">
+            <button @click="tab='face'" 
+                    :class="tab === 'face' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'text-gray-600 border-gray-300 hover:bg-gray-100'" 
+                    class="px-3 sm:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5 border">
                 <span></span> <span class="hidden sm:inline">Забой</span>
             </button>
             <button @click="tab='stats'" :class="tab === 'stats' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'" class="px-3 sm:px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all flex items-center gap-1.5">
@@ -544,7 +556,7 @@
         x-data="{ open: @entangle('showCreateOrderModal') }"
         x-show="open" x-cloak x-transition.opacity
         style="display: none;"
-        class="fixed inset-0 z-[99999] flex items-center justify-center p-4"
+        class="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-4 overflow-y-auto"
         x-on:keydown.escape.window="open = false"
     >
         <div x-show="open" x-transition.opacity class="absolute inset-0 bg-black/60 backdrop-blur-sm" x-on:click="open = false"></div>
@@ -615,7 +627,7 @@
         x-data="{ open: @entangle('showOrderDetailsModal') }"
         x-show="open" x-cloak x-transition.opacity
         style="display: none;"
-        class="fixed inset-0 z-[99999] flex items-center justify-center p-4"
+        class="fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-4 overflow-y-auto"
         x-on:keydown.escape.window="open = false"
     >
         <div x-show="open" x-transition.opacity class="absolute inset-0 bg-black/60 backdrop-blur-sm" x-on:click="open = false"></div>

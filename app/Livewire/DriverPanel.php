@@ -1041,6 +1041,11 @@ class DriverPanel extends Component
 
     public function openDelayModal(): void
     {
+        // Сбрасываем причину на всегда-доступную (traffic присутствует при любом
+        // статусе). Иначе после фильтрации опций по статусу в селекте мог остаться
+        // скрытый, но формально выбранный вариант (например, waiting_unloading,
+        // выбранный ранее в to_miner) — и confirmDelay ушёл бы с ним.
+        $this->delayReason = 'traffic';
         $this->showDelayModal = true;
     }
 
