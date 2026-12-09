@@ -128,7 +128,7 @@ services:
     environment:
       - DB_HOST=postgres
       - REDIS_HOST=redis
-      - REVERB_HOST=0.0.0.0
+      - REVERB_HOST=supervisor
       - REVERB_PORT=8081
       # Те же prod-драйверы, что у app — воркеры и scheduler должны читать
       # из Redis и вещать через Reverb, а не из .env.example (log/sync).
