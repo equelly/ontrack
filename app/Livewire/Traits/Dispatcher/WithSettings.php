@@ -116,6 +116,88 @@ trait WithSettings
         ]);
     }
 
+    // ==========================================
+    // УСРЕДНЕНИЕ ГРУЗОПОТОКОВ ПО КАЧЕСТВУ (K_q)
+    // ==========================================
+
+    /**
+     * Загрузить регуляторы качества в панель (mount + после сохранения).
+     */
+    public function loadQualityAveragingSettings(): void
+    {
+        $this->qualityAveragingEnabled = SystemSetting::isQualityAveragingEnabled();
+        $this->kqDeadzoneFraction = SystemSetting::getKqDeadzoneFraction();
+    }
+
+    /**
+     * Тумблер «усреднение грузопотоков по качеству» — вкл/выкл K_q в весе WRR.
+     *
+     * Выключено → система распределяет только по расстоянию/свободному объёму
+     * (контрольный режим «без усреднения»); включено → вес маршрута
+     * корректируется качеством породы (зелёные бейджи weight_source=system).
+     */
+    public function toggleQualityAveraging(): void
+    {
+        $was = SystemSetting::isQualityAveragingEnabled();
+        SystemSetting::setQualityAveragingEnabled(!$was);
+        $this->loadQualityAveragingSettings();
+
+        // Хронометраж: диспетчер переключил режим распределения.
+        EventLogger::log(
+            entityType: 'reference',
+            entityId: null,
+            action: 'quality_averaging_toggled',
+            oldValue: $was ? 'вкл' : 'выкл',
+            newValue: !$was ? 'вкл' : 'выкл',
+            entityLabel: 'Усреднение грузопотоков по качеству',
+        );
+
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'message' => !$was
+                ? 'Усреднение по качеству включено: вес маршрута корректируется по балансу Fe/S зоны'
+                : 'Усреднение по качеству выключено: распределение только по расстоянию и объёму',
+        ]);
+    }
+
+    /**
+     * Сохранить буферную величину K_q (мёртвую зону) — кнопкой из UI.
+     *
+     * Пустое поле = «по метрикам»: каждая метрика берёт свой dead_zone_pct
+     * (настройка «Породы и качество» в админке). Число 0–1 — глобальный
+     * буфер: пока накопленное качество зоны в пределах буфера от цели,
+     * вес маршрута не корректируется (K_q = 1).
+     */
+    public function saveKqDeadzone(): void
+    {
+        if ($this->kqDeadzoneFraction !== null
+            && ($this->kqDeadzoneFraction < 0 || $this->kqDeadzoneFraction > 1)) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Буфер K_q: доля от 0 до 1 (например, 0.30 = 30% коридора)']);
+            return;
+        }
+
+        $old = SystemSetting::getKqDeadzoneFraction();
+        SystemSetting::setKqDeadzoneFraction($this->kqDeadzoneFraction);
+        $this->loadQualityAveragingSettings();
+
+        // Хронометраж: диспетчер изменил буфер мёртвой зоны K_q.
+        EventLogger::log(
+            entityType: 'reference',
+            entityId: null,
+            action: 'kq_deadzone_updated',
+            oldValue: $old === null ? 'по метрикам' : sprintf('%.2f', $old),
+            newValue: $this->kqDeadzoneFraction === null ? 'по метрикам' : sprintf('%.2f', $this->kqDeadzoneFraction),
+            entityLabel: 'Буфер усреднения по качеству',
+        );
+
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'message' => $this->kqDeadzoneFraction === null
+                ? 'Буфер K_q: по метрикам (per-metric из справочника качества)'
+                : sprintf('Буфер K_q установлен: %.0f%% коридора', $this->kqDeadzoneFraction * 100),
+        ]);
+    }
+
     /**
      * Сохранить порог зоны
      */

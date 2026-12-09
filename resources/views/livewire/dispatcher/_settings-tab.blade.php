@@ -108,6 +108,59 @@
                 </div>
             </div>
 
+            <!-- Усреднение грузопотоков по качеству (K_q) -->
+            <div class="bg-white rounded-xl border shadow-sm p-6">
+                <h3 class="font-bold text-gray-800 uppercase text-sm mb-4 flex items-center gap-2"><i class="fas fa-balance-scale text-violet-500"></i> Усреднение грузопотоков по качеству</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-xs uppercase text-gray-500 mb-2">Режим усреднения (K_q)</label>
+                        <div class="flex items-center gap-3">
+                            <button wire:click="toggleQualityAveraging" wire:target="toggleQualityAveraging" wire:loading.attr="disabled"
+                                    class="relative inline-flex items-center justify-center px-4 py-2 rounded-md uppercase text-sm font-bold transition min-w-[130px] {{ $qualityAveragingEnabled ? 'bg-violet-600 text-white hover:bg-violet-700' : 'bg-gray-200 text-gray-600 hover:bg-gray-300' }}">
+                                <span wire:target="toggleQualityAveraging" wire:loading.class="invisible">
+                                    <i class="fas {{ $qualityAveragingEnabled ? 'fa-toggle-on' : 'fa-toggle-off' }} mr-1"></i>
+                                    {{ $qualityAveragingEnabled ? 'Включено' : 'Выключено' }}
+                                </span>
+                                <div wire:target="toggleQualityAveraging" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
+                            </button>
+                        </div>
+                        <small class="text-gray-400 block mt-2">
+                            Включено — система корректирует вес маршрута под баланс качества зоны (зелёный бейдж веса). Выключено — распределение только по расстоянию и свободному объёму зон.
+                        </small>
+                    </div>
+                    <div>
+                        <label class="block text-xs uppercase text-gray-500 mb-2">Буферная величина K_q (доля коридора)</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" min="0" max="1" step="0.05" placeholder="по метрикам"
+                                   wire:model="kqDeadzoneFraction"
+                                   class="flex-1 border-gray-300 rounded-md shadow-sm py-2 px-3 text-violet-700 font-bold">
+                            <span class="text-xs text-gray-500">0–1</span>
+                        </div>
+                        <small class="text-gray-400 block mt-2">
+                            Отклонение качества зоны от цели внутри буфера не меняет вес (K_q = 1) — запас на шум опробования.
+                            Пример: 0.30 = 30% полуширины коридора. Пусто — по метрикам из справочника «Породы и качество».
+                        </small>
+                        <div class="mt-3 flex justify-end">
+                            <button wire:click="saveKqDeadzone" wire:target="saveKqDeadzone" wire:loading.attr="disabled"
+                                    class="relative whitespace-nowrap px-4 py-2 bg-violet-600 text-white rounded-md uppercase text-sm hover:bg-violet-700 min-w-[110px] inline-flex items-center justify-center">
+                                <span wire:target="saveKqDeadzone" wire:loading.class="invisible">Сохранить буфер</span>
+                                <div wire:target="saveKqDeadzone" wire:loading class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                                    <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Сервисные посты -->
             <div class="bg-white rounded-xl border shadow-sm p-6">
                 <h3 class="font-bold text-gray-800 uppercase text-sm mb-4 flex items-center gap-2"><i class="fas fa-tools text-amber-500"></i> Сервисные посты</h3>

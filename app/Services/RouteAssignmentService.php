@@ -482,6 +482,15 @@ class RouteAssignmentService
      * или у забоя нет quality_params — тоже 1. Любая ошибка — fallback на базовый
      * вес, чтобы качество никогда не ломало маршрутизацию.
      *
+     * Глобальный регулятор диспетчера (SystemSetting):
+     *   quality_averaging_enabled=false → усреднение грузопотоков по качеству
+     *   выключено ЦЕЛИКОМ: K_q не считается, возвращается базовый вес. Это
+     *   главный выключатель поверх per-rock флагов — для контрольных прогонов
+     *   «без усреднения» и для ручного режима диспетчера.
+     *   kq_deadzone_fraction — глобальный буфер (мёртвая зона): передаётся в
+     *   computeKq() и перекрывает per-metric dead_zone_pct, пока зона в буфере —
+     *   вес не дёргается.
+     *
      * ВАЖНО: опорным служит base_weight (100 или значение диспетчера), а НЕ
      * текущий weight — последний хранит системную корректировку предыдущего
      * цикла, и умножение поправки на саму себя накапливало бы сдвиг.
@@ -499,6 +508,12 @@ class RouteAssignmentService
 
         $baseWeight = $order->base_weight ?? ($route['weight'] ?? ($order->weight ?? 100));
         $baseWeight = max(1, (float) $baseWeight);
+
+        // Регулятор диспетчера №1: усреднение выключено — K_q не считается.
+        // Вызов до try — чтобы выключение не зависело от состояния БД метрик.
+        if (!SystemSetting::isQualityAveragingEnabled()) {
+            return $baseWeight;
+        }
 
         try {
             // rock_id рейса — определяет набор показателей (per-rock).
@@ -521,11 +536,15 @@ class RouteAssignmentService
             // а не плоско из miners.quality_params (кэша текущей породы).
             $minerParams = $miner->getQualityParamsForRock((int) $rockId);
 
+            // Регулятор диспетчера №2: глобальный буфер (мёртвая зона) —
+            // доля коридора, внутри которой вес не корректируется.
+            // null → per-metric dead_zone_pct (настройка метрик в админке).
             $kq = $this->qualityCalculator()->computeKq(
                 is_array($minerParams) ? $minerParams : null,
                 $zone->target_quality ? (array) $zone->target_quality : null,
                 $zone->current_accumulated ? (array) $zone->current_accumulated : null,
-                (int) $rockId
+                (int) $rockId,
+                SystemSetting::getKqDeadzoneFraction()
             );
 
             return max(1, $baseWeight * $kq);

@@ -424,6 +424,67 @@ class SystemSetting extends Model
     }
 
     // ==========================================
+    // УСРЕДНЕНИЕ ГРУЗОПОТОКОВ ПО КАЧЕСТВУ (K_q)
+    // ==========================================
+
+    /**
+     * Глобальный тумблер усреднения грузопотоков по качеству (K_q в WRR).
+     *
+     * false → RouteAssignmentService::effectiveWeight() сразу возвращает
+     * базовый вес: K_q не считается, маршрутизация «как сегодня» — только
+     * WRR по расстоянию/свободному объёму. Породы/метрики/зоны не трогаются,
+     * усреднение A_c в зонах при разгрузках продолжается (данные для
+     * отчётов копятся) — отключается только влияние качества на ВЕС.
+     *
+     * Это регулятор диспетчера «включить/выключить усреднение грузопотоков
+     * по качеству» — общий выключатель поверх per-rock rocks.quality_controlled:
+     * даже контролируемая порода не получает поправку K_q.
+     */
+    public static function isQualityAveragingEnabled(): bool
+    {
+        return (bool) filter_var(static::get('quality_averaging_enabled', true), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public static function setQualityAveragingEnabled(bool $enabled): void
+    {
+        static::set('quality_averaging_enabled', $enabled ? 'true' : 'false',
+            'Усреднение грузопотоков по качеству (K_q в весе WRR) включено');
+    }
+
+    /**
+     * Буферная величина K_q — мёртвая зона как ДОЛЯ коридора (0–1).
+     *
+     * Отклонение |A_c − T_c| внутри буфера не меняет вес (K_q = 1):
+     * пока накопленное качество зоны в пределах buffer × corridor от цели,
+     * система не перетягивает грузопотоки — запас на шум опробования.
+     * 0.30 = 30% полуширины коридора (среднее по умолчанию).
+     *
+     * Перекрывает per-rock метрики: если задано и > 0 — используется
+     * ЭТА доля для ВСЕХ показателей (глобальный буфер диспетчера);
+     * null/'' → per-metric dead_zone_pct со fallback DEADZONE_FRACTION.
+     */
+    public static function getKqDeadzoneFraction(): ?float
+    {
+        $raw = static::get('kq_deadzone_fraction', null);
+        if ($raw === null || $raw === '' || !is_numeric($raw)) {
+            return null; // per-metric настройки метрик
+        }
+        return max(0.0, min(1.0, (float) $raw));
+    }
+
+    public static function setKqDeadzoneFraction(?float $fraction): void
+    {
+        if ($fraction === null) {
+            static::set('kq_deadzone_fraction', '', 'Буфер K_q — доля коридора мёртвой зоны (пусто = по метрикам)');
+            return;
+        }
+        // Разумные пределы: 0–1 (0 = реагировать на любое отклонение)
+        $fraction = max(0.0, min(1.0, $fraction));
+        static::set('kq_deadzone_fraction', (string) $fraction,
+            'Буфер K_q — доля коридора мёртвой зоны (пусто = по метрикам)');
+    }
+
+    // ==========================================
     // ПЛОТНОСТЬ ПОРОДЫ ПО УМОЛЧАНИЮ
     // ==========================================
     //

@@ -125,13 +125,18 @@ class QualityCalculator
      * @param array|null $zoneTarget  zones.target_quality (T_c)
      * @param array|null $zoneCurrent zones.current_accumulated (A_c)
      * @param int|null   $rockId      id породы рейса — определяет набор метрик (per-rock)
+     * @param float|null $deadzoneFractionOverride  глобальный буфер диспетчера:
+     *        доля коридора (0–1), внутри которой K_q не меняется. Не null →
+     *        перекрывает per-metric dead_zone_pct; null → по метрикам
+     *        (fallback DEADZONE_FRACTION).
      * @return float K_q в [KQ_MIN, KQ_MAX]
      */
     public function computeKq(
         ?array $minerParams,
         ?array $zoneTarget,
         ?array $zoneCurrent,
-        ?int $rockId = null
+        ?int $rockId = null,
+        ?float $deadzoneFractionOverride = null
     ): float {
         if ($rockId === null || empty($zoneTarget) || empty($minerParams)) {
             return 1.0;
@@ -163,8 +168,11 @@ class QualityCalculator
             $currentValue = $zoneCurrent[$key]['value'] ?? $target;  // если данных ещё нет — нейтрально
             $corridor = $this->extractCorridor($spec, $key, $rockId);
 
-            // Per-metric мёртвая зона как доля коридора (fallback DEADZONE_FRACTION)
-            $deadzoneFraction = (float) ($metric?->dead_zone_pct ?? self::DEADZONE_FRACTION);
+            // Per-metric мёртвая зона как доля коридора (fallback DEADZONE_FRACTION).
+            // Глобальный буфер диспетчера (не null) перекрывает per-metric значения.
+            $deadzoneFraction = $deadzoneFractionOverride !== null
+                ? $deadzoneFractionOverride
+                : (float) ($metric?->dead_zone_pct ?? self::DEADZONE_FRACTION);
 
             $err = $target - (float) $currentValue;
             if (abs($err) < $deadzoneFraction * $corridor) {

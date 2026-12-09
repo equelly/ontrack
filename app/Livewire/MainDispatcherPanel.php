@@ -120,6 +120,9 @@ class MainDispatcherPanel extends Component
     public int $to2IntervalHours = 500;
     public float $emptyRunCoefficient = 0.5;
     public float $avgDistanceThreshold = 5.0;
+    // Усреднение грузопотоков по качеству (K_q) — регуляторы диспетчера.
+    public bool $qualityAveragingEnabled = true;
+    public ?float $kqDeadzoneFraction = null; // null = по метрикам (per-metric dead_zone_pct)
 
     /** Модалка «Отчёт по смене». */
     public bool $showShiftReportModal = false;
@@ -168,6 +171,8 @@ class MainDispatcherPanel extends Component
         $this->loadServicePostSettings();
         // zoneSharingThreshold убран — больше не используется (переход на зонный перебор)
         $this->avgDistanceThreshold = SystemSetting::getAvgDistanceThreshold();
+        // Качество: тумблер + буфер читаются при mount (вкладка «Настройки»).
+        $this->loadQualityAveragingSettings();
     }
 
     /**
