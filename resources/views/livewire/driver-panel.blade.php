@@ -1045,6 +1045,12 @@
             window.Echo.private(`truck.${truckId}`)
                 .listen('.loading.completed', (eventData) => {
                     Livewire.dispatch('loading-completed', { data: { ...eventData, truck_id: truckId } });
+                })
+                .listen('.truck-updated', (eventData) => {
+                    // Любая смена статуса самосвала (штатная или принудительная
+                    // диспетчером) — перечитываем самосвал из БД, чтобы панель
+                    // водителя отобразила актуальный статус/таймер/паузы.
+                    Livewire.dispatch('truck-status-changed', { data: { ...eventData, truck_id: truckId } });
                 });
             echoChannels.push(`truck.${truckId}`);
         }

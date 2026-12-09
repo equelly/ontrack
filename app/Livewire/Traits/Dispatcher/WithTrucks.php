@@ -268,8 +268,14 @@ trait WithTrucks
                 // «В отстой» из работающего статуса: onFree рейс не закрывает —
                 // закрываем сами, по образцу отмены в resolveBreakdown
                 // (паузы закрыты, объём не начисляется, заявка освобождена)
+                $capturedMinerId = null;
                 if ($target === 'free') {
                     $activeTrip = $truck->trips()->whereNull('completed_at')->latest('id')->first();
+                    // Захватываем miner_id ДО отмены рейса: ниже completed_at
+                    // закроет рейс, и notifyDispatcher внутри changeStatus не найдёт
+                    // активный trip → экскаваторщик не получит обновление. Передадим
+                    // захваченный id явно через context (см. changeStatus).
+                    $capturedMinerId = $activeTrip?->miner_id;
                     if ($activeTrip) {
                         foreach ($activeTrip->pauses()->whereNull('ended_at')->get() as $pause) {
                             $pause->end();
@@ -292,6 +298,11 @@ trait WithTrucks
                     // Время клика из офлайн-очереди (ISO): пауза начнётся с него,
                     // а не с момента replay после восстановления связи
                     'client_action_at' => $clientActionAt,
+                    // При →free рейс отменён выше → getActiveTrip вернёт null.
+                    // Явный miner_id нужен, чтобы экскаваторщик получил .truck-updated
+                    // и убрал самосвал из очереди. Для прочих статусов null →
+                    // notifyDispatcher возьмёт miner_id из активного рейса сам.
+                    'miner_id' => $capturedMinerId ?? null,
                 ]);
             }
         } catch (\Throwable $e) {

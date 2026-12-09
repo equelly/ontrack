@@ -59,7 +59,7 @@ trait WithDemoControl
             return;
         }
 
-        $php     = PHP_BINARY;
+        $php     = $this->resolvePhpBinary();
         $artisan = base_path('artisan');
         $log     = storage_path('logs/demo-run-shift.log');
         $pidFile = storage_path('app/demo-run-shift.pid');
@@ -86,6 +86,29 @@ trait WithDemoControl
             $this->dispatch('notify', [
                 'type' => 'error',
                 'message' => 'Не удалось запустить прогон: ' . $e->getMessage(),
+            ]);
+            return;
+        }
+
+        // Постзапуск: Process::start() поднимает shell, но НЕ проверяет, что
+        // внутренняя команда ожила. Под php-fpm с неверным PHP_BINARY (PHP_BINARY
+        // = php-fpm) bash-цепочка умирала мгновенно, ошибка уходила в лог, а start()
+        // не бросал → UI рапортовал «запущено» без реального прогона. Даём процессу
+        // 1.2с стартовать (или умереть) и проверяем PID; если мёртв — читаем лог.
+        usleep(1200000);
+        if (!$this->demoShiftRunning()) {
+            $logTail = is_file($log)
+                ? trim((string) substr((string) @file_get_contents($log), -500))
+                : '';
+            Log::error('demo:run-shift died right after launch', [
+                'php'      => $php,
+                'artisan'  => $artisan,
+                'log_tail' => $logTail,
+            ]);
+            $this->dispatch('notify', [
+                'type' => 'error',
+                'message' => 'Прогон не запустился — фоновый процесс умер сразу.'
+                    . ($logTail ? " Лог: {$logTail}" : ' См. storage/logs/demo-run-shift.log.'),
             ]);
             return;
         }
@@ -163,7 +186,7 @@ trait WithDemoControl
         @unlink($this->demoRunStartedFile());
 
         // 4. Сбросить данные смены в фоне (demo:reset чистит рейсы/паузы/отчёты).
-        $php     = PHP_BINARY;
+        $php     = $this->resolvePhpBinary();
         $artisan = base_path('artisan');
         $cmd = sprintf('nohup %s %s demo:reset > /dev/null 2>&1 &', escapeshellarg($php), escapeshellarg($artisan));
         try {
@@ -179,6 +202,37 @@ trait WithDemoControl
             'type' => 'success',
             'message' => 'Демо-смена остановлена, данные сбрасываются.',
         ]);
+    }
+
+    /**
+     * Бинарник PHP-CLI для запуска artisan в фоне.
+     *
+     * PHP_BINARY под php-fpm указывает на бинарник FPM (/usr/local/sbin/php-fpm),
+     * который НЕ выполняет artisan (FPM — FastCGI-сервер, не CLI). Команда
+     * «<php-fpm> artisan demo:reset» молча умирает, UI рапортует «запущено».
+     * Под CLI (очередь / artisan serve) PHP_BINARY корректен.
+     *
+     * Порядок разрешения:
+     *  1) config('app.artisan_php') — явный override (env ARTISAN_PHP); для Docker
+     *     задаётся в docker-compose.yml (= /usr/local/bin/php);
+     *  2) PHP_SAPI === 'cli' → PHP_BINARY (мы уже в CLI, бинарь корректен);
+     *  3) деривация bin/php из sbin/php-fpm (официальный образ php:*-fpm-alpine);
+     *  4) фолбэк 'php' через PATH — так же, как supervisor-конфиги (php artisan ...).
+     */
+    private function resolvePhpBinary(): string
+    {
+        if ($configured = config('app.artisan_php')) {
+            return $configured;
+        }
+        if (PHP_SAPI === 'cli') {
+            return PHP_BINARY;
+        }
+        // FPM: PHP_BINARY = .../sbin/php-fpm → CLI живёт в .../bin/php.
+        $derived = preg_replace('#(.*)/sbin/php-fpm(\.exe)?$#i', '$1/bin/php$2', PHP_BINARY);
+        if ($derived !== PHP_BINARY && is_executable($derived)) {
+            return $derived;
+        }
+        return 'php';
     }
 
     /**

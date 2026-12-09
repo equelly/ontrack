@@ -97,7 +97,7 @@ class TruckStatusService
             $this->logStatusChange($truck, $fromValue, $toValue, $context);
             // Внешние уведомления — best-effort, не откатывают завершение
             try {
-                $this->notifyDispatcher($truck, $fromValue, $toValue);
+                $this->notifyDispatcher($truck, $fromValue, $toValue, $context['miner_id'] ?? null);
             } catch (\Throwable $e) {
                 Log::error("changeStatus: notifyDispatcher failed (truck {$truck->id}, {$fromValue}→{$toValue}): " . $e->getMessage());
             }
@@ -139,7 +139,7 @@ class TruckStatusService
         // onLoading/...) → completed_at не ставился → 0 завершённых рейсов.
         // Сбой уведомления НЕ должен ломать смену статуса и побочные обработчики.
         try {
-            $this->notifyDispatcher($truck, $fromValue, $toValue);
+            $this->notifyDispatcher($truck, $fromValue, $toValue, $context['miner_id'] ?? null);
         } catch (\Throwable $e) {
             Log::error("changeStatus: notifyDispatcher failed (truck {$truck->id}, {$fromValue}→{$toValue}): " . $e->getMessage());
         }
@@ -779,8 +779,12 @@ class TruckStatusService
     /* =========================
        УВЕДОМЛЕНИЯ
        ========================= */
-    protected function notifyDispatcher(Truck $truck, string $old, string $new): void
+    public function notifyDispatcher(Truck $truck, string $old, string $new, ?int $minerId = null): void
     {
+        // Экскаваторщик: если miner_id не передан явно (напр. для →free, где
+        // рейс уже отменён к моменту вызова), берём из активного рейса.
+        $minerId ??= $this->getActiveTrip($truck)?->miner_id;
+
         event(new DispatcherNotification(
             $truck->id,
             $new,
@@ -788,7 +792,8 @@ class TruckStatusService
                 'from' => $old,
                 'to'   => $new,
                 'label'=> TruckStatus::label($new),
-            ]
+            ],
+            $minerId
         ));
     }
 

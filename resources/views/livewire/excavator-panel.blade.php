@@ -522,6 +522,17 @@
                 Livewire.dispatch('notify', [{ type: 'info', message }]);
             });
             console.log('[Echo] ✓ Callback .loading.started зарегистрирован');
+
+            console.log('[Echo] Регистрирую callback .truck-updated...');
+            channel.listen('.truck-updated', (data) => {
+                console.log('[Echo] Получено .truck-updated', data);
+                // Любая смена статуса самосвала этого забоя (штатная или
+                // принудительная диспетчером) — перечитываем очередь/карточки.
+                // DispatcherNotification вещает .truck-updated на miner.{id}
+                // при каждом changeStatus (в т.ч. force-смене диспетчером).
+                Livewire.dispatch('refresh-miner-data');
+            });
+            console.log('[Echo] ✓ Callback .truck-updated зарегистрирован');
         }
 
         document.addEventListener('livewire:init', () => {

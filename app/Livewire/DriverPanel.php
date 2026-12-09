@@ -1131,6 +1131,19 @@ class DriverPanel extends Component
     // REAL-TIME EVENTS
     // =========================================
 
+    #[On('truck-status-changed')]
+    public function onTruckStatusChanged(array $data): void
+    {
+        // Смена статуса самосвала пришла извне (диспетчер принудительно,
+        // симулятор демо и т.п.). DispatcherNotification вещает .truck-updated
+        // на приватный канал truck.{id} при КАЖДОМ changeStatus — поэтому этот
+        // обработчик покрывает и штатные, и force-смены для всех статусов.
+        // Перечитываем самосвал и рейс из БД — отобразится актуальный статус,
+        // таймер и паузы (loadData() делает $this->truck->refresh()).
+        Log::info('Truck status changed (external)', $data);
+        $this->loadData();
+    }
+
     #[On('route-updated')]
     public function onRouteUpdated(array $data): void
     {

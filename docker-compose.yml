@@ -45,6 +45,11 @@ services:
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=redis
       - SESSION_DRIVER=redis
+      # CLI-бинарник PHP для запуска artisan из веба (demo:reset/demo:run-shift
+      # из WithDemoControl). Под php-fpm PHP_BINARY = /usr/local/sbin/php-fpm
+      # (FPM, не CLI) → artisan молча не выполняется, UI рапортует «запущено».
+      # Явно указываем CLI-бинарник образа php:*-fpm-alpine.
+      - ARTISAN_PHP=/usr/local/bin/php
 
   nginx:
     image: nginx:alpine

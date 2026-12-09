@@ -338,8 +338,15 @@ class MinerStatusService
             actorId: $changedBy ?? Auth::id(),
         );
 
-        // Уведомляем диспетчера
-        $this->notifyDispatcher($miner, $oldStatus, $newStatus);
+        // Уведомляем диспетчера (и экскаваторщика — событие вещает на miner.{id}).
+        // Best-effort: смена статуса уже применена в БД выше (транзакция закрыта),
+        // сбой вещания (Reverb недоступен) не должен пробрасываться наверх и
+        // показывать диспетчеру ложную ошибку.
+        try {
+            $this->notifyDispatcher($miner, $oldStatus, $newStatus);
+        } catch (\Throwable $e) {
+            Log::error("MinerStatusService: notifyDispatcher failed (miner {$miner->id}, {$oldStatus}→{$newStatus}): " . $e->getMessage());
+        }
 
         Log::info('=== MinerStatusService::changeStatus END ===', [
             'miner_id' => $miner->id,
@@ -794,7 +801,11 @@ class MinerStatusService
                 'new_status_label' => $miner->getStatusLabel(),
                 'duration_minutes' => $miner->getStatusDurationMinutes(),
                 'requires_action' => $newStatus === Miner::STATUS_BREAKDOWN,
-            ]
+            ],
+            // minerId → вещаем на приватный miner.{id}, чтобы панель
+            // ЭКСКАВАТОРЩИКА этого забоя получила .truck-updated и обновила
+            // бейдж статуса (в т.ч. при принудительной смене диспетчером).
+            $miner->id
         ));
     }
 }
