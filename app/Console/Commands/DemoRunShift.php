@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Traits\GuardsDemoMode;
 use App\Services\Demo\ShiftSimulator;
 use Illuminate\Console\Command;
 
@@ -15,14 +16,23 @@ use Illuminate\Console\Command;
  * В конце сохраняет ShiftReport и выводит сводку.
  *
  * Опция --no-wait прогоняет без realtime-пауз (для быстрой проверки).
+ *
+ * Только демо-среда (GuardsDemoMode): на рабочем окружении прогон
+ * пишет симулированные рейсы в живой хронометраж.
  */
 class DemoRunShift extends Command
 {
+    use GuardsDemoMode;
+
     protected $signature = 'demo:run-shift {--no-wait : без realtime-пауз (для проверки)}';
     protected $description = 'Прогон смены 7:30→19:30: тик-движок, события самосвалов/забоев, AI, отчёт';
 
     public function handle(ShiftSimulator $simulator): int
     {
+        if (!$this->checkDemoMode('demo:run-shift')) {
+            return self::FAILURE;
+        }
+
         $this->info('=== Прогон демо-смены ===');
         $report = $simulator->run($this, (bool) $this->option('no-wait'));
 

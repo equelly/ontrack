@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Traits\GuardsDemoMode;
 use App\Services\Demo\DemoSeeder;
 use Illuminate\Console\Command;
 /**
@@ -10,14 +11,23 @@ use Illuminate\Console\Command;
  * Создаёт целостный мир (породы, забои, перегрузки, зоны, самосвалы, расстояния,
  * качество, пользователи) + начальное операционное состояние (маршруты назначены).
  * Идемпотентен — повторный запуск пересоздаёт данные с нуля.
+ *
+ * Только демо-среда (GuardsDemoMode): на рабочем окружении сев
+ * пересоздаёт справочники карьера и чистит смену.
  */
 class DemoPrepare extends Command
 {
+    use GuardsDemoMode;
+
     protected $signature = 'demo:prepare';
     protected $description = 'Засев демо-карьера (породы/забои/перегрузки/зоны/самосвалы/качество/пользователи + начальное состояние)';
 
     public function handle(DemoSeeder $seeder): int
     {
+        if (!$this->checkDemoMode('demo:prepare')) {
+            return self::FAILURE;
+        }
+
         $this->info('▶ Засев демо-карьера...');
         $summary = $seeder->prepare();
 

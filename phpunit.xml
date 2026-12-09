@@ -19,6 +19,10 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Тесты гоняют демо-команды (demo:prepare/reset/run-shift) и
+             simulation:compare — это демо-среда: APP_DEMO_MODE=true, иначе
+             GuardsDemoMode откажет им на рабочем правиле. -->
+        <env name="APP_DEMO_MODE" value="true"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>

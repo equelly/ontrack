@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Traits\GuardsDemoMode;
 use App\Events\ShiftReset;
 use App\Services\Demo\DemoSeeder;
 use Illuminate\Console\Command;
@@ -13,14 +14,23 @@ use Illuminate\Console\Command;
  * НЕ трогает справочники (породы, забои, перегрузки, зоны, самосвалы, метрики,
  * пользователей). Сбрасывает runtime-поля (статус, топливо, объём зон) к
  * подготовленным demo:prepare значениям и переназначает начальные маршруты.
+ *
+ * Только демо-среда (GuardsDemoMode): на рабочем окружении
+ * чистит живую смену — диспетчер потеряет операционку.
  */
 class DemoReset extends Command
 {
+    use GuardsDemoMode;
+
     protected $signature = 'demo:reset';
     protected $description = 'Сброс операционных данных смены (справочники сохраняются)';
 
     public function handle(DemoSeeder $seeder): int
     {
+        if (!$this->checkDemoMode('demo:reset')) {
+            return self::FAILURE;
+        }
+
         $this->info('▶ Сброс операционных данных смены...');
         $seeder->resetOperational();
 

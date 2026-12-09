@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Traits\GuardsDemoMode;
 use App\Services\Simulation\SimulationConfig;
 use App\Services\Simulation\SimulationEngine;
 use Illuminate\Console\Command;
@@ -20,14 +21,26 @@ use Illuminate\Support\Facades\Storage;
  *
  * Инфраструктура (забои, самосвалы, зоны, расстояния, породы, delivery)
  * загружается из БД — настраивается через панель мастера.
+ *
+ * Только демо-среда (GuardsDemoMode): прогоны исторических данных
+ * (файлы смен, батчи по папке) — инструмент демо-стенда. Демо и рабочая
+ * среда разделены и используют одно ядро (SimulationEngine, симуляция
+ * в памяти без записи в БД); в рабочей среде исторические смены
+ * не гоняются и формы смен не заполняются.
  */
 class CompareSimulation extends Command
 {
+    use GuardsDemoMode;
+
     protected $signature = 'simulation:compare {json}';
     protected $description = 'Сравнение систем распределения: факт (Modular) vs симуляция (наша)';
 
     public function handle(): int
     {
+        if (!$this->checkDemoMode('simulation:compare')) {
+            return self::FAILURE;
+        }
+
         $jsonPath = $this->argument('json');
 
         $this->info("=== Сравнение систем распределения ===");
