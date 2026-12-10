@@ -22,6 +22,8 @@
 #
 # v2: шаг 4.5 (стили), бэкап untracked-файлов, самолечение прав root,
 #     самозащита от перезаписи самого себя во время выполнения (копия в /tmp)
+# v2.1: проверка стилей запрашивает /build/<ассет> (раньше — без /build: ложный 404,
+#     поле "file" в манифесте указано относительно public/build)
 #
 # ИСПОЛЬЗОВАНИЕ (на VPS, из любого каталога):
 #   bash deploy-vps.sh                     # синхронизироваться с origin/master
@@ -44,7 +46,7 @@ NO_CACHE=""
 PRUNE="no"
 
 usage() {
-    sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
 }
 
@@ -284,15 +286,16 @@ else
 fi
 
 # Стили: nginx (порт 8080 на 127.0.0.1, см. docker-compose.yml) должен отдавать
-# ассет, на который ссылается манифест, — HTTP 200.
+# ассет, на который ссылается манифест, — HTTP 200. Поле "file" в манифесте
+# указано относительно public/build, поэтому URL = /build/<файл>.
 ASSET="$(sed -n 's/.*"file": *"\(assets\/[^"]*\.css\)".*/\1/p' "$PROJECT_DIR/public/build/manifest.json" 2>/dev/null | head -n 1 || true)"
 [ -n "$ASSET" ] || ASSET="$(sed -n 's/.*"file": *"\(assets\/[^"]*\.js\)".*/\1/p' "$PROJECT_DIR/public/build/manifest.json" 2>/dev/null | head -n 1 || true)"
 if [ -n "$ASSET" ] && command -v curl >/dev/null 2>&1; then
-    HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080/$ASSET" || echo 000)"
+    HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080/build/$ASSET" || echo 000)"
     if [ "$HTTP_CODE" = "200" ]; then
-        ok "nginx отдаёт /$ASSET (HTTP 200) — стили на месте."
+        ok "nginx отдаёт /build/$ASSET (HTTP 200) — стили на месте."
     else
-        warn "nginx ответил HTTP $HTTP_CODE на /$ASSET — стили могут не подгрузиться."
+        warn "nginx ответил HTTP $HTTP_CODE на /build/$ASSET — стили могут не подгрузиться."
     fi
 fi
 
