@@ -248,5 +248,127 @@
         </div>
     @endif
 
+    <!-- Модальное окно «Сравнение с фактом»: факт (чёрный ящик датасета) vs наша система.
+         Данные — JSON, который пишет simulation:compare в
+         storage/app/simulation/result_*.json (actual + simulated + параметры). -->
+    @if($showComparisonModal)
+        @php
+            $cmp = $this->comparison_result;
+            $actual = $cmp['actual'] ?? [];
+            $sim    = $cmp['simulated'] ?? [];
+            $rockA  = $actual['volume_by_rock_m3'] ?? [];
+            $rockS  = $sim['volume_by_rock_m3'] ?? [];
+            // Строки таблицы: [метрика, факт, система, единица, better]
+            // better: 'up' — система должна быть БОЛЬШЕ факта (объём/KIO/рейсы),
+            // 'down' — МЕНЬШЕ (расстояние/холостой/простои), null — нейтрально.
+            $rows = [
+                ['Рейсов',                $actual['trips_count'] ?? null,      $sim['trips_count'] ?? null,      'шт', 'up'],
+                ['Объём за смену',        $actual['total_volume_m3'] ?? null,  $sim['total_volume_m3'] ?? null, 'м³', 'up'],
+                ['Ср. расстояние',        $actual['avg_distance_km'] ?? null, $sim['avg_distance'] ?? null,     'км', 'down'],
+                ['Холостой пробег',       $actual['total_empty_km'] ?? null,  $sim['total_empty_km'] ?? null,  'км', 'down'],
+                ['КИО самосвалов',        $actual['truck_kio_pct'] ?? null,   $sim['truck_kio'] ?? null,       '%',  'up'],
+                ['КИО экскаваторов',      $actual['miner_kio_pct'] ?? null,   $sim['miner_kio'] ?? null,       '%',  'up'],
+                ['Ожидание погрузки',     $actual['wait_loading_min'] ?? null, $sim['wait_loading_min'] ?? null, 'мин', 'down'],
+                ['Ожидание разгрузки',    $actual['wait_unloading_min'] ?? null, $sim['wait_unloading_min'] ?? null, 'мин', 'down'],
+            ];
+            // Объёмы по породам — дополнительные строки.
+            foreach (array_unique([...array_keys($rockA), ...array_keys($rockS)]) as $rock) {
+                $rows[] = ["Объём: {$rock}", $rockA[$rock] ?? 0, $rockS[$rock] ?? 0, 'м³', 'up'];
+            }
+            $fmt = fn ($v) => $v === null || $v === '' ? '—' : rtrim(rtrim(number_format((float) $v, 1, '.', ' '), '0'), '.');
+            $delta = function ($a, $s) {
+                if ($a === null || $s === null || (float) $a == 0) return [null, ''];
+                $pct = ((float) $s - (float) $a) / (float) $a * 100;
+                $sign = $pct > 0 ? '+' : '';
+                // тональность: зелёный — отклонение <10% (система близка к факту)
+                $cls = abs($pct) < 10 ? 'text-emerald-600' : (abs($pct) < 30 ? 'text-amber-600' : 'text-rose-600');
+                return [round($pct, 1), "{$sign}" . round($pct, 1) . '%'];
+            };
+        @endphp
+        <div wire:key="comparison-modal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4" style="display: flex;">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+                <div class="p-4 border-b flex justify-between items-center sticky top-0 bg-white z-10">
+                    <h5 class="font-bold text-gray-800 uppercase">
+                        <i class="fas fa-scale-balanced text-emerald-600 mr-2"></i> Сравнение с фактом
+                    </h5>
+                    <button wire:click="closeComparisonModal" class="text-gray-500 hover:text-gray-700 text-2xl leading-none">&times;</button>
+                </div>
+                <div class="p-4 space-y-4">
+                    @if($cmp)
+                        {{-- Шапка: источник датасета + момент прогона --}}
+                        <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
+                            <span>
+                                <i class="far fa-file-lines mr-1 text-gray-400"></i>
+                                {{ $cmp['_file'] ?? '—' }}
+                                @if(($cmp['origin'] ?? '') === 'synthetic')
+                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold uppercase">синтетический</span>
+                                @endif
+                            </span>
+                            <span><i class="far fa-clock mr-1 text-gray-400"></i> прогон {{ $cmp['_at'] ?? '—' }}</span>
+                            <span><i class="fas fa-tachometer-alt mr-1 text-gray-400"></i> {{ ($cmp['parameters']['avg_speed'] ?? '—') }} км/ч</span>
+                        </div>
+
+                        @if(($cmp['origin'] ?? '') === 'synthetic')
+                            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-800">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                Синтетический датасет: цифры факта — модель «как работала система без WRR»,
+                                не исторические данные карьера.
+                            </div>
+                        @endif
+
+                        {{-- Таблица факт vs система --}}
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-600 text-xs uppercase">
+                                        <th class="text-left px-3 py-2">Метрика</th>
+                                        <th class="text-right px-3 py-2">Факт</th>
+                                        <th class="text-right px-3 py-2">Система (наша)</th>
+                                        <th class="text-right px-3 py-2">Δ (система к факту)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($rows as $r)
+                                        @php [$pct, $pctStr] = $delta($r[1], $r[2]); @endphp
+                                        <tr class="border-b border-slate-100 {{ $loop->even ? 'bg-slate-50/50' : '' }}">
+                                            <td class="px-3 py-2 text-slate-700">
+                                                {{ $r[0] }}
+                                                <span class="text-[10px] text-slate-400 ml-0.5">{{ $r[3] }}</span>
+                                            </td>
+                                            <td class="px-3 py-2 text-right font-medium text-slate-600">{{ $fmt($r[1]) }}</td>
+                                            <td class="px-3 py-2 text-right font-bold text-slate-800">{{ $fmt($r[2]) }}</td>
+                                            <td class="px-3 py-2 text-right {{ $pct === null ? 'text-slate-400' : ($pct !== null && (
+                                                    ($r[4] === 'up' && $pct >= 0) || ($r[4] === 'down' && $pct <= 0)
+                                                ) ? 'text-emerald-600' : 'text-rose-600') }}">
+                                                {{ $pctStr ?: '—' }}
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="text-xs text-slate-500">
+                            Факт хранился в «чёрном ящике» датасета (actual_results) и вскрыт после прогона
+                            системы — система не подгонялась под факт. Параметры прогона: скорость
+                            {{ ($cmp['parameters']['avg_speed'] ?? '—') }} км/ч, погрузка
+                            {{ ($cmp['parameters']['avg_load_time'] ?? '—') }} мин, разгрузка
+                            {{ ($cmp['parameters']['avg_unload_time'] ?? '—') }} мин.
+                        </div>
+                    @else
+                        <div class="text-center text-gray-500 py-8">
+                            <i class="fas fa-scale-balanced text-3xl text-gray-300 mb-2"></i>
+                            <p>Результата сравнения нет.</p>
+                            <p class="text-xs mt-1">Нажмите «Сравнить с фактом» в демо-блоке.</p>
+                        </div>
+                    @endif
+                </div>
+                <div class="p-4 border-t flex justify-end sticky bottom-0 bg-white">
+                    <button wire:click="closeComparisonModal" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-md uppercase text-sm">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
 {{-- Модалки «Заявки» (создать + детали) — общий partial с панелью мастера (одно содержание) --}}
 @include('livewire.shared._order-modals')
