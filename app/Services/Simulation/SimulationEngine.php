@@ -93,6 +93,17 @@ class SimulationEngine
             'miner_busy_time'   => [], // [miner_id => minutes]
             'truck_wait_time'   => [], // [truck_id => minutes waiting for assignment]
             'miner_idle_time'   => [], // [miner_id => minutes no trucks]
+            // Объёмы по породам (м3): [rock_name => m3] — для сравнения
+            // с фактом (actual_results.volume_by_rock_m3 датасета).
+            'volume_by_rock'    => [],
+            // Орг. простои: ожидание погрузки — самосвал свободен, но у
+            // выбранного забоя очередь (упрощённо: машин доступных > свободных
+            // маршрутов). Модель движка без явных фаз — берём тики, которые
+            // самосвал провёл свободным при доступных маршрутах.
+            'wait_loading_min'  => 0,
+            // Ожидание разгрузки: тики, которые самосвал был свободен при
+            // НЕдоступных маршрутах (все зоны полны/закрыты) — очередь на зоне.
+            'wait_unloading_min' => 0,
         ];
 
         foreach ($this->trucks as $id => $_) {
@@ -162,7 +173,16 @@ class SimulationEngine
             $eventTime = $event['time'];
             // Событие должно начаться в этом тике (между прошлым тиком и текущим)
             $tickStart = $currentTime->copy()->subMinutes($this->config->timeStepMinutes);
-            if ($eventTime < $tickStart || $eventTime >= $currentTime) continue;
+            $cmp1 = $eventTime < $tickStart;
+            $cmp2 = $eventTime >= $currentTime;
+            if (defined('PHPUNIT_SIM_DEBUG') && PHPUNIT_SIM_DEBUG) {
+                fwrite(STDERR, sprintf(
+                    "[SIMDBG] tick t=%s ev=%s lt=%s ge=%s entity=%s#%s\n",
+                    $currentTime->format('H:i'), $eventTime->format('H:i'),
+                    $cmp1 ? 'Y' : 'n', $cmp2 ? 'Y' : 'n', $event['entity'], $event['entity_id']
+                ));
+            }
+            if ($cmp1 || $cmp2) continue;
 
             $entityId = $event['entity_id'];
             $durationMin = $event['duration_min'] ?? 0;
@@ -207,16 +227,28 @@ class SimulationEngine
                 $this->metrics['total_volume'] += $trip['load_volume'];
                 $this->metrics['trips_count']++;
                 $this->tripsCount++;
+                // Объём по породам: load_volume — ТОННЫ (capacity_per_trip
+                // экскаватора); для сравнения с фактом (м³) конвертируем
+                // по плотности породы (VolumeConverter::tonsToM3, дефолт при
+                // отсутствии плотности — как в боевой системе).
+                $rockName = $trip['rock_name'] ?? null;
+                if ($rockName !== null) {
+                    $density = $this->rockDensity($rockName);
+                    $volM3 = \App\Support\VolumeConverter::tonsToM3($trip['load_volume'], $density);
+                    $this->metrics['volume_by_rock'][$rockName] =
+                        ($this->metrics['volume_by_rock'][$rockName] ?? 0) + $volM3;
+                }
 
                 // Время в работе
                 $tripMinutes = $trip['started_at']->diffInMinutes($trip['will_complete_at']);
                 $this->metrics['truck_busy_time'][$truckId] += $tripMinutes;
                 $this->metrics['miner_busy_time'][$trip['miner_id']] += $this->config->avgLoadTime;
 
-                // Обновить объём зоны
+                // Обновить объём зоны (м³: конвертируем тонны по плотности)
                 $zoneId = $trip['zone_id'];
                 if (isset($this->zones[$zoneId])) {
-                    $this->zones[$zoneId]['volume'] += $trip['load_volume'];
+                    $density = $this->rockDensity($rockName);
+                    $this->zones[$zoneId]['volume'] += \App\Support\VolumeConverter::tonsToM3($trip['load_volume'], $density);
                 }
 
                 // Самосвал свободен
@@ -226,6 +258,29 @@ class SimulationEngine
             }
         }
         unset($truck, $trip);
+    }
+
+    /**
+     * Есть ли маршруты, у которых все зоны полны/закрыты (работа без приёмки)?
+     * Для разделения орг.простоев: «ждать погрузку» vs «ждать разгрузку».
+     */
+    private function anyRouteButFullZones(): bool
+    {
+        foreach ($this->config->orders as $order) {
+            $minerId = $order->miner_id;
+            if (isset($this->miners[$minerId]) && !$this->miners[$minerId]['available']) {
+                continue;
+            }
+            foreach ($this->zones as $zone) {
+                if ($zone['dump_id'] !== $order->dump_id || !$zone['delivery']) {
+                    continue;
+                }
+                if ($zone['volume'] < $zone['capacity']) {
+                    return true; // маршрут жив, но выше его зоны должны были быть полны
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -241,29 +296,71 @@ class SimulationEngine
 
         // Доступные маршруты с доступными зонами
         $availableRoutes = $this->findAvailableRoutes();
-        if (empty($availableRoutes)) return;
+        // Есть ли вообще у карьера работа (маршруты/забои закрыты простоями)?
+        $hasWork = !empty($availableRoutes) || $this->anyRouteButFullZones();
+
+        if ($availableRoutes && count($availableRoutes) < count($freeTrucks)) {
+            // Орг. простой «ожидание погрузки»: работа есть, но свободных
+            // маршрутов меньше, чем свободных машин — излишек машин ждёт
+            // очереди у забоя (тик × излишек машин).
+            $this->metrics['wait_loading_min'] +=
+                $this->config->timeStepMinutes * (count($freeTrucks) - count($availableRoutes));
+        } elseif (!$availableRoutes && $hasWork) {
+            // «Ожидание разгрузки»: маршруты существуют, но принимающих зон
+            // нет (все полны/закрыты) — машина стоит в очереди на зоне
+            // (тик × число свободных машин).
+            $this->metrics['wait_unloading_min'] +=
+                $this->config->timeStepMinutes * count($freeTrucks);
+        }
 
         // Для каждого самосвала — найти лучший маршрут (минимальный score)
-        $assignedRoutes = []; // dump_id, чтобы не назначать 2 самосвала на один отвал
+        // Физические ограничения назначения за тик:
+        //  - ОДНА машина на ЗОНУ (у перегрузки несколько принимающих зон);
+        //  - ОДНА машина на ЗАБОЙ: экскаватор грузит по очереди — вторая
+        //    машина к тому же забою уходит в ожидание погрузки (орграци-
+        //    ональный простой, а не «парк валирует один забой»).
+        //    Без лимита жадный score валировал короткоплечные забои: песчаник
+        //    3.5 км не получал ни одной машины за смену (руда 1.2 км на том
+        //    же Д1 всегда была «лучше»), объёмы по породам вырождались.
+        $assignedZones = [];  // zone_id
+        $assignedMiners = []; // miner_id
         foreach ($freeTrucks as $truckId => $truck) {
             $bestRoute = null;
-            $bestScore = PHP_FLOAT_MAX;
+            $bestPriority = PHP_FLOAT_MAX;
 
             foreach ($availableRoutes as $route) {
-                // Skip если этот отвал уже занят в этом тике
-                if (in_array($route['dump_id'], $assignedRoutes)) continue;
+                // Skip: зона или забой уже заняты в этом тике
+                if (in_array($route['zone_id'], $assignedZones)) continue;
+                if (in_array($route['miner_id'], $assignedMiners)) continue;
 
-                // Score = distance (меньше = лучше) × (volume / 1000 + 0.1)
-                $score = $route['distance_km'] * max($route['zone_free_volume'] / 1000, 0.1);
-                if ($score < $bestScore) {
-                    $bestScore = $score;
+                // Приоритет 1 — КВОТА N_i* (round-robin): реальная система
+                // держит темп на каждый забой (RouteAssignmentService,
+                // R_i* = D_i + (L_sp,i − L_i)/τ_i), парк обслуживает ВСЕ
+                // забои. Чистый score-минимум валировал короткоплечные
+                // забои (руда 1.2 км всегда «лучше» песчаника 3.5 км —
+                // жадность: песчаник за смену не получал ни одной машины).
+                // Приоритет 2 — score (distance × free) как тай-брейкер.
+                $served = $this->minerServed[$route['miner_id']] ?? 0;
+                $priority = $served * 1000000
+                    + $route['distance_km'] * max($route['zone_free_volume'] / 1000, 0.1);
+                if ($priority < $bestPriority) {
+                    $bestPriority = $priority;
                     $bestRoute = $route;
                 }
             }
 
             if ($bestRoute) {
                 $this->assignTrip($truckId, $bestRoute, $currentTime);
-                $assignedRoutes[] = $bestRoute['dump_id'];
+                $assignedZones[] = $bestRoute['zone_id'];
+                $assignedMiners[] = $bestRoute['miner_id'];
+                // Квота: учёт обслуженных рейсов забоя.
+                $this->minerServed[$bestRoute['miner_id']] =
+                    ($this->minerServed[$bestRoute['miner_id']] ?? 0) + 1;
+            } else {
+                // Машина осталась без маршрута при доступных маршрутах —
+                // все забои/зоны заняты в этом тике → ожидание погрузки
+                // (очередь у забоя), тик × 1 машина.
+                $this->metrics['wait_loading_min'] += $this->config->timeStepMinutes;
             }
         }
     }
@@ -333,6 +430,7 @@ class SimulationEngine
             'started_at'     => $currentTime->copy(),
             'will_complete_at' => $willCompleteAt,
             'load_volume'    => $route['load_volume'],
+            'rock_name'      => $route['rock_name'] ?? null,
         ];
     }
 
@@ -376,6 +474,31 @@ class SimulationEngine
     }
 
     /**
+     * Плотность породы по имени (кэш конфига: miners.currentRock).
+     */
+    private function rockDensity(?string $rockName): ?float
+    {
+        if ($rockName === null) {
+            return null;
+        }
+        if (!array_key_exists($rockName, $this->rockDensities)) {
+            $rock = $this->config->miners->firstWhere(
+                fn ($m) => $m->currentRock?->name_rock === $rockName
+            )?->currentRock;
+            $this->rockDensities[$rockName] = $rock?->density !== null
+                ? (float) $rock->density
+                : null;
+        }
+        return $this->rockDensities[$rockName];
+    }
+
+    /** Кэш плотностей по имени породы. */
+    private array $rockDensities = [];
+
+    /** Анти-жадность: miner_id → рейсов, назначенных забою за смену. */
+    private array $minerServed = [];
+
+    /**
      * Построить результат симуляции.
      */
     private function buildResult(): array
@@ -412,7 +535,13 @@ class SimulationEngine
             'miner_idle_min'     => round($totalMinerIdle),
             'avg_miner_idle'     => $minerCount > 0 ? round($totalMinerIdle / $minerCount) : 0,
             'trips_count'        => $this->metrics['trips_count'],
-            'total_volume'       => round($this->metrics['total_volume'], 1),
+            'total_volume_m3'    => round(array_sum($this->metrics['volume_by_rock']), 1),
+            'volume_by_rock_m3'  => array_map(
+                fn ($v) => round($v, 1),
+                $this->metrics['volume_by_rock']
+            ),
+            'wait_loading_min'   => round($this->metrics['wait_loading_min']),
+            'wait_unloading_min' => round($this->metrics['wait_unloading_min']),
             'truck_count'        => $truckCount,
             'miner_count'        => $minerCount,
         ];

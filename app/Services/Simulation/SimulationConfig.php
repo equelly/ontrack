@@ -182,8 +182,13 @@ class SimulationConfig
 
             // Парсим время относительно даты смены
             $eventTime = $this->shiftStart->copy()->setTimeFromTimeString($timeStr);
-            // Если ночная смена и время < 12:00 — это следующий день
-            if ($this->json['shift']['type'] ?? 'day' === 'night' && intval($timeStr) < 12) {
+            // Если ночная смена и время < 12:00 — это следующий день.
+            // ВАЖНО: скобки! `?? 'day' === 'night'` парсится как
+            // `?? ('day' === 'night')` → `?? false` → истинность строки
+            // 'day' включала addDay() для КАЖДОГО дневного события —
+            // события уезжали на завтра и не применялись вообще.
+            if (($this->json['shift']['type'] ?? 'day') === 'night'
+                && (int) substr($timeStr, 0, 2) < 12) {
                 $eventTime = $eventTime->addDay();
             }
 

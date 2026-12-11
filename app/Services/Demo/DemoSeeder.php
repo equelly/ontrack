@@ -79,26 +79,18 @@ class DemoSeeder
 
         $this->wipeAll();
 
-        // MinerObserver создаёт MiningOrder при Miner::create — мешает ручному засеву.
-        // MinerDumpDistanceObserver — то же при создании дистанций (seedDistances):
-        // его заявки (active=false, zone_id/rock_id=null) перехватывают firstOrCreate
-        // в seedMiningOrders, и сценарные значения (active/зона/порода) молча не
-        // применяются. Чистим оба обсервера на время засева — в runtime они работают.
-        Miner::flushEventListeners();
-        MinerDumpDistance::flushEventListeners();
+        // Мир карьера (породы/парк/забои/зоны/расстояния/качество) — из
+        // database/seeders/data/quarry.json через InfrastructureImporter:
+        // та же механика, что для загрузки реального карьера при внедрении
+        // (одна честная работа — см. класс). wipe=true: полный пересев демо.
+        $importer = new \App\Services\Simulation\InfrastructureImporter('quarry.json');
+        $counts   = $importer->import(true);
 
-        $rocks  = $this->seedRocks();
         $this->seedReferenceData();               // enum-справочники + fe/s для «руда»
-        $this->seedLimestoneMetrics($rocks);      // CaO/MgO для «известняк»
-        $models = $this->seedTruckModels();
-        $trucks = $this->seedTrucks($models);
-        $miners = $this->seedMiners($rocks);
-        $this->seedMinerRockQuality($miners, $rocks);
-        $dumps  = $this->seedDumps();
-        $zones  = $this->seedZones($dumps, $rocks);
-        $this->seedZoneTargets($zones);
-        $this->seedDistances($miners, $dumps);
-        $this->seedMiningOrders($miners, $dumps, $zones, $rocks);
+        $this->seedLimestoneMetrics();            // CaO/MgO для «известняк»
+        $miners = Miner::all();
+        $trucks = Truck::all();
+        $this->seedMiningOrdersForWorld();
         $this->seedUsers($trucks, $miners);
         $this->seedDemoAccounts();
         $this->seedMashines($trucks, $miners);
@@ -107,11 +99,11 @@ class DemoSeeder
         $this->seedInitialState();
 
         return [
-            'rocks' => $rocks->count(),
-            'miners' => $miners->count(),
-            'dumps' => $dumps->count(),
-            'zones' => $zones->count(),
-            'trucks' => $trucks->count(),
+            'rocks' => $counts['rocks'],
+            'miners' => $counts['miners'],
+            'dumps' => $counts['dumps'],
+            'zones' => $counts['zones'],
+            'trucks' => $counts['trucks'],
         ];
     }
 
@@ -137,10 +129,15 @@ class DemoSeeder
         }
         Schema::enableForeignKeyConstraints();
 
-        // Сброс runtime-полей к подготовленным значениям.
-        $scenarioFuel = collect(DemoScenario::trucks())->keyBy('number');
+        // Сброс runtime-полей к подготовленным значениям (топливо — из
+        // quarry.json, живой остаток на заправку в течение смены).
+        $quarryTrucks = json_decode(
+            (string) file_get_contents(database_path('seeders/data/quarry.json')), true
+        )['trucks'] ?? [];
+        $fuelByNumber = collect($quarryTrucks)->keyBy('code')
+            ->map(fn ($t) => $t['fuel_level'] ?? 100);
         foreach (Truck::all() as $truck) {
-            $fuel = $scenarioFuel[$truck->number]['fuel'] ?? 100;
+            $fuel = $fuelByNumber[$truck->number] ?? 100;
             $truck->update([
                 'status'             => 'free',
                 'fuel_level'         => $fuel,
@@ -154,23 +151,33 @@ class DemoSeeder
             $miner->update(['status' => 'active', 'status_changed_at' => now()]);
         }
 
-        $scenarioDelivery = collect(DemoScenario::zones())->keyBy('name');
+        // Источник параметров сброса — quarry.json (та же картина мира, что
+        // при prepare): fill_fraction → случайная доля capacity, кратно вертушке.
+        $quarry = json_decode(
+            (string) file_get_contents(database_path('seeders/data/quarry.json')), true
+        )['zones'] ?? [];
+        $v = \App\Support\VolumeConverter::vertushkaM3();
+        $zoneSpec = collect($quarry)->keyBy('code');
+
         foreach (Zone::all() as $zone) {
-            $row = $scenarioDelivery[$zone->name_zone] ?? null;
+            $row = $zoneSpec[$zone->name_zone] ?? null;
+            if ($row) {
+                [$fMin, $fMax] = $row['fill_fraction'] ?? [0.25, 0.45];
+                $frac = $fMin + mt_rand(0, 10000) / 10000 * max(0, $fMax - $fMin);
+                $volume = (int) round($frac * $zone->capacity / $v) * $v;
+            } else {
+                // Пользовательские зоны без строки в quarry.json не трогаем.
+                $volume = $zone->volume;
+            }
             $zone->update([
-                // Начальный объём зоны — РАНДОМНЫЙ (DemoScenario::zones
-                // теперь отдаёт случайные доли capacity, а не 0): каждая
+                // Начальный объём зоны — РАНДОМНЫЙ (живой остаток): каждая
                 // смена начинается с живым остатком, объём — ключевой
                 // показатель для диспетчера (M1 у пола / M2 у потолка).
-                'volume'              => $row['volume'] ?? 0,
+                'volume'              => $volume,
                 'current_accumulated' => null,
                 'accumulated_mass_t'  => 0,
                 'delivery'            => $row['delivery'] ?? true,
-                // Демо-зоны: capacity теперь в м³ (сценарий). Старые базы,
-                // посеянные до унификации единиц, имеют capacity=60 «поездов» —
-                // ре-сид приводит их к 22 800 м³. Пользовательские зоны без
-                // сценарной строки не трогаем (их capacity уже в м³).
-                'capacity'            => $row['capacity'] ?? $zone->capacity,
+                'capacity'            => $row['capacity_m3'] ?? $zone->capacity,
             ]);
         }
         foreach (Dump::all() as $dump) {
@@ -197,18 +204,6 @@ class DemoSeeder
         Schema::enableForeignKeyConstraints();
     }
 
-    private function seedRocks()
-    {
-        $rocks = collect();
-        foreach (DemoScenario::rocks() as $r) {
-            $rocks->push(Rock::create([
-                'name_rock'          => $r['name'],
-                'quality_controlled' => $r['quality_controlled'],
-                'density'            => $r['density'] ?? null,
-            ]));
-        }
-        return $rocks->keyBy('name_rock');
-    }
 
     /** Enum-справочники + fe/s для «руда» (идемпотентный ReferenceDataSeeder). */
     private function seedReferenceData(): void
@@ -220,9 +215,10 @@ class DemoSeeder
         }
     }
 
-    private function seedLimestoneMetrics($rocks): void
+    private function seedLimestoneMetrics(): void
     {
-        $limestoneId = $rocks['известняк']->id ?? null;
+        $limestone = Rock::where('name_rock', 'известняк')->first();
+        $limestoneId = $limestone?->id;
         if (!$limestoneId) {
             return;
         }
@@ -248,52 +244,8 @@ class DemoSeeder
         }
     }
 
-    private function seedTruckModels()
-    {
-        $models = collect();
-        foreach (DemoScenario::truckModels() as $m) {
-            $models->push(TruckModel::create($m));
-        }
-        return $models;
-    }
 
-    private function seedTrucks($models)
-    {
-        $trucks = collect();
-        foreach (DemoScenario::trucks() as $t) {
-            $trucks->push(Truck::create([
-                'number'             => $t['number'],
-                'load_capacity'      => $t['load_capacity'],
-                'truck_model_id'     => $models[$t['model']]->id,
-                'status'             => 'free',
-                'fuel_level'         => $t['fuel'],
-                'mileage'            => rand(1000, 5000),
-                'mileage_since_fuel' => rand(100, 800),
-                'moto_minutes'       => rand(6000, 30000),
-                'moto_minutes_since_to' => rand(6000, 15000),
-                'last_to_type'       => $t['load_capacity'] >= 136 ? 'TO-2' : 'TO-1',
-            ]));
-        }
-        return $trucks->keyBy('number');
-    }
 
-    private function seedMiners($rocks)
-    {
-        $miners = collect();
-        foreach (DemoScenario::miners() as $m) {
-            $rock = $rocks[$m['rock']];
-            $miner = Miner::create([
-                'name_miner'         => $m['name'],
-                'capacity_per_trip'  => $m['capacity_per_trip'],
-                'target_load_time'   => $m['target_load_time'],
-                'current_rock_id'    => $rock->id,
-                'status'             => 'active',
-            ]);
-            $miner->rocks()->attach([$rock->id]);
-            $miners->push($miner);
-        }
-        return $miners->keyBy('name_miner');
-    }
 
     private function seedMashines($trucks, $miners): void
     {
@@ -307,82 +259,10 @@ class DemoSeeder
     }
 
 
-    private function seedMinerRockQuality($miners, $rocks): void
-    {
-        foreach (DemoScenario::minerRockQuality() as $minerIdx => $params) {
-            $miner = $miners->values()[$minerIdx] ?? null;
-            $rockName = DemoScenario::miners()[$minerIdx]['rock'] ?? null;
-            if (!$miner || !$rockName) {
-                continue;
-            }
-            $rock = $rocks[$rockName] ?? null;
-            if (!$rock) {
-                continue;
-            }
-            MinerRockQuality::updateOrCreate(
-                ['miner_id' => $miner->id, 'rock_id' => $rock->id],
-                ['quality_params' => $params]
-            );
-        }
-    }
 
-    private function seedDumps()
-    {
-        $dumps = collect();
-        foreach (DemoScenario::dumps() as $name) {
-            $dumps->push(Dump::create([
-                'name_dump'        => $name,
-                'delivered_volume' => 0,
-                'trips_count'      => 0,
-            ]));
-        }
-        return $dumps;
-    }
 
-    private function seedZones($dumps, $rocks)
-    {
-        $zones = collect();
-        foreach (DemoScenario::zones() as $z) {
-            $zone = Zone::create([
-                'dump_id'  => $dumps[$z['dump']]->id,
-                'name_zone'=> $z['name'],
-                'volume'   => $z['volume'],
-                'capacity' => $z['capacity'],
-                'delivery' => $z['delivery'],
-                'ship'     => false,
-            ]);
-            $zone->rocks()->attach([$rocks[$z['rock']]->id]);
-            $zones->push($zone);
-        }
-        return $zones->keyBy('name_zone');
-    }
 
-    private function seedZoneTargets($zones): void
-    {
-        foreach (DemoScenario::zoneTargetQuality() as $zoneName => $targets) {
-            $zone = $zones[$zoneName] ?? null;
-            if ($zone) {
-                $zone->update(['target_quality' => $targets]);
-            }
-        }
-    }
 
-    private function seedDistances($miners, $dumps): void
-    {
-        $minerList = $miners->values();
-        foreach (DemoScenario::distances() as $mi => $row) {
-            $miner = $minerList[$mi] ?? null;
-            if (!$miner) {
-                continue;
-            }
-            foreach ($row as $di => $km) {
-                MinerDumpDistance::firstOrCreate(
-                    ['miner_id' => $miner->id, 'dump_id' => $dumps[$di]->id],
-                    ['distance_km' => $km]
-                );
-            }
-        }
-    }
 
     /**
      * Демо-заявки на обслуживание — материал для MaintenancePlannerService:
@@ -451,30 +331,34 @@ class DemoSeeder
         }
     }
 
-    private function seedMiningOrders($miners, $dumps, $zones, $rocks): void
+    /**
+     * Маршруты (MiningOrder) по миру из quarry.json: для каждой пары
+     * «забой → перегрузка» (miner_dump_distances) — зона этой перегрузки,
+     * принимающая текущую породу забоя. Активны, вес 100.
+     */
+    private function seedMiningOrdersForWorld(): void
     {
-        $minerList = $miners->values();
-        foreach (DemoScenario::miners() as $mi => $mdef) {
-            $miner = $minerList[$mi];
-            $rock = $rocks[$mdef['rock']];
-            foreach (DemoScenario::distances()[$mi] as $di => $km) {
-                // Зона на этой перегрузке, принимающая породу забоя.
-                $zone = $zones->first(fn ($z) => $z->dump_id === $dumps[$di]->id
-                    && $z->rocks->pluck('id')->contains($rock->id));
-                if (!$zone) {
-                    continue;
-                }
-                MiningOrder::firstOrCreate(
-                    ['miner_id' => $miner->id, 'dump_id' => $dumps[$di]->id],
-                    [
-                        'zone_id'     => $zone->id,
-                        'rock_id'     => $rock->id,
-                        'distance_km' => $km,
-                        'active'      => true,
-                        'weight'      => 100,
-                    ]
-                );
+        foreach (MinerDumpDistance::with(['miner.currentRock', 'dump'])->get() as $md) {
+            $rock = $md->miner?->currentRock;
+            if (!$rock) {
+                continue;
             }
+            $zone = Zone::where('dump_id', $md->dump_id)
+                ->whereHas('rocks', fn ($q) => $q->where('rocks.id', $rock->id))
+                ->first();
+            if (!$zone) {
+                continue;
+            }
+            MiningOrder::firstOrCreate(
+                ['miner_id' => $md->miner_id, 'dump_id' => $md->dump_id],
+                [
+                    'zone_id'     => $zone->id,
+                    'rock_id'     => $rock->id,
+                    'distance_km' => $md->distance_km,
+                    'active'      => true,
+                    'weight'      => 100,
+                ]
+            );
         }
     }
 

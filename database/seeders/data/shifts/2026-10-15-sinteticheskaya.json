@@ -1,0 +1,75 @@
+{
+    "version": 1,
+    "origin": "synthetic",
+    "shift": {
+        "date": "2026-10-15",
+        "type": "day"
+    },
+    "metrics": {
+        "avg_speed_kmh": 24.5,
+        "avg_load_time_min": 5.2,
+        "avg_unload_time_min": 3.1
+    },
+    "events": [
+        {
+            "time": "08:45",
+            "entity": "miner",
+            "entity_ref": "ЭКГ-10",
+            "type": "org_downtime",
+            "duration_min": 75
+        },
+        {
+            "time": "09:15",
+            "entity": "miner",
+            "entity_ref": "ЭКГ-8И",
+            "type": "org_downtime",
+            "duration_min": 210
+        },
+        {
+            "time": "10:20",
+            "entity": "truck",
+            "entity_ref": "А001АА",
+            "type": "org_downtime",
+            "duration_min": 50
+        },
+        {
+            "time": "12:30",
+            "entity": "truck",
+            "entity_ref": "А005АН",
+            "type": "org_downtime",
+            "duration_min": 12
+        },
+        {
+            "time": "13:20",
+            "entity": "miner",
+            "entity_ref": "ЭКГ-12",
+            "type": "org_downtime",
+            "duration_min": 110
+        },
+        {
+            "time": "16:40",
+            "entity": "truck",
+            "entity_ref": "В002ВС",
+            "type": "org_downtime",
+            "duration_min": 62
+        }
+    ],
+    "actual_results": {
+        "trips_count": 252,
+        "total_volume_m3": 1814,
+        "volume_by_rock_m3": {
+            "руда": 536,
+            "песчаник": 381,
+            "вскрыша": 275,
+            "известняк": 622
+        },
+        "avg_distance_km": 1.7,
+        "total_empty_km": 428,
+        "empty_pct": 50.0,
+        "truck_kio_pct": 74.3,
+        "miner_kio_pct": 47.7,
+        "wait_loading_min": 752,
+        "wait_unloading_min": 727,
+        "note": "Синтетический факт: закреплённые пары самосвал-забой, циклы 24 мин, без WRR-оптимизации (модель «как работал Modular»)"
+    }
+}

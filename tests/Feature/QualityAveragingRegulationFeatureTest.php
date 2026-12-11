@@ -157,16 +157,16 @@ class QualityAveragingRegulationFeatureTest extends TestCase
 
     /**
      * Шаг 2: simulation:compare в демо-режиме доступен (гвард пропускает),
-     * но требует реальный файл конфига — отказ происходит ПОСЛЕ гварда
+     * но требует реальный датасет — отказ происходит ПОСЛЕ гварда
      * (по данным «файл не найден», не по режиму).
      */
     public function test_simulation_compare_guard_passes_in_demo_mode(): void
     {
         $jsonPath = storage_path('app/simulation/nonexistent_probe.json');
 
-        $this->artisan('simulation:compare', ['json' => $jsonPath])
+        $this->artisan('simulation:compare', ['dataset' => $jsonPath])
             // Отказ по файлу, не по гварду: exit 1, но НЕ «Демо-режим отключён».
-            ->expectsOutputToContain('Загрузка данных...')
+            ->expectsOutputToContain('не найден')
             ->assertExitCode(1);
     }
 }
