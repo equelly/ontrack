@@ -1,0 +1,88 @@
+# --- ЭТАП 1: Сборка фронтенда (Node.js) ---
+FROM registry.astralinux.ru/library/astra/ubi18-nodejs:latest AS frontend
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# --- ЭТАП 2: Сборка PHP-зависимостей (Composer) ---
+FROM registry.astralinux.ru/library/astra/ubi18:latest AS vendor
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    unzip \
+    git \
+    php-cli \
+    php-mbstring \
+    php-xml \
+    php-curl \
+    php-zip \
+    php-bcmath \
+    php-gd \
+    php-pgsql \
+    composer \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --no-dev --no-scripts --prefer-dist
+
+# --- ЭТАП 3: Итоговый продакшн-образ на базе Astra Linux 1.8 ---
+FROM registry.astralinux.ru/library/astra/ubi18:latest
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Установка Nginx, Supervisor, клиента PostgreSQL и готовых расширений PHP 8.2
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    nginx \
+    supervisor \
+    postgresql-client \
+    php-fpm \
+    php-cli \
+    php-pgsql \
+    php-gd \
+    php-zip \
+    php-mbstring \
+    php-xml \
+    php-bcmath \
+    php-redis \
+    php-curl \
+    curl \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Настройка php-fpm на порт 9000 (вместо unix-сокета по умолчанию в Debian/Astra)
+RUN sed -i 's|^listen = .*|listen = 0.0.0.0:9000|' /etc/php/8.2/fpm/pool.d/www.conf \
+    && mkdir -p /run/php /var/log/supervisor
+
+WORKDIR /var/www/html
+
+# Копируем код, собранные зависимости vendor и скомпилированный фронтенд
+COPY . /var/www/html
+COPY --from=vendor /app/vendor /var/www/html/vendor
+COPY --from=frontend /app/public/build /var/www/html/public/build
+
+# Перегенерируем оптимизированный автозагрузчик с учётом всего кода проекта
+RUN php -r "require 'vendor/autoload.php';" && \
+    php artisan package:discover --ansi || true
+
+# Права на директории Laravel
+RUN chown -R www-data:www-data /var/www/html \
+    && chmod -R 775 /var/www/html/storage \
+    && chmod -R 775 /var/www/html/bootstrap/cache
+
+# Конфиги supervisor (важно: внутри них заменить вызовы php-fpm на php-fpm8.2, если он запускается через supervisor)
+COPY deploy/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
+COPY deploy/supervisor/laravel-worker.conf /etc/supervisor/conf.d/laravel-worker.conf
+COPY deploy/supervisor/laravel-reverb.conf /etc/supervisor/conf.d/laravel-reverb.conf
+COPY deploy/supervisor/laravel-scheduler.conf /etc/supervisor/conf.d/laravel-scheduler.conf
+
+COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+EXPOSE 9000 8081
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["php-fpm8.2", "-F"]

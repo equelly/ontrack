@@ -26,6 +26,7 @@ services:
     # Код берётся из образа (COPY . + composer install в Dockerfile).
     # Только storage и bootstrap/cache нужны как разделяемые с host тома.
     volumes:
+      - ./.env:/var/www/html/.env
       - ./storage:/var/www/html/storage
       - ./bootstrap/cache:/var/www/html/bootstrap/cache
     networks:
@@ -119,6 +120,7 @@ services:
     # из образа скрыт пустым host-каталогом. Код + vendor берём из образа,
     # разделяем только storage и bootstrap/cache с app-контейнером.
     volumes:
+      - ./.env:/var/www/html/.env
       - ./storage:/var/www/html/storage
       - ./bootstrap/cache:/var/www/html/bootstrap/cache
       - ./deploy/supervisor/supervisord.conf:/etc/supervisor/supervisord.conf

@@ -11,6 +11,8 @@ use App\Models\MinerDumpDistance;
 use App\Observers\MinerObserver;
 use App\Observers\DumpObserver;
 use App\Observers\MinerDumpDistanceObserver;
+use Doctrine\DBAL\Types\StringType;
+use Doctrine\DBAL\Types\Type;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,11 +29,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Doctrine DBAL — убрано. На PostgreSQL getDoctrineSchemaManager()
-        // падает с "could not find driver", а в DBAL 4.x метод вообще удалён
-        // (нарушал artisan package:discover на PHP 8.5). Laravel 10+ не
-        // требует Doctrine для enum columns (native schema operations).
-        // if (class_exists(\Doctrine\DBAL\Connection::class)) { ... } — убрано.
+        if (!Type::hasType('enum')) {
+            Type::addType('enum', StringType::class);
+        }
+
+        try {
+            DB::getDoctrineConnection()
+                ->getDatabasePlatform()
+                ->registerDoctrineTypeMapping('enum', 'string');
+        } catch (\Throwable $e) {
+            // Игнорируем, если БД ещё не инициализирована при сборке
+        }
 
                 // Установка московского часового пояса
         date_default_timezone_set('Europe/Moscow');
