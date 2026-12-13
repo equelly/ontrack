@@ -158,7 +158,15 @@ class CompareSimulation extends Command
         // entity_id). Датасет v1 конвертируется на лету.
         $events = [];
         foreach ($dataset->events() as $ev) {
-            $id = $this->resolveEntityId($ev['entity'], $ev['entity_ref']);
+            // Сначала готовый entity_id из датасета (import:shift резолвит
+            // события на лету по свежезасеянным справочникам), с проверкой
+            // существования; fallback — стабильная entity_ref.
+            $id = !empty($ev['entity_id']) && $this->entityExists($ev['entity'], (int) $ev['entity_id'])
+                ? (int) $ev['entity_id']
+                : null;
+            if ($id === null) {
+                $id = $this->resolveEntityId($ev['entity'], $ev['entity_ref']);
+            }
             if ($id === null) {
                 $this->warn("  ⚠ событие пропущено: {$ev['entity']} «{$ev['entity_ref']}» не найден в БД");
                 continue;
@@ -198,6 +206,18 @@ class CompareSimulation extends Command
         } finally {
             @unlink($tmp);
         }
+    }
+
+    /** Существует ли сущность с этим id (проверка entity_id из датасета). */
+    private function entityExists(string $entity, int $id): bool
+    {
+        if ($entity === 'truck') {
+            return Truck::whereKey($id)->exists();
+        }
+        if ($entity === 'miner') {
+            return Miner::whereKey($id)->exists();
+        }
+        return false;
     }
 
     /** entity_ref (номер самосвала / имя забоя) → id в БД. */

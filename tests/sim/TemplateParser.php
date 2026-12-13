@@ -164,16 +164,18 @@ final class TemplateParser
             return \is_numeric($v) ? (float) $v : $default;
         };
 
-        $type = $get('Тип смены') === 'ночь' ? 'ночь' : 'день';
-        $start = $get('Начало смены') ?: ($type === 'ночь' ? '20:00' : '08:00');
-        $end = $get('Конец смены') ?: '12:00 позже'; // «+12ч от начала»
-        $minutes = 12 * 60;
-        if (\preg_match('/^\d{1,2}:\d{2}$/', $end)) {
-            $minutes = $this->hhmmToMin($end) - $this->hhmmToMin($start);
-            if ($minutes <= 0) {
-                $minutes += 24 * 60;
-            }
+        // Смена = просто промежуток времени: «Смена — с ЧЧ:ММ» и «Смена — по ЧЧ:ММ».
+        // Оба поля обязательны (в бланке помечены «да»); для старых файлов,
+        // где они не заполнены, остаётся консервативный 12-часовой дефолт 08:00→20:00.
+        // «Тип смены» оператором НЕ выбирается: ночь вычисляем из интервала —
+        // смена захватывает промежуток 00:00–08:00 («типичный ночной хвост»).
+        $start = $get('Смена — с') ?: ($get('Начало смены') ?: '08:00');
+        $end = $get('Смена — по') ?: ($get('Конец смены') ?: '20:00');
+        $minutes = $this->hhmmToMin($end) - $this->hhmmToMin($start);
+        if ($minutes <= 0) {
+            $minutes += 24 * 60; // смена перешла через полночь («по» на следующие сутки)
         }
+        $type = $this->shiftTypeFromInterval($start, $minutes);
 
         return [
             'date' => $get('Дата') ?: \date('Y-m-d'),
@@ -357,7 +359,8 @@ final class TemplateParser
                 continue;
             }
 
-            // минуты от начала смены (с учётом ночи)
+            // минуты от начала смены: смена — просто интервал «с ... по ...»;
+            // время после полуночи (t < start) — это смена, перешедшая полночь
             $t = $this->hhmmToMin($time);
             $start = $this->hhmmToMin($shift['start']);
             $timeMin = $t - $start;
@@ -392,6 +395,22 @@ final class TemplateParser
     {
         [$h, $m] = \array_pad(\explode(':', $hhmm), 2, 0);
         return ((int) $h) * 60 + (int) $m;
+    }
+
+    /**
+     * Тип смены (день/ночь) из интервала — оператор его не выбирает.
+     * Ночь = смена захватывает «ночной хвост» 00:00–08:00: либо начинается
+     * после 19:00 (уходит за полночь), либо заканчивается к утру.
+     * Полуночные пересечения уже учтены в $minutes (+24ч).
+     */
+    private function shiftTypeFromInterval(string $start, int $minutes): string
+    {
+        $s = $this->hhmmToMin($start);
+        $e = $s + $minutes; // может быть > 24ч — сутки не важны, важен хвост
+        $tail = $e % (24 * 60);
+        $coversNightTail = ($tail > 0 && $tail < 8 * 60)   // конец в 00:00–08:00
+            || ($s >= 19 * 60);                             // старт вечером 19:00+
+        return $coversNightTail ? 'ночь' : 'день';
     }
 
     private function toInt($v): ?int

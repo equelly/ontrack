@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Services\Simulation\ShiftDataset;
-use Illuminate\Support\Facades\Process;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * import:shift — мост «Excel заказчика → датасет сравнения».
+ * import:shift — мост «Excel заказчика → БД + датасет сравнения».
  *
  * Контракты:
  *   1) guard: в рабочем (не демо) окружении команда отказывает — импорт,
@@ -16,14 +16,20 @@ use Tests\TestCase;
  *      файл в shifts/ НЕ появляется (мусор в списке исключён);
  *   3) заполненный шаблон → датасет v1 в database/seeders/data/shifts/,
  *      виден в ShiftDataset::list() как «историческая», события/факт
- *      переносятся; повторный импорт без --force отказывает;
- *   4) нет xlsx → понятный отказ.
+ *      переносятся; повторный импорт без --force отказает;
+ *   4) СПРАВОЧНИКИ СИДИРУЮТСЯ ИЗ ШАБЛОНА: на ПУСТОЙ БД импорт строит
+ *      парк/забои/отвалы/зоны/коридоры (InfrastructureImporter,
+ *      updateOrCreate — идемпотентно), события несут резолвнутые
+ *      entity_id — сравнение больше не требует ручного совпадения
+ *      номеров Excel ↔ БД;
+ *   5) событие про отсутствующий в листах № — честный пропуск с варном.
  *
  * Шаблон генерируется самим тестом (мини-xlsx: 6 листов, те же колонки,
  * что в shablon_smeny_v2.xlsx) — не зависит от внешних файлов download/.
  */
 class ImportShiftFeatureTest extends TestCase
 {
+    use RefreshDatabase;
     private string $shiftsDir;
     private string $probeName = 'test-import-shift';
 
@@ -127,9 +133,8 @@ class ImportShiftFeatureTest extends TestCase
     {
         return [
             ['Дата', '2026-11-20'],
-            ['Тип смены', 'день'],
-            ['Начало смены', '08:00'],
-            ['Конец смены', '20:00'],
+            ['Смена — с', '08:00'],
+            ['Смена — по', '20:00'],
             ['Средняя скорость движения', 24.5],
             ['Среднее время погрузки', 5.2],
             ['Среднее время разгрузки', 3.1],
@@ -144,6 +149,22 @@ class ImportShiftFeatureTest extends TestCase
             ['Средний простой экскаватора', 139],
             ['Количество рейсов', 96],
             ['Объём горной массы', 5760],
+        ];
+    }
+
+    /** Ночная смена: интервал через полночь 20:00→08:00 (тип вычислит парсер). */
+    private function shiftSheetNight(): array
+    {
+        return [
+            ['Дата', '2026-11-21'],
+            ['Смена — с', '20:00'],
+            ['Смена — по', '08:00'],
+            ['Средняя скорость движения', 24.0],
+            ['Среднее время погрузки', 5.0],
+            ['Среднее время разгрузки', 3.0],
+            ['Среднее расстояние перевозки', 4.0],
+            ['Количество рейсов', 80],
+            ['Объём горной массы', 4800],
         ];
     }
 
@@ -188,6 +209,41 @@ class ImportShiftFeatureTest extends TestCase
             ->assertExitCode(1);
     }
 
+    /**
+     * Свежий деплой: ни storage-каталога шаблонов, ни xlsx в нём.
+     *
+     * import:shift без пути сам создаёт storage/app/simulation/templates/
+     * (git пустые каталоги не хранит — чтобы «положить файл и запустить
+     * команду» не требовало шага mkdir) и отказывает ПОНЯТНО, пока файл
+     * заказчика туда не положили.
+     */
+    public function test_no_argument_creates_templates_dir_when_absent(): void
+    {
+        $dir = storage_path('app/simulation/templates');
+        $existed = is_dir($dir);
+        if ($existed) {
+            // Изолируем: прячем существующее содержимое (не чужие файлы).
+            $stash = glob("{$dir}/*.xlsx") ?: [];
+            foreach ($stash as $f) {
+                @rename($f, $f . '.hidden');
+            }
+        } else {
+            @rmdir($dir); // на случай пустого остатка
+        }
+
+        try {
+            $this->artisan('import:shift', [])
+                ->expectsOutputToContain('templates/ пуст')
+                ->assertExitCode(1);
+            // Каталог создан сам (следующий запуск увидит уже готовое место).
+            $this->assertDirectoryExists($dir);
+        } finally {
+            foreach (glob("{$dir}/*.hidden") ?: [] as $f) {
+                @rename($f, substr($f, 0, -strlen('.hidden')));
+            }
+        }
+    }
+
     public function test_incomplete_template_fails_validation(): void
     {
         // KPI не заполнен: «Количество рейсов»/«Объём» отсутствуют.
@@ -230,6 +286,116 @@ class ImportShiftFeatureTest extends TestCase
         // С --force — перезаписывает.
         $this->artisan('import:shift', ['xlsx' => $xlsx, '--name' => $this->probeName, '--force' => true])
             ->assertExitCode(0);
+
+        @unlink($xlsx);
+    }
+
+    /**
+     * Смена = просто интервал «с ... по ...»: тип смены оператор НЕ выбирает.
+     * Интервал 20:00→08:00 переходит полночь → парсер вычисляет «ночь»,
+     * длительность 12ч, события после полуночи относятся к этой смене.
+     */
+    public function test_night_interval_over_midnight_is_computed(): void
+    {
+        $sheets = $this->sheetsFilled();
+        $sheets['Смена'] = $this->shiftSheetNight();
+        // Событие в 02:30 — после полуночи ночной смены (начало 20:00).
+        $sheets['События'] = [
+            ['21:15', 'самосвал', 1, 'оргпростой', 20],
+            ['02:30', 'экскаватор', 2, 'поломка', 45],
+        ];
+        $xlsx = $this->buildXlsx(tempnam(sys_get_temp_dir(), 'night') . '.xlsx', $sheets);
+
+        $this->artisan('import:shift', ['xlsx' => $xlsx, '--name' => 'night-probe', '--force' => true])
+            ->expectsOutputToContain('Импорт завершён')
+            ->assertExitCode(0);
+
+        $ds = ShiftDataset::load('night-probe');
+        $this->assertSame('night', $ds->shiftType());
+        $this->assertSame('2026-11-21', $ds->shiftDate());
+        // Оба события дошли (второе — из «следующих суток»).
+        $this->assertCount(2, $ds->events());
+        // Время в датасете хранится как ЧЧ:ММ (как в листе «События»);
+        // сортировка — хронологическая: 21:15 раньше 02:30-следующих-суток.
+        $events = $ds->events();
+        $this->assertSame('21:15', $events[0]['time']);
+        $this->assertSame('02:30', $events[1]['time']);
+        @unlink($xlsx);
+        @unlink("{$this->shiftsDir}/night-probe.json");
+    }
+
+    /**
+     * ГЛАВНЫЙ контракт этой итерации: данные заказчика САМИ наполняют БД.
+     *
+     * Пустая база (никакого quarry.json/предварительного засева) + заполненный
+     * шаблон → после импорта в БД есть парк/забои/отвалы/зоны/коридоры, а
+     * события датасета несут РЕЗОЛВНУТЫЕ entity_id (compare больше не
+     * зависит от «номера в Excel совпали с БД руками»).
+     */
+    public function test_import_seeds_infrastructure_from_scratch(): void
+    {
+        // Полностью пустая БД: никаких справочников до импорта.
+        $this->assertSame(0, \App\Models\Truck::count());
+        $this->assertSame(0, \App\Models\Miner::count());
+        $this->assertSame(0, \App\Models\Dump::count());
+
+        $xlsx = $this->buildXlsx(tempnam(sys_get_temp_dir(), 'imp') . '.xlsx', $this->sheetsFilled());
+        $this->artisan('import:shift', ['xlsx' => $xlsx, '--name' => $this->probeName])
+            ->expectsOutputToContain('Справочники карьера засеяны')
+            ->assertExitCode(0);
+
+        // Справочники построены ИЗ ШАБЛОНА (коды заказчика, не quarry.json).
+        $this->assertSame(2, \App\Models\Truck::count());
+        $this->assertSame(2, \App\Models\Miner::count());
+        $this->assertSame(1, \App\Models\Dump::count());
+        $this->assertSame(1, \App\Models\Zone::count());
+        $this->assertSame(2, \App\Models\MinerDumpDistance::count());
+        $this->assertSame(2, \App\Models\Rock::count()); // руда + вскрыша из листа забоев
+        $this->assertTrue(\App\Models\Truck::where('number', 'К-701')->exists());
+        $this->assertTrue(\App\Models\Miner::where('name_miner', 'Забой-1')->exists());
+
+        // События датасета уже резолвнуты в id засеянных сущностей.
+        $events = ShiftDataset::load($this->probeName)->events();
+        $this->assertSame('К-701', $events[0]['entity_ref']);
+        $this->assertNotNull($events[0]['entity_id']);
+        $this->assertSame(
+            \App\Models\Truck::where('number', 'К-701')->value('id'),
+            $events[0]['entity_id']
+        );
+        $this->assertSame('Забой-2', $events[1]['entity_ref']);
+        $this->assertSame(
+            \App\Models\Miner::where('name_miner', 'Забой-2')->value('id'),
+            $events[1]['entity_id']
+        );
+
+        // Идемпотентность: повторный импорт (--force) не плодит дубликатов.
+        $this->artisan('import:shift', ['xlsx' => $xlsx, '--name' => $this->probeName, '--force' => true])
+            ->assertExitCode(0);
+        $this->assertSame(2, \App\Models\Truck::count());
+        $this->assertSame(2, \App\Models\Miner::count());
+        $this->assertSame(1, \App\Models\Zone::count());
+
+        @unlink($xlsx);
+    }
+
+    /** Событие про №, которого нет в листе «Самосвалы», — честный пропуск с варном. */
+    public function test_event_with_unknown_entity_is_dropped_with_warning(): void
+    {
+        $sheets = $this->sheetsFilled();
+        // №7 не существует в листе «Самосвалы» (1 и 2).
+        $sheets['События'][] = ['10:30', 'самосвал', 7, 'поломка', 40];
+        $xlsx = $this->buildXlsx(tempnam(sys_get_temp_dir(), 'imp') . '.xlsx', $sheets);
+
+        $this->artisan('import:shift', ['xlsx' => $xlsx, '--name' => $this->probeName])
+            ->expectsOutputToContain('не в листах шаблона')
+            ->assertExitCode(0);
+
+        // Событие-фантом не попало в датасет, валидные — на месте.
+        $events = ShiftDataset::load($this->probeName)->events();
+        $this->assertCount(2, $events);
+        foreach ($events as $ev) {
+            $this->assertNotNull($ev['entity_id']);
+        }
 
         @unlink($xlsx);
     }
