@@ -18,7 +18,10 @@ trait WithRequests
     // (мастер + диспетчер), т.к. трейт общий.
     use WithFileUploads;
 
-    public $categoryId = '';
+    // 'current' — сенти́нел категории «текущие» (дефолтный фильтр вкладки):
+    // категория рабочего состояния создаётся автоматически, её id заранее
+    // неизвестен, поэтому в фильтре живёт строковый маркер, а не числовой id.
+    public $categoryId = 'current';
     public $userId = '';
     public $mashineId = '';
     public $createdAt = '';
@@ -41,11 +44,16 @@ trait WithRequests
               ->when($this->contentSearch, function ($q) {
                   $q->where('content', 'like', '%' . $this->contentSearch . '%');
               })
-              ->when($this->categoryId, function ($q) {
+              // 'current' = категория «текущие» (по названию), число = id категории
+              ->when($this->categoryId === 'current', function ($q) {
+                  $q->where('category_id', Order::currentCategory()->id);
+              })
+              ->when($this->categoryId && $this->categoryId !== 'current', function ($q) {
                   $q->where('category_id', $this->categoryId);
               })
               ->when($this->userId, function ($q) {
-                  $q->where('user_id', $this->userId);
+                  // Автор заявки — поле user_id_req (user_id в orders нет)
+                  $q->where('user_id_req', $this->userId);
               })
               ->when($this->createdAt, function ($q) {
                   $q->whereDate('created_at', $this->createdAt);
@@ -84,7 +92,14 @@ trait WithRequests
 
     public function getOrdersCountProperty(): int
     {
-        return Order::where('content', '!=', '')->count();
+        // Счётчик следует фильтру вкладки: по умолчанию — «текущие»
+        $q = Order::where('content', '!=', '');
+        if ($this->categoryId === 'current') {
+            $q->where('category_id', Order::currentCategory()->id);
+        } elseif ($this->categoryId) {
+            $q->where('category_id', $this->categoryId);
+        }
+        return $q->count();
     }
 
     public function openCreateOrderModal(): void
@@ -166,13 +181,15 @@ trait WithRequests
         }
 
         // Обновляем комплектацию
-        \App\Models\MashineSet::where('mashine_id', $this->newOrderMashineId)->delete();
+        \App\Models\MashineSet::where('mashine_id', '=', $order->mashine->id)->delete();
         foreach ($this->newOrderSets as $setId) {
             \App\Models\MashineSet::firstOrCreate([
                 'mashine_id' => $this->newOrderMashineId,
                 'set_id'     => $setId,
             ]);
         }
+
+        \App\Models\Order::logEvent($order, 'updated');
 
         $this->dispatch('notify', [
             'type'    => 'success',
@@ -193,7 +210,7 @@ trait WithRequests
         ]);
 
         // Находим или создаём категорию "текущие"
-        $currentCategory = \App\Models\Category::firstOrCreate(['title' => 'текущие']);
+        $currentCategory = Order::currentCategory();
 
         // Сохраняем фото, если загружено
         $imagePath = null;
@@ -208,6 +225,9 @@ trait WithRequests
             'category_id' => $currentCategory->id,
             'user_id_req' => auth()->id(),
             'image'       => $imagePath,
+        ]);
+        \App\Models\Order::logEvent($order, 'created', null, \App\Models\Order::STATUS_NEW, [
+            'mashine_id' => $order->mashine_id,
         ]);
 
         // Сохраняем выбранные расходники в mashine_sets
@@ -258,6 +278,7 @@ trait WithRequests
         }
 
         $order->delete();
+        \App\Models\Order::logEvent($order, 'deleted', $order->status, null, ['soft_delete' => true]);
 
         $this->dispatch('notify', [
             'type'    => 'info',
@@ -269,6 +290,14 @@ trait WithRequests
         }
     }
 
+    /**
+     * Отметить заявку выполненной.
+     *
+     * По процессу «выполнено» может поставить любой работник (легко
+     * устранимая заявка) — панель уже ролевая (мастер/диспетчер/админ).
+     * Полный переход: статус completed + completed_at + исполнитель
+     * (user_exec) + категория «выполненные» (синхронно со статусом).
+     */
     public function completeOrder(int $orderId): void
     {
         $order = \App\Models\Order::find($orderId);
@@ -277,13 +306,20 @@ trait WithRequests
             return;
         }
 
-        $order->update([
-            'user_exec' => auth()->id(),
-        ]);
+        if ($order->status === \App\Models\Order::STATUS_COMPLETED) {
+            $this->dispatch('notify', ['type' => 'info', 'message' => 'Заявка уже выполнена']);
+            return;
+        }
 
-        // Сменить категорию на "выполненные"
-        $doneCategory = \App\Models\Category::firstOrCreate(['title' => 'выполненные']);
-        $order->update(['category_id' => $doneCategory->id]);
+        $oldStatus = $order->status;
+        $order->update([
+            'status'       => \App\Models\Order::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'user_exec'    => auth()->id(),
+        ]);
+        // Категория «выполненные» — автоматически по статусу
+        $order->syncWorkingCategory();
+        \App\Models\Order::logEvent($order, 'completed', $oldStatus, \App\Models\Order::STATUS_COMPLETED, ['user_exec' => auth()->id()]);
 
         $this->dispatch('notify', [
             'type'    => 'success',
@@ -308,7 +344,9 @@ trait WithRequests
             'editOrderCategoryId' => 'nullable|exists:categories,id',
         ]);
 
+        $oldCategory = $order->category_id;
         $order->update(['category_id' => $this->editOrderCategoryId]);
+        \App\Models\Order::logEvent($order, 'category_changed', (string) $oldCategory, (string) $order->category_id);
 
         $this->dispatch('notify', [
             'type'    => 'info',

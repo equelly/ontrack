@@ -86,16 +86,8 @@ Route::get('/main', function () {
 
 
 Route::group(['namespace'=>'App\Http\Controllers\User', 'prefix'=>'user', 'middleware'=>'auth'], function (){
-    Route::group(['namespace'=>'Order'], function(){
-        Route::get('/orders', 'IndexController')->name('order.index');
-        Route::get('/orders/create', 'CreateController')->name('order.create');
-        Route::post('/orders', 'StoreController')->name('order.store');//для указания обработчика запроса в форме
-        Route::get('/orders/{order}', 'ShowController')->name('order.show');
-        Route::get('/orders/{order}/edit', 'EditController')->name('order.edit');
-        Route::patch('/orders/{order}', 'UpdateController')->name('order.update');
-        Route::delete('/orders/{order}', 'DestroyController')->name('order.destroy');
-        Route::get('/search', 'SearchController')->name('order.search');
-    });
+    // ЛЕГАСИ-CRUD заявок (/user/orders) удалён: заявки работают через
+    // Livewire-панели (WithRequests, MaintenancePanel, DriverPanel, ExcavatorPanel).
     Route::group(['namespace'=>'Dump'], function(){
         Route::get('/dump', 'IndexController')->name('dump.index');
          Route::get('/dump/create', 'CreateController')->name('dump.create');
@@ -137,8 +129,8 @@ Route::group(['namespace'=>'App\Http\Controllers\User', 'prefix'=>'user', 'middl
     Route::get('/distribution', [DistributionController::class, 'index'])->name('distribution.index');
 });
 // LEGACY admin-панель удалена — заменена на livewire AdminPanel (/admin-panel).
-// CRUD по order/mashine/set/user был здесь; заказы теперь через /orders (OrderController),
-// mashine/set CRUD пока не перенесён (модели Mashine/Set читаются в livewire-панелях).
+// ЛЕГАСИ-CRUD заявок (OrderController + User\Order\*) удалён — заявки целиком
+// в Livewire-панелях; mashine/set CRUD пока не перенесён (модели читаются в livewire-панелях).
 Auth::routes();
 
 Route::get('/', [App\Http\Controllers\IndexController::class, 'index'])->name('welcome');

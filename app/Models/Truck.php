@@ -16,6 +16,7 @@ class Truck extends Model
         'before_breakdown', 'pause_started_at',  // Для сохранения состояния при поломке/задержке
         'mileage', 'mileage_since_fuel',  // Пробег
         'moto_minutes', 'moto_minutes_since_to', 'last_to_type',  // Мото-часы
+        'mashine_id',  // карточка оборудования (заявки водителя прикрепляются к ней)
     ];
 
     protected $casts = [

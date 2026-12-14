@@ -20,6 +20,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // -1. Системные категории заявок — фиксированные id 1/2/3
+        // («текущие»/«выполненные»/«отклонено»). Первым шагом — чтобы ни
+        // одна параллельная сущность не заняла эти id. На них опирается
+        // orders.category_id (DEFAULT 1 + FK) и фильтры панелей.
+        $this->call(OrderCategorySeeder::class);
+
         // 0. Породы — ДО ReferenceDataSeeder.
         // ВАЖНО: ReferenceDataSeeder::seedQualityMetrics() ищет rocks WHERE
         // name_rock='руда' и иначе молча пропускает → quality_metrics для руды

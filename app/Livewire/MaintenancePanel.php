@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\Mashine;
-use App\Models\Category;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -40,7 +39,7 @@ class MaintenancePanel extends Component
     // ==========================================
     // ФИЛЬТРЫ
     // ==========================================
-    public string $filterStatus = 'all';        // all | new | in_progress | paused | completed | cancelled
+    public string $filterStatus = 'active';      // active = текущие (new+in_progress+paused) | all | new | in_progress | paused | completed | cancelled
     public string $filterWorkType = 'all';      // all | mechanic | electric | to1 | to2 | ...
     public string $filterPriority = 'all';      // all | low | medium | high | critical
     public ?int $filterMashineId = null;        // null = все оборудование
@@ -103,7 +102,10 @@ class MaintenancePanel extends Component
             ->withTrashed()
             ->whereNull('deleted_at');
 
-        if ($this->filterStatus !== 'all') {
+        if ($this->filterStatus === 'active') {
+            // «Текущие» — все активные заявки: новые, в работе и на паузе
+            $q->whereIn('status', Order::ACTIVE_STATUSES);
+        } elseif ($this->filterStatus !== 'all') {
             $q->where('status', $this->filterStatus);
         }
         if ($this->filterWorkType !== 'all') {
@@ -273,7 +275,7 @@ class MaintenancePanel extends Component
 
     public function resetFilters(): void
     {
-        $this->filterStatus = 'all';
+        $this->filterStatus = 'active';
         $this->filterWorkType = 'all';
         $this->filterPriority = 'all';
         $this->filterMashineId = null;
@@ -310,6 +312,8 @@ class MaintenancePanel extends Component
             'user_exec'   => $user->id,
             'started_at'  => now(),
         ]);
+        $order->syncWorkingCategory();
+        Order::logEvent($order, 'status_changed', Order::STATUS_NEW, Order::STATUS_IN_PROGRESS, ['assigned_to' => $user->id]);
 
         $this->loadData();
         $this->dispatch('notify', [
@@ -340,8 +344,12 @@ class MaintenancePanel extends Component
     {
         $order = Order::findOrFail($this->pauseOrderId);
         $order->update([
-            'status'  => Order::STATUS_PAUSED,
-            'cancelled_reason' => $this->pauseReason ?: 'Без указания причины',
+            'status'       => Order::STATUS_PAUSED,
+            // Причина паузы — в собственном поле (раньше писалась в cancelled_reason)
+            'pause_reason' => $this->pauseReason ?: 'Без указания причины',
+        ]);
+        Order::logEvent($order, 'paused', Order::STATUS_IN_PROGRESS, Order::STATUS_PAUSED, [
+            'reason' => $order->pause_reason,
         ]);
 
         $this->pauseOrderId = null;
@@ -367,6 +375,7 @@ class MaintenancePanel extends Component
         }
 
         $order->update(['status' => Order::STATUS_IN_PROGRESS]);
+        Order::logEvent($order, 'resumed', Order::STATUS_PAUSED, Order::STATUS_IN_PROGRESS);
 
         $this->loadData();
         $this->dispatch('notify', [
@@ -377,26 +386,27 @@ class MaintenancePanel extends Component
 
     /**
      * Завершить заявку.
+     *
+     * По процессу: «выполнено» может поставить любой работник обслуживающего
+     * персонала (в т.ч. сразу после осмотра — легко устранимая заявка).
+     * Панель ТО уже закрыта ролевой проверкой маршрута (mechanic, electric,
+     * maintenance_dispatcher, admin), поэтому отдельная проверка исполнителя
+     * не нужна.
      */
     public function completeOrder(int $orderId): void
     {
         $order = Order::findOrFail($orderId);
         $user = Auth::user();
-
-        if ($order->assigned_to !== $user->id && !$user->canManageMaintenanceOrders()) {
-            $this->dispatch('notify', ['type' => 'error', 'message' => 'Нельзя завершить чужую заявку']);
-            return;
-        }
-
-        // Завершаем — переносим в категорию «выполненные» (если есть)
-        $completedCategory = Category::firstOrCreate(['title' => 'выполненные']);
+        $oldStatus = $order->status;
 
         $order->update([
-            'status'        => Order::STATUS_COMPLETED,
-            'completed_at'  => now(),
-            'user_exec'     => $user->id,
-            'category_id'  => $completedCategory->id,
+            'status'       => Order::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'user_exec'    => $user->id,
         ]);
+        // Категория «выполненные» выставляется автоматически по статусу
+        $order->syncWorkingCategory();
+        Order::logEvent($order, 'completed', $oldStatus, Order::STATUS_COMPLETED, ['user_exec' => $user->id]);
 
         $this->loadData();
         $this->dispatch('notify', [
@@ -406,16 +416,19 @@ class MaintenancePanel extends Component
     }
 
     /**
-     * Отменить заявку.
+     * Отменить (отклонить) заявку.
+     *
+     * По процессу: отклонение выполняет обслуживающий персонал по результатам
+     * осмотра. Право есть у автора (снять свою заявку), любого сотрудника
+     * обслуживания (механик/электрик/диспетчер ТОиР) и администратора.
      */
     public function cancelOrder(int $orderId): void
     {
         $order = Order::findOrFail($orderId);
         $user = Auth::user();
 
-        // Отменить может: автор, admin, maintenance_dispatcher
-        if ($order->user_id_req !== $user->id && !$user->canManageMaintenanceOrders()) {
-            $this->dispatch('notify', ['type' => 'error', 'message' => 'Нельзя отменить чужую заявку']);
+        if ($order->user_id_req !== $user->id && !$user->isMaintenance() && !$user->isAdmin()) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Отклонить заявку может только обслуживающий персонал или её автор']);
             return;
         }
 
@@ -428,11 +441,17 @@ class MaintenancePanel extends Component
     {
         $order = Order::findOrFail($this->cancelOrderId);
         $user = Auth::user();
+        $oldStatus = $order->status;
 
         $order->update([
             'status'           => Order::STATUS_CANCELLED,
             'cancelled_at'     => now(),
             'cancelled_reason' => $this->cancelReason ?: 'Без указания причины',
+        ]);
+        // Категория «отклонено» выставляется автоматически по статусу
+        $order->syncWorkingCategory();
+        Order::logEvent($order, 'rejected', $oldStatus, Order::STATUS_CANCELLED, [
+            'reason' => $order->cancelled_reason,
         ]);
 
         $this->cancelOrderId = null;
@@ -440,7 +459,7 @@ class MaintenancePanel extends Component
         $this->loadData();
         $this->dispatch('notify', [
             'type' => 'warning',
-            'message' => "Заявка #{$order->id} отменена",
+            'message' => "Заявка #{$order->id} отклонена",
         ]);
     }
 
@@ -494,6 +513,9 @@ class MaintenancePanel extends Component
         }
 
         $order->update($update);
+        Order::logEvent($order, 'assigned', (string) $order->getOriginal('assigned_to'), (string) $this->assignToUserId, [
+            'executor' => $newExecutor->name,
+        ]);
 
         $this->closeAssignModal();
         $this->loadData();
@@ -529,9 +551,9 @@ class MaintenancePanel extends Component
             'newOrderContent'    => 'required|string|min:3',
         ]);
 
-        $currentCategory = Category::firstOrCreate(['title' => 'текущие']);
+        $currentCategory = Order::currentCategory();
 
-        Order::create([
+        $order = Order::create([
             'mashine_id'  => $this->newOrderMashineId,
             'category_id' => $currentCategory->id,
             'user_id_req' => Auth::id(),
@@ -539,6 +561,11 @@ class MaintenancePanel extends Component
             'status'      => Order::STATUS_NEW,
             'work_type'   => $this->newOrderWorkType,
             'priority'    => $this->newOrderPriority,
+        ]);
+        Order::logEvent($order, 'created', null, Order::STATUS_NEW, [
+            'mashine_id' => $order->mashine_id,
+            'work_type'  => $order->work_type,
+            'priority'   => $order->priority,
         ]);
 
         $this->closeCreateOrderModal();
@@ -572,11 +599,13 @@ class MaintenancePanel extends Component
             return;
         }
 
+        $oldPriority = $order->priority;
         $order->update([
             'priority'     => $priority,
             'inspector_id' => $user->id,
             'inspected_at' => now(),
         ]);
+        Order::logEvent($order, 'priority_set', $oldPriority, $priority, ['inspector' => $user->name]);
 
         // Эскалация заявки в «критическую» — событийный триггер ребалансировки
         // парка: критическая заявка должна попасть в AI-рекомендацию диспетчеру
@@ -612,11 +641,13 @@ class MaintenancePanel extends Component
             return;
         }
 
+        $oldEstimate = $order->estimated_minutes;
         $order->update([
             'estimated_minutes' => $totalMinutes > 0 ? $totalMinutes : null,
             'inspector_id'      => $user->id,
             'inspected_at'      => now(),
         ]);
+        Order::logEvent($order, 'estimated_time_set', (string) $oldEstimate, (string) $order->estimated_minutes, ['inspector' => $user->name]);
 
         $this->loadData();
         $this->dispatch('notify', [

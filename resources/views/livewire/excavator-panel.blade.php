@@ -384,6 +384,7 @@
                     <div>
                         <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Категория</label>
                         <select wire:model.live="categoryId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
+                            <option value="current">Текущие</option>
                             <option value="">Все</option>
                             @foreach($categories as $category)
                                 <option value="{{ $category->id }}">{{ $category->title }}</option>
@@ -724,6 +725,12 @@
                 </div>
                 @endif
                 <div class="flex gap-2 pt-2 border-t">
+                    {{-- «Выполнено» — любой работник: легко устранимая заявка --}}
+                    @if($viewingOrder->status !== \App\Models\Order::STATUS_COMPLETED)
+                        <button wire:click="completeOrder({{ $viewingOrder->id }})" wire:target="completeOrder({{ $viewingOrder->id }})" wire:loading.attr="disabled" class="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-medium text-sm transition">
+                            <i class="fas fa-check mr-1"></i> Выполнено
+                        </button>
+                    @endif
                     @if($viewingOrder->user_id_req === auth()->id() || auth()->user()?->role === 'admin')
                         <button wire:click="deleteOrder({{ $viewingOrder->id }})" wire:confirm="Удалить заявку?" class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md font-medium text-sm transition">
                             <i class="fas fa-trash mr-1"></i> Удалить

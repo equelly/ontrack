@@ -63,6 +63,7 @@ class Order extends Model
         'estimated_minutes',
         'inspector_id',
         'inspected_at',
+        'pause_reason',
     ];
 
     // ==========================================
@@ -89,6 +90,184 @@ class Order extends Model
         self::STATUS_COMPLETED   => 'emerald',
         self::STATUS_CANCELLED   => 'red',
     ];
+
+    /** Статусы активной (текущей) заявки — вплоть до выполнения/отклонения. */
+    public const ACTIVE_STATUSES = [
+        self::STATUS_NEW,
+        self::STATUS_IN_PROGRESS,
+        self::STATUS_PAUSED,
+    ];
+
+    // ==========================================
+    // КАТЕГОРИИ РАБОЧЕГО СОСТОЯНИЯ
+    // Единый источник состояния — поле status. Категория («текущие» /
+    // «выполненные» / «отклонено») выставляется автоматически по статусу
+    // в syncWorkingCategory() при каждом статусном переходе, чтобы панели,
+    // построенные на категориях, не расходились с панелями по статусам.
+    // ==========================================
+    public const CATEGORY_CURRENT  = 'текущие';
+    public const CATEGORY_DONE     = 'выполненные';
+    public const CATEGORY_REJECTED = 'отклонено';
+
+    /**
+     * Фиксированные позиции справочника categories: название => id.
+     * Единственный источник позиций для OrderCategorySeeder и ensure().
+     * На них опирается orders.category_id (DEFAULT 1 + FK) и фильтры панелей.
+     */
+    public const WORKING_CATEGORY_IDS = [
+        self::CATEGORY_CURRENT  => 1,
+        self::CATEGORY_DONE     => 2,
+        self::CATEGORY_REJECTED => 3,
+    ];
+
+    /** Названия системных категорий (админке запрещено их менять/удалять). */
+    public static function workingTitles(): array
+    {
+        return [self::CATEGORY_CURRENT, self::CATEGORY_DONE, self::CATEGORY_REJECTED];
+    }
+
+    /**
+     * Гарантировать системные категории на фиксированных позициях (id 1/2/3).
+     *
+     * Зачем фиксированные id:
+     *  - orders.category_id: DEFAULT 1 + FK на categories — на пустом
+     *    справочнике вставка заявки без явной категории молча падает;
+     *  - режим сравнения: пересевы демо-стенда дают одинаковые id от
+     *    прогона к прогону — снимки и логи сравнимы без пересчёта ссылок;
+     *  - боевой: деплой идёт migrate --force без --seed (deploy/README) —
+     *    позиции восстанавливает workingCategory() при первой же заявке.
+     *
+     * Идемпотентно и не портит чужие данные:
+     *  - позиция свободна → вставка с явным id;
+     *  - название уже есть на другой позиции БЕЗ заявок → переезд на
+     *    фиксированную (FK пуст, ссылок нет), включая обмен местами
+     *    («текущие»@2 ↔ «выполненные»@1) — сначала снимаем, потом сеем;
+     *  - у категории есть заявки → не двигаем (FK), работаем по названию;
+     *  - фиксированная позиция занята НЕ системной категорией → не
+     *    отбираем, сеем название на свободную позицию, в отчёт — варнинг.
+     *
+     * @return string[] строки отчёта (сидер печатает их в консоль)
+     */
+    public static function ensureWorkingCategories(): array
+    {
+        $report   = [];
+        $detached = []; // title => прежний id (сняты в фазе 1, сеем заново)
+
+        // Фаза 1: системные категории не на своих позициях БЕЗ заявок —
+        // снимаем с мест. Иначе обмен местами не разрешается: каждая
+        // занимает позицию другой.
+        foreach (self::WORKING_CATEGORY_IDS as $title => $fixedId) {
+            $row = Category::where('title', $title)->first();
+            if (!$row || $row->id === $fixedId) {
+                continue;
+            }
+            if ($row->orders()->exists()) {
+                $report[] = "⚠ «{$title}» остаётся на id {$row->id}: есть заявки, перенос сломал бы FK";
+                continue;
+            }
+            $detached[$title] = $row->id;
+            $row->delete();
+        }
+
+        // Фаза 2: недостающие сеем на фиксированные позиции.
+        $explicitIds = false;
+        foreach (self::WORKING_CATEGORY_IDS as $title => $fixedId) {
+            if (Category::where('title', $title)->exists()) {
+                continue;
+            }
+            $old = $detached[$title] ?? null;
+            if ($occupant = Category::find($fixedId)) {
+                Category::create(['title' => $title]);
+                $suffix = $old !== null ? " (была id {$old})" : '';
+                $report[] = "⚠ id {$fixedId} занят «{$occupant->title}» — «{$title}»{$suffix} на свободной позиции";
+                continue;
+            }
+            Category::create(['id' => $fixedId, 'title' => $title]);
+            $explicitIds = true;
+            $report[] = $old !== null
+                ? "✓ «{$title}»: id {$old} → id {$fixedId} (фиксированная позиция)"
+                : "✓ «{$title}» → id {$fixedId}";
+        }
+
+        // PostgreSQL: вставка с явным id не двигает sequence — следующий
+        // Category::create() из админки получил бы duplicate key на id 1.
+        // Подтягиваем sequence к MAX(id). SQLite последовательностей
+        // не имеет (id сам берётся по max rowid).
+        if ($explicitIds && Category::query()->getConnection()->getDriverName() === 'pgsql') {
+            \Illuminate\Support\Facades\DB::statement(
+                "SELECT setval(pg_get_serial_sequence('categories','id'),"
+                . " (SELECT COALESCE(MAX(id), 1) FROM categories))"
+            );
+        }
+
+        return $report;
+    }
+
+    public static function categoryTitleForStatus(?string $status): string
+    {
+        return match ($status) {
+            self::STATUS_COMPLETED => self::CATEGORY_DONE,
+            self::STATUS_CANCELLED => self::CATEGORY_REJECTED,
+            default                => self::CATEGORY_CURRENT, // new / in_progress / paused
+        };
+    }
+
+    /**
+     * Найти категорию рабочего состояния по названию (одна из workingTitles).
+     * Если справочник пуст — восстановить его на фиксированных позициях:
+     * боевой деплой сеет только миграции (deploy/README: migrate без --seed),
+     * демо стартует с затёртого categories — и там, и там первая же
+     * заявка сама ставит системные категории на места.
+     */
+    public static function workingCategory(string $title): Category
+    {
+        $existing = Category::where('title', $title)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        static::ensureWorkingCategories();
+
+        return Category::where('title', $title)->firstOrFail();
+    }
+
+    /** Категория «текущие» (куда попадает заявка при создании). */
+    public static function currentCategory(): Category
+    {
+        return static::workingCategory(static::CATEGORY_CURRENT);
+    }
+
+    /**
+     * Синхронизировать категорию рабочего состояния с текущим статусом.
+     * Вызывается после каждого изменения статуса заявки.
+     */
+    public function syncWorkingCategory(): void
+    {
+        $category = static::workingCategory(static::categoryTitleForStatus($this->status));
+        if ($this->category_id !== $category->id) {
+            $this->category_id = $category->id;
+            $this->save();
+            // сбросить закэшированную связь: иначе $order->category отдаёт старую
+            $this->unsetRelation('category');
+        }
+    }
+
+    /**
+     * Записать действие с заявкой в журнал событий (кто, когда, что сделал).
+     * Актёр подставляется EventLogger'ом из auth() либо передаётся явно.
+     */
+    public static function logEvent(self $order, string $action, ?string $oldValue = null, ?string $newValue = null, array $context = []): void
+    {
+        \App\Services\EventLogger::log(
+            entityType: 'order',
+            entityId: $order->id,
+            action: $action,
+            oldValue: $oldValue,
+            newValue: $newValue,
+            context: $context,
+            entityLabel: 'Заявка #' . $order->id,
+        );
+    }
 
     // ==========================================
     // ТИПЫ РАБОТ

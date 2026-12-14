@@ -20,6 +20,7 @@ use App\Exceptions\NoRouteAvailableException;
 use App\Domain\RouteBlockReason;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\Attributes\On;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
@@ -34,6 +35,7 @@ use Livewire\Attributes\Locked; // для сохранения объектов 
 class DriverPanel extends Component
 {
     use WithAlerts;
+    use WithFileUploads;
     #[Locked] // Блокирует внутреннюю магию и защищает объект от превращения в массив
     public ?Truck $truck = null;
     public ?int $selectedTruckId = null;
@@ -53,7 +55,8 @@ class DriverPanel extends Component
     public string $statusLabel = '';
     //данные для заявок
     public $contentSearch;
-    public $categoryId;
+    // 'current' — сентинел категории «текущие» (дефолтный фильтр вкладки заявок)
+    public $categoryId = 'current';
     public $userId;
     public $createdAt;
     public $mashineId;
@@ -91,6 +94,19 @@ class DriverPanel extends Component
     public ?array $currentServiceTask = null;
     // Запланированное обслуживание на смену
     public array $plannedShiftServices = [];
+
+    // ==========================================
+    // ЗАЯВКИ (перенос из легаси-CRUD на Livewire, по образцу ExcavatorPanel)
+    // ==========================================
+    public bool $showCreateOrderModal = false;
+    public bool $showOrderDetailsModal = false;
+    public ?int $viewingOrderId = null;
+    public $viewingOrder = null;
+    public string $newOrderContent = '';
+    public $newOrderImage = null;
+    public array $newOrderSets = [];
+    // Фильтры вкладки заявок (categoryId/userId/mashineId/createdAt/contentSearch
+    // объявлены выше, в блоке фильтров)
 
 
     public function mount(): void
@@ -1578,6 +1594,176 @@ class DriverPanel extends Component
         $this->addedFuel = null;
     }
 
+    // ==========================================
+    // ЗАЯВКИ: создание/просмотр/удаление (Livewire-замена легаси-CRUD)
+    // mashine_id берём из карточки оборудования выбранного самосвала.
+    // ==========================================
+
+    public function openCreateOrderModal(): void
+    {
+        $this->reset(['newOrderContent', 'newOrderImage', 'newOrderSets']);
+        $this->showCreateOrderModal = true;
+    }
+
+    public function closeCreateOrderModal(): void
+    {
+        $this->showCreateOrderModal = false;
+        $this->reset(['newOrderContent', 'newOrderImage', 'newOrderSets']);
+    }
+
+    public function createOrder(): void
+    {
+        // mashine_id прямым запросом — Livewire не сохраняет модель Truck
+        // между запросами надёжно, а selectedTruckId — простое число.
+        $truck = Truck::find($this->selectedTruckId);
+        $mashineId = $truck?->mashine_id;
+
+        if ($truck && !$mashineId) {
+            // У самосвала нет карточки оборудования — создаём и привязываем
+            // (по образцу ExcavatorPanel::createOrder для экскаваторов),
+            // иначе заявкам водителя не к чему прикрепиться.
+            $mashine = \App\Models\Mashine::create([
+                'number' => 'Самосвал ' . $truck->number,
+            ]);
+            $truck->update(['mashine_id' => $mashine->id]);
+            $mashineId = $mashine->id;
+        }
+
+        if (!$mashineId) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Сначала выберите грузовик']);
+            return;
+        }
+
+        $this->validate([
+            'newOrderContent' => 'required|string|max:2000',
+            'newOrderSets'    => 'array',
+            'newOrderSets.*'  => 'exists:sets,id',
+            'newOrderImage'   => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ]);
+
+        $currentCategory = \App\Models\Category::firstOrCreate(['title' => 'текущие']);
+
+        $imagePath = null;
+        if ($this->newOrderImage) {
+            $imagePath = $this->newOrderImage->store('orders', 'public');
+        }
+
+        $order = \App\Models\Order::create([
+            'content'     => $this->newOrderContent,
+            'mashine_id'  => $mashineId,
+            'category_id' => $currentCategory->id,
+            'user_id_req' => auth()->id(),
+            'image'       => $imagePath,
+        ]);
+        \App\Models\Order::logEvent($order, 'created', null, \App\Models\Order::STATUS_NEW, ['mashine_id' => $mashineId]);
+
+        foreach ($this->newOrderSets as $setId) {
+            \App\Models\MashineSet::firstOrCreate([
+                'mashine_id' => $mashineId,
+                'set_id'     => $setId,
+            ]);
+        }
+
+        $this->dispatch('notify', [
+            'type'    => 'success',
+            'message' => 'Заявка создана и направлена мастеру',
+        ]);
+
+        $this->closeCreateOrderModal();
+    }
+
+    public function viewOrder(int $orderId): void
+    {
+        $this->viewingOrderId = $orderId;
+        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+            ->find($orderId);
+        $this->showOrderDetailsModal = true;
+    }
+
+    public function closeOrderDetailsModal(): void
+    {
+        $this->showOrderDetailsModal = false;
+        $this->viewingOrderId = null;
+        $this->viewingOrder = null;
+    }
+
+    public function deleteOrder(int $orderId): void
+    {
+        $order = \App\Models\Order::find($orderId);
+        if (!$order) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Заявка не найдена']);
+            return;
+        }
+
+        if ($order->user_id_req !== auth()->id() && auth()->user()?->role !== 'admin') {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Удалить заявку может только её автор']);
+            return;
+        }
+
+        $order->delete();
+        \App\Models\Order::logEvent($order, 'deleted', $order->status, null, ['soft_delete' => true]);
+        $this->dispatch('notify', ['type' => 'info', 'message' => 'Заявка удалена']);
+        if ($this->viewingOrderId === $orderId) {
+            $this->closeOrderDetailsModal();
+        }
+    }
+
+    /**
+     * Отметить заявку выполненной (легко устранимая — сразу, без осмотра).
+     * По процессу это может сделать любой работник эксплуатирующего или
+     * обслуживающего персонала; водитель действует по своему самосвалу.
+     */
+    public function completeOrder(int $orderId): void
+    {
+        $order = \App\Models\Order::find($orderId);
+        if (!$order) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Заявка не найдена']);
+            return;
+        }
+
+        if ($order->status === \App\Models\Order::STATUS_COMPLETED) {
+            $this->dispatch('notify', ['type' => 'info', 'message' => 'Заявка уже выполнена']);
+            return;
+        }
+
+        $oldStatus = $order->status;
+        $order->update([
+            'status'       => \App\Models\Order::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'user_exec'    => auth()->id(),
+        ]);
+        // Категория «выполненные» — автоматически по статусу
+        $order->syncWorkingCategory();
+        \App\Models\Order::logEvent($order, 'completed', $oldStatus, \App\Models\Order::STATUS_COMPLETED, ['user_exec' => auth()->id()]);
+
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Заявка отмечена как выполненная']);
+        if ($this->viewingOrderId === $orderId) {
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+                ->find($orderId);
+        }
+    }
+
+    public function toggleSet(int $mashineId, int $setId): void
+    {
+        $existing = \App\Models\MashineSet::where('mashine_id', $mashineId)
+            ->where('set_id', $setId)
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+        } else {
+            \App\Models\MashineSet::create([
+                'mashine_id' => $mashineId,
+                'set_id'     => $setId,
+            ]);
+        }
+
+        if ($this->viewingOrderId) {
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+                ->find($this->viewingOrderId);
+        }
+    }
+
     public function render()
     {
         $categories = \App\Models\Category::all();
@@ -1589,11 +1775,16 @@ class DriverPanel extends Component
               ->when($this->contentSearch, function($q) {
                   $q->where('content', 'like', '%' . $this->contentSearch . '%');
               })
-              ->when($this->categoryId, function($q) {
+              // 'current' = категория «текущие» (по названию), число = id категории
+              ->when($this->categoryId === 'current', function($q) {
+                  $q->where('category_id', \App\Models\Order::currentCategory()->id);
+              })
+              ->when($this->categoryId && $this->categoryId !== 'current', function($q) {
                   $q->where('category_id', $this->categoryId);
               })
               ->when($this->userId, function($q) {
-                  $q->where('user_id', $this->userId);
+                  // Автор заявки — поле user_id_req (user_id в orders нет)
+                  $q->where('user_id_req', $this->userId);
               })
               ->when($this->createdAt, function($q) {
                   $q->whereDate('created_at', $this->createdAt);

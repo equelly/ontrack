@@ -5,6 +5,7 @@
                     <div>
                         <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Категория</label>
                         <select wire:model.live="categoryId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
+                            <option value="current">Текущие</option>
                             <option value="">Все</option>
                             @foreach($categories as $category)
                                 <option wire:key="category-{{ $loop->iteration }}" value="{{ $category->id }}">{{ $category->title }}</option>

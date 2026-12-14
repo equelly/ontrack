@@ -33,7 +33,8 @@ class ExcavatorPanel extends Component
     public array $productivityStats = [];
     // для заявок
     public $contentSearch;
-    public $categoryId;
+    // 'current' — сентинел категории «текущие» (дефолтный фильтр вкладки заявок)
+    public $categoryId = 'current';
     public $userId;
     public $createdAt;
 
@@ -1272,13 +1273,14 @@ class ExcavatorPanel extends Component
             $imagePath = $this->newOrderImage->store('orders', 'public');
         }
 
-        \App\Models\Order::create([
+        $order = \App\Models\Order::create([
             'content'     => $this->newOrderContent,
             'mashine_id'  => $mashineId,
             'category_id' => $currentCategory->id,
             'user_id_req' => auth()->id(),
             'image'       => $imagePath,
         ]);
+        \App\Models\Order::logEvent($order, 'created', null, \App\Models\Order::STATUS_NEW, ['mashine_id' => $mashineId]);
 
         foreach ($this->newOrderSets as $setId) {
             \App\Models\MashineSet::firstOrCreate([
@@ -1323,8 +1325,44 @@ class ExcavatorPanel extends Component
         }
 
         $order->delete();
+        \App\Models\Order::logEvent($order, 'deleted', $order->status, null, ['soft_delete' => true]);
         $this->dispatch('notify', ['type' => 'info', 'message' => 'Заявка удалена']);
         if ($this->viewingOrderId === $orderId) $this->closeOrderDetailsModal();
+    }
+
+    /**
+     * Отметить заявку выполненной (легко устранимая — сразу, без осмотра).
+     * По процессу это может сделать любой работник эксплуатирующего или
+     * обслуживающего персонала; машинист действует по своему экскаватору.
+     */
+    public function completeOrder(int $orderId): void
+    {
+        $order = \App\Models\Order::find($orderId);
+        if (!$order) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Заявка не найдена']);
+            return;
+        }
+
+        if ($order->status === \App\Models\Order::STATUS_COMPLETED) {
+            $this->dispatch('notify', ['type' => 'info', 'message' => 'Заявка уже выполнена']);
+            return;
+        }
+
+        $oldStatus = $order->status;
+        $order->update([
+            'status'       => \App\Models\Order::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'user_exec'    => auth()->id(),
+        ]);
+        // Категория «выполненные» — автоматически по статусу
+        $order->syncWorkingCategory();
+        \App\Models\Order::logEvent($order, 'completed', $oldStatus, \App\Models\Order::STATUS_COMPLETED, ['user_exec' => auth()->id()]);
+
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Заявка отмечена как выполненная']);
+        if ($this->viewingOrderId === $orderId) {
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+                ->find($orderId);
+        }
     }
 
     public function toggleSet(int $mashineId, int $setId): void
@@ -1355,11 +1393,16 @@ class ExcavatorPanel extends Component
               ->when($this->contentSearch, function($q) {
                   $q->where('content', 'like', '%' . $this->contentSearch . '%');
               })
-              ->when($this->categoryId, function($q) {
+              // 'current' = категория «текущие» (по названию), число = id категории
+              ->when($this->categoryId === 'current', function($q) {
+                  $q->where('category_id', \App\Models\Order::currentCategory()->id);
+              })
+              ->when($this->categoryId && $this->categoryId !== 'current', function($q) {
                   $q->where('category_id', $this->categoryId);
               })
               ->when($this->userId, function($q) {
-                  $q->where('user_id', $this->userId);
+                  // Автор заявки — поле user_id_req (user_id в orders нет)
+                  $q->where('user_id_req', $this->userId);
               })
               ->when($this->createdAt, function($q) {
                   $q->whereDate('created_at', $this->createdAt);

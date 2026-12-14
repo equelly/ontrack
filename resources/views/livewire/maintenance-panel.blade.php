@@ -77,6 +77,7 @@
     <div class="bg-white rounded-xl border shadow-sm p-4 mb-4" x-show="tab === 'orders'">
         <div class="flex flex-wrap items-center gap-2">
             <select wire:model.live="filterStatus" class="text-xs border-gray-300 rounded-md py-1.5 px-2">
+                <option value="active">Текущие (активные)</option>
                 <option value="all">Все статусы</option>
                 @foreach (\App\Models\Order::STATUS_LABELS as $value => $label)
                     <option value="{{ $value }}">{{ $label }}</option>

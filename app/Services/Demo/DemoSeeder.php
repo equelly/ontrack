@@ -53,6 +53,11 @@ class DemoSeeder
         'zones', 'dumps', 'trucks', 'truck_models', 'miners', 'rocks', 'mashines',
         // пользователи и инфраструктура
         'users', 'service_posts', 'system_settings', 'orders',
+        // системный справочник категорий заявок: пересев демо всегда
+        // стартует с пустого справочника → фиксированные позиции (id 1/2/3)
+        // от прогона к прогону одинаковые (режим сравнения). Сеется
+        // заново сразу после wipeAll — OrderCategorySeeder.
+        'categories',
     ];
 
     /** Операционные таблицы для мягкого сброса (demo:reset). */
@@ -213,6 +218,17 @@ class DemoSeeder
         } catch (\Throwable $e) {
             // Enum-справочники могли быть засеяны ранее — не критично.
         }
+
+        // Системные категории заявок на фиксированных позициях (id 1/2/3):
+        // WIPE_TABLES затёр categories — восстанавливаем сразу, чтобы
+        // каждый пересев демо-стенда давал одинаковые id (режим сравнения:
+        // снимки и логи сопоставимы между прогонами без пересчёта ссылок).
+        try {
+            Artisan::call('db:seed', ['class' => 'OrderCategorySeeder', '--force' => true]);
+        } catch (\Throwable $e) {
+            // Не критично: Order::workingCategory() восстановит справочник
+            // при первой же заявке.
+        }
     }
 
     private function seedLimestoneMetrics(): void
@@ -287,6 +303,18 @@ class DemoSeeder
                 return;
             }
 
+            // Демо-заявки — это «текущие» заявки, уже прошедшие осмотр
+            // (критичность + оценка времени + инспектор): по целевому процессу
+            // именно в таком виде они являются материалом планировщика ТО
+            // (MaintenancePlannerService берёт активные заявки с оценкой).
+            // Категория «текущие» — та же, в которую заявки попадают при
+            // создании в панелях. Передаём её явно: у orders.category_id
+            // дефолт id=1, которого на свежей базе не существует (пустой
+            // справочник categories), и без явной категории FK молча роняет
+            // вставку — снаружи остаётся только warning «не посеяны».
+            // firstOrCreate — идемпотентно, categories не входит в WIPE_TABLES.
+            $category = \App\Models\Order::currentCategory();
+
             // 90 + 45 + 45 = 180 мин = 3.0 ч: зажигает сценарий B (>=3 заявок,
             // >2 ч) — критичная и пара мелких, и окно для ТО при любом перекосе.
             $inspected = [
@@ -318,6 +346,7 @@ class DemoSeeder
 
             foreach ($inspected as $fields) {
                 \App\Models\Order::create($fields + [
+                    'category_id' => $category->id,
                     'user_id_req'  => $user->id,
                     'inspector_id' => $user->id,
                     'inspected_at' => now(),

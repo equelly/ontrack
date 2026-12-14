@@ -13,6 +13,7 @@ use App\Models\ServicePost;
 use App\Models\Rock;
 use App\Models\Set;
 use App\Models\Category;
+use App\Models\Order;
 use App\Models\Dump;
 use App\Models\SystemSetting;
 use App\Models\MinerStatus as MinerStatusModel;
@@ -523,6 +524,13 @@ class AdminPanel extends Component
         }
         $cat = Category::find($id);
         if ($cat) {
+            // Системные категории («текущие»/«выполненные»/«отклонено») —
+            // часть жизненного цикла заявок: rename разорвал бы связку
+            // статус ↔ категория (Order::categoryTitleForStatus).
+            if (in_array($cat->title, Order::workingTitles(), true)) {
+                $this->dispatch('notify', ['type' => 'error', 'message' => '«' . $cat->title . '» — системная категория жизненного цикла заявок, переименование запрещено']);
+                return;
+            }
             $cat->update(['title' => mb_substr($value, 0, 100)]);
             $this->dispatch('notify', ['type' => 'success', 'message' => 'Категория обновлена']);
         }
@@ -532,6 +540,14 @@ class AdminPanel extends Component
     {
         $cat = Category::find($id);
         if (!$cat) {
+            return;
+        }
+        // Системные категории удалять нельзя, даже пока в них нет заявок:
+        // жизненный цикл заявок синхронизирует их по названию
+        // (Order::syncWorkingCategory) — после удаления «текущих» первая
+        // же заявка создала бы новую категорию на случайной позиции.
+        if (in_array($cat->title, Order::workingTitles(), true)) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => '«' . $cat->title . '» — системная категория жизненного цикла заявок, удаление запрещено']);
             return;
         }
         if ($cat->orders()->exists()) {
