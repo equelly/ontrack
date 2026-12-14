@@ -342,6 +342,9 @@
             </div>
 
             <div class="d-grid gap-2 mb-4">
+                <a href="{{ asset('docs/functional-description.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
+                    <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Описание функциональных характеристик (PDF)</span>
+                </a>
                 <a href="{{ asset('docs/user-manual.pdf') }}" target="_blank" rel="noopener" class="sq-doc">
                     <span class="sq-doc-title"><i class="fas fa-file-pdf"></i> Руководство пользователя (PDF)</span>
                 </a>
