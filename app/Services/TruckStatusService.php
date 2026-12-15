@@ -474,7 +474,8 @@ class TruckStatusService
             $this->notifyDispatcher($truck, 'breakdown', $beforeBreakdown);
 
         } else {
-            // Отменяем рейс
+            // Сброс маршрута (отмена рейса): закрываем паузы, завершаем рейс
+            // с нулевым объёмом, освобождаем заявку.
             if ($trip) {
                 // Завершаем все активные паузы
                 foreach ($trip->pauses()->whereNull('ended_at')->get() as $pause) {
@@ -488,23 +489,42 @@ class TruckStatusService
                 ]);
             }
 
-            // Освобождаем mining_order
-            $order = MiningOrder::where('truck_id', $truck->id)->first();
-            if ($order) {
-                $order->update(['truck_id' => null, 'zone_id' => null]);
-            }
-
-            $truck->update([
-                'status' => 'free',
-                'before_breakdown' => null,
-                'pause_started_at' => null,
+            // Освобождаем mining_order (если заявка была закреплена — QB, как в
+            // WithTrucks: truck_id у MiningOrder не fillable, модельное update
+            // молча игнорирует сброс truck_id)
+            MiningOrder::where('truck_id', $truck->id)->update([
+                'truck_id' => null,
+                'zone_id'  => null,
             ]);
 
-            Log::info("Truck {$truck->id} resolved from breakdown - trip cancelled, going to free");
-            $this->notifyDispatcher($truck, 'breakdown', 'free');
+            if ($continueTrip) {
+                // «Поломка устранена», но рейса уже нет (маршрут был сброшен во
+                // время поломки): возвращаем самосвал в отстой. Маршрут НЕ
+                // назначаем автоматически — водитель/диспетчер берёт его штатно
+                // (как и после обычного free: onFree маршрут не раздаёт).
+                $truck->update([
+                    'status' => 'free',
+                    'before_breakdown' => null,
+                    'pause_started_at' => null,
+                ]);
 
-            // Назначаем новый маршрут
-            $this->assignmentService->assignForTruck($truck);
+                Log::info("Truck {$truck->id} resolved from breakdown - no trip to continue, going to free");
+                $this->notifyDispatcher($truck, 'breakdown', 'free');
+            } else {
+                // Водитель сбросил маршрут, оставаясь сломанным: самосвал
+                // ОСТАЁТСЯ в поломке до устранения неисправности («Поломка
+                // устранена» / решение диспетчера) — новому маршруту браться
+                // неоткуда, сломанной машине ехать нельзя. Просто сбрасываем
+                // маршрут: таймер поломки (pause_started_at) продолжает идти.
+                // before_breakdown обнуляем — рейса больше нет, «вернуться к
+                // прежнему статусу» неактуален.
+                $truck->update(['before_breakdown' => null]);
+
+                Log::info("Truck {$truck->id} cancelled trip during breakdown - stays broken until fixed, route reset");
+                // Статус не менялся, но заявка освободилась — дёргаем панели
+                // диспетчера/мастера на обновление списков.
+                $this->notifyDispatcher($truck, 'breakdown', 'breakdown');
+            }
         }
     }
 

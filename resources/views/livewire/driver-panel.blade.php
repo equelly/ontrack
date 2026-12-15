@@ -832,28 +832,14 @@
             <div class="p-4">
                 <div class="mb-4">
                     <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Причина</label>
-                    @php
-                        // Опции задержки фильтруются по текущему статусу самосвала:
-                        //  • to_miner (движение к забою за погрузкой) — «Очередь на выгрузку» неактуальна
-                        //  • transporting (перевозка груза к выгрузке) — «Ожидание погрузки» неактуально
-                        $delayOptions = [
-                            'traffic'           => 'Пробки',
-                            'road_works'        => 'Дорожные работы',
-                            'waiting_loading'   => 'Ожидание погрузки',
-                            'waiting_unloading' => 'Очередь на выгрузку',
-                            'weather'           => 'Погодные условия',
-                            'other'             => 'Другое',
-                        ];
-                        $curStatus  = $truck->status;
-                        $statusVal  = $curStatus instanceof \App\Enums\Truck\TruckStatus ? $curStatus->value : $curStatus;
-                        if ($statusVal === 'to_miner') {
-                            unset($delayOptions['waiting_unloading']);
-                        } elseif ($statusVal === 'transporting') {
-                            unset($delayOptions['waiting_loading']);
-                        }
-                    @endphp
+                    {{-- Список причин отдаёт DriverPanel::delayReasons() — единый
+                         источник для селекта и серверной нормализации. Этап
+                         погрузки (to_miner/waiting_loading/loading): только
+                         «Ожидание погрузки», «Погодные условия», «Другое»;
+                         ход с грузом (transporting+): пробки, дорожные работы,
+                         очередь на выгрузку, погода, другое. --}}
                     <select wire:model="delayReason" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
-                        @foreach($delayOptions as $delayValue => $delayLabel)
+                        @foreach($this->delayReasons() as $delayValue => $delayLabel)
                             <option value="{{ $delayValue }}">{{ $delayLabel }}</option>
                         @endforeach
                     </select>

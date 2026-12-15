@@ -797,7 +797,7 @@ class DriverPanel extends Component
 
             $this->dispatch('notify', [
                 'type' => 'info',
-                'message' => 'Рейс отменён. Получен новый маршрут.',
+                'message' => 'Маршрут сброшен. Самосвал остаётся в поломке до устранения неисправности.',
             ]);
         } catch (\Exception $e) {
             Log::error('Breakdown cancel failed', ['error' => $e->getMessage()]);
@@ -1055,13 +1055,74 @@ class DriverPanel extends Component
         $this->showZoneModal = false;
     }
 
+    /**
+     * Причины задержки, доступные водителю на ТЕКУЩЕМ этапе рейса.
+     *
+     * Этап погрузки (to_miner / waiting_loading / loading): только логически
+     * верные причины — «Ожидание погрузки», «Погодные условия», «Другое».
+     * «Пробки», «Дорожные работы» и «Очередь на выгрузку» к погрузке не
+     * относятся и из списка убраны.
+     *
+     * Ход с грузом (transporting и далее): пробки, дорожные работы, очередь
+     * на выгрузку, погодные условия, другое.
+     *
+     * @return array<string, string> value => label
+     */
+    public function delayReasons(): array
+    {
+        $all = [
+            'traffic'           => 'Пробки',
+            'road_works'        => 'Дорожные работы',
+            'waiting_loading'   => 'Ожидание погрузки',
+            'waiting_unloading' => 'Очередь на выгрузку',
+            'weather'           => 'Погодные условия',
+            'other'             => 'Другое',
+        ];
+
+        $status = $this->truck?->status;
+        $statusValue = $status instanceof TruckStatusEnum ? $status->value : (string) $status;
+
+        if (in_array($statusValue, ['to_miner', 'waiting_loading', 'loading'], true)) {
+            // Этап погрузки
+            return [
+                'waiting_loading' => $all['waiting_loading'],
+                'weather'         => $all['weather'],
+                'other'           => $all['other'],
+            ];
+        }
+
+        // Ход с грузом / выгрузка
+        return [
+            'traffic'           => $all['traffic'],
+            'road_works'        => $all['road_works'],
+            'waiting_unloading' => $all['waiting_unloading'],
+            'weather'           => $all['weather'],
+            'other'             => $all['other'],
+        ];
+    }
+
+    /**
+     * Причина задержки валидна для текущего этапа? Если нет (статус сменился
+     * после открытия модалки, replay офлайн-очереди и т.п.) — подставляем
+     * первую логически верную причину этапа.
+     */
+    protected function normalizeDelayReason(): void
+    {
+        $reasons = $this->delayReasons();
+        if (!array_key_exists($this->delayReason, $reasons)) {
+            $this->delayReason = (string) array_key_first($reasons);
+        }
+    }
+
     public function openDelayModal(): void
     {
-        // Сбрасываем причину на всегда-доступную (traffic присутствует при любом
-        // статусе). Иначе после фильтрации опций по статусу в селекте мог остаться
-        // скрытый, но формально выбранный вариант (например, waiting_unloading,
-        // выбранный ранее в to_miner) — и confirmDelay ушёл бы с ним.
-        $this->delayReason = 'traffic';
+        // Причина по умолчанию — первая логически верная на текущем этапе.
+        // Прежний жёсткий сброс на «traffic» не годится: на этапе погрузки
+        // «Пробки» в списке больше нет. Иначе после фильтрации опций по этапу
+        // в селекте мог остаться скрытый, но формально выбранный вариант
+        // (например, waiting_unloading, выбранный ранее в to_miner) —
+        // и confirmDelay ушёл бы с ним.
+        $this->normalizeDelayReason();
         $this->showDelayModal = true;
     }
 
@@ -1073,6 +1134,9 @@ class DriverPanel extends Component
     public function confirmDelay(): void
     {
         try {
+            // Защита сервера: причина должна быть из списка текущего этапа
+            $this->normalizeDelayReason();
+
             $statusService = app(TruckStatusService::class);
             $statusService->changeStatus($this->truck, 'delayed', [
                 'reason' => $this->delayReason,

@@ -256,8 +256,19 @@ trait WithTrucks
 
         try {
             if ($oldStatus === 'breakdown' && $target === 'free') {
-                // Поломка → отстой: сервис сам отменит рейс (пауза, объём 0, заявка)
-                app(TruckStatusService::class)->resolveBreakdown($truck, false);
+                // Поломка → отстой: сервис отменит рейс (пауза, объём 0, заявка),
+                // но оставит самосвал в поломке до устранения — диспетчер явным
+                // решением выводит его в отстой (лог + broadcast через changeStatus).
+                $service = app(TruckStatusService::class);
+                $service->resolveBreakdown($truck, false);
+                $truck->refresh();
+                if ($this->truckStatusValue($truck->status) === 'breakdown') {
+                    $service->changeStatus($truck, 'free', [
+                        'force'  => true,
+                        'reason' => 'dispatcher',
+                        'client_action_at' => $clientActionAt,
+                    ]);
+                }
             } elseif ($oldStatus === 'breakdown' && $target === $previousStatus) {
                 // «Вернуться к …» из поломки: пауза закрывается, рейс продолжается
                 app(TruckStatusService::class)->resolveBreakdown($truck, true);
