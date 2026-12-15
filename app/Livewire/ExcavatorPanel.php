@@ -1206,12 +1206,16 @@ class ExcavatorPanel extends Component
             $order->update(['image' => $imagePath]);
         }
 
-        // Обновляем комплектацию
+        // Обновляем комплектацию — только позиции экскаваторного каталога
+        // (раздельная комплектация: автомобильные не прилипают).
         $mashineId = Miner::where('id', $this->selectedMinerId)->value('mashine_id');
         if ($mashineId) {
             // Удаляем старые, добавляем новые
             \App\Models\MashineSet::where('mashine_id', $mashineId)->delete();
-            foreach ($this->newOrderSets as $setId) {
+            $allowedSetIds = \App\Models\Set::ofType(
+                \App\Models\Mashine::where('id', $mashineId)->value('type') ?: \App\Models\Mashine::TYPE_EXCAVATOR
+            )->pluck('id')->all();
+            foreach (array_intersect($this->newOrderSets ?? [], $allowedSetIds) as $setId) {
                 \App\Models\MashineSet::firstOrCreate([
                     'mashine_id' => $mashineId,
                     'set_id'     => $setId,
@@ -1245,10 +1249,13 @@ class ExcavatorPanel extends Component
         $mashineId = Miner::where('id', $this->selectedMinerId)->value('mashine_id');
 
         if (!$mashineId) {
-            // Автоматически создаём карточку оборудования и привязываем к забою
+            // Автоматически создаём карточку оборудования и привязываем к забою.
+            // Тип задаём сразу: забой = экскаватор, иначе карточка без типа
+            // получит автомобильную комплектацию в формах.
             $minerName = Miner::where('id', $this->selectedMinerId)->value('name_miner');
             $mashine = \App\Models\Mashine::create([
                 'number' => $minerName ?? 'ЭКГ-' . $this->selectedMinerId,
+                'type'   => \App\Models\Mashine::TYPE_EXCAVATOR,
             ]);
             Miner::where('id', $this->selectedMinerId)->update(['mashine_id' => $mashine->id]);
             $mashineId = $mashine->id;
@@ -1282,7 +1289,12 @@ class ExcavatorPanel extends Component
         ]);
         \App\Models\Order::logEvent($order, 'created', null, \App\Models\Order::STATUS_NEW, ['mashine_id' => $mashineId]);
 
-        foreach ($this->newOrderSets as $setId) {
+        // Комплектация раздельная: сохраняем только позиции экскаваторного
+        // каталога, даже если в запросе подсунули автомобильные.
+        $allowedSetIds = \App\Models\Set::ofType(
+            \App\Models\Mashine::where('id', $mashineId)->value('type') ?: \App\Models\Mashine::TYPE_EXCAVATOR
+        )->pluck('id')->all();
+        foreach (array_intersect($this->newOrderSets ?? [], $allowedSetIds) as $setId) {
             \App\Models\MashineSet::firstOrCreate([
                 'mashine_id' => $mashineId,
                 'set_id'     => $setId,
@@ -1367,6 +1379,16 @@ class ExcavatorPanel extends Component
 
     public function toggleSet(int $mashineId, int $setId): void
     {
+        $mashine = \App\Models\Mashine::find($mashineId);
+        $set = \App\Models\Set::find($setId);
+
+        // Кросс-типовая защита (как в панели мастера): позиция другого
+        // типа техники — например, автомобильная на экскаваторе — не вешается.
+        if (!$mashine || !$set || $set->type !== $mashine->type) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Позиция не подходит для этого типа техники']);
+            return;
+        }
+
         $existing = \App\Models\MashineSet::where('mashine_id', $mashineId)
             ->where('set_id', $setId)->first();
 

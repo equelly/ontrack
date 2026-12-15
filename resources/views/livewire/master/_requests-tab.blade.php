@@ -26,7 +26,7 @@
                         <select wire:model.live="mashineId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
                             <option value="">Все</option>
                             @foreach($allMashines as $mashine)
-                                <option wire:key="mashine-{{ $loop->iteration }}" value="{{ $mashine->id }}">ЭКГ №{{ $mashine->number }}</option>
+                                <option wire:key="mashine-{{ $loop->iteration }}" value="{{ $mashine->id }}">{{ $mashine->label() }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -55,7 +55,7 @@
 
                             <!-- Левая часть: Заявки -->
                             <div class="flex-1 p-4 border-b sm:border-b-0 sm:border-r">
-                                <h5 class="font-bold text-gray-800 mb-3">ЭКГ №{{ $mashine->number }}</h5>
+                                <h5 class="font-bold text-gray-800 mb-3">{{ $mashine->label() }}</h5>
                                 <div class="space-y-3">
                                     @foreach($mashine->orders as $order)
                                         <div wire:key="order-{{ $loop->iteration }}" class="bg-slate-50 p-3 rounded-md border border-slate-200">

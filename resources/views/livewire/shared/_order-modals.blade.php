@@ -25,17 +25,39 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1">Оборудование *</label>
                     <select wire:model.live="newOrderMashineId" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 @error('newOrderMashineId') border-red-500 @enderror">
                         <option value="">— Выберите оборудование —</option>
-                        @foreach(\App\Models\Mashine::orderBy('number')->get() as $mashine)
-                            <option wire:key="mashine-{{ $loop->iteration }}" value="{{ $mashine->id }}">ЭКГ №{{ $mashine->number }}</option>
+                        {{-- Техника двух типов из одной таблицы mashines: экскаваторы
+                             (ЭКГ-…) и автомобили (А001АА… из trucks). Группируем,
+                             чтобы в заявке было видно, для чего она оформляется. --}}
+                        @php
+                            $allMashines = \App\Models\Mashine::orderBy('type')->orderBy('number')->get();
+                            $mashinesByType = $allMashines->groupBy('type');
+                        @endphp
+                        @foreach([\App\Models\Mashine::TYPE_EXCAVATOR => 'Экскаваторы', \App\Models\Mashine::TYPE_AUTOMOBILE => 'Автомобили'] as $typeKey => $typeTitle)
+                            @isset($mashinesByType[$typeKey])
+                                <optgroup label="{{ $typeTitle }}">
+                                    @foreach($mashinesByType[$typeKey] as $mashine)
+                                        <option wire:key="mashine-{{ $mashine->id }}" value="{{ $mashine->id }}">{{ $mashine->label() }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endisset
                         @endforeach
                     </select>
                     @error('newOrderMashineId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
-                {{-- Чекбоксы расходников --}}
-                @php $allSets = \App\Models\Set::all(); @endphp
-                @if($allSets->isNotEmpty())
+                {{-- Чекбоксы расходников — только по типу выбранной техники:
+                     у экскаваторов и автомобилей комплектация РАЗДЕЛЬНАЯ.
+                     До выбора оборудования список не показываем. --}}
+                @php
+                    $selectedMashine = $newOrderMashineId ? \App\Models\Mashine::find($newOrderMashineId) : null;
+                    $allSets = $selectedMashine
+                        ? \App\Models\Set::ofType($selectedMashine->type)->orderBy('name')->get()
+                        : collect();
+                @endphp
+                @if($selectedMashine)
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Комплектация (расходники)</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        Комплектация ({{ $selectedMashine->type === \App\Models\Mashine::TYPE_AUTOMOBILE ? 'автомобиль' : 'экскаватор' }})</label>
+                    @if($allSets->isNotEmpty())
                     <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-md border border-slate-200">
                         @foreach($allSets as $set)
                             <label wire:key="set-{{ $loop->iteration }}" class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
@@ -44,8 +66,13 @@
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-1 text-xs text-gray-500">Отметьте нужные расходники — они сохранятся в комплектации оборудования</p>
+                    <p class="mt-1 text-xs text-gray-500">Отметьте нужные позиции — они сохранятся в комплектации оборудования ({{ $selectedMashine->label() }})</p>
+                    @else
+                    <p class="text-xs text-gray-400 bg-slate-50 border border-slate-200 rounded-md p-3">Для этого типа техники пока нет позиций комплектации — добавьте их в админ-панели (Расходники)</p>
+                    @endif
                 </div>
+                @else
+                <p class="text-xs text-gray-400">Сначала выберите оборудование — позиции комплектации подстраиваются под его тип</p>
                 @endif
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Описание заявки *</label>
@@ -123,7 +150,7 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Оборудование</p>
-                        <p class="text-sm font-medium text-gray-800">ЭКГ №{{ $viewingOrder->mashine?->number ?? '—' }}</p>
+                        <p class="text-sm font-medium text-gray-800">{{ $viewingOrder->mashine?->label() ?? '—' }}</p>
                     </div>
                     <div>
                         <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Автор</p>
@@ -143,8 +170,14 @@
                     </div>
                 </div>
 
-                {{-- Комплектация (расходники оборудования) — с чекбоксами --}}
-                @php $allSets = \App\Models\Set::all(); @endphp
+                {{-- Комплектация (расходники оборудования) — с чекбоксами.
+                     Только позиции типа техники этой заявки: у экскаваторов
+                     и автомобилей комплектация раздельная. --}}
+                @php
+                    $allSets = $viewingOrder->mashine
+                        ? \App\Models\Set::ofType($viewingOrder->mashine->type)->orderBy('name')->get()
+                        : collect();
+                @endphp
                 @if($allSets->isNotEmpty())
                 <div>
                     <p class="text-xs text-gray-500 uppercase font-semibold mb-2">Комплектация</p>

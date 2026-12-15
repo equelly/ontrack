@@ -214,6 +214,8 @@ class MaintenancePanel extends Component
                 $grouped[$mashineId] = [
                     'mashine_id'     => $mashineId,
                     'mashine_number' => $ms->mashine->number,
+                    // Тип-зависимая подпись: «ЭКГ-10» / «Автомобиль А001АА»
+                    'mashine_label'  => $ms->mashine->label(),
                     'sets'           => [],
                     'sets_count'     => 0,
                 ];

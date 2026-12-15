@@ -142,6 +142,26 @@ trait WithRequests
         $this->showCreateOrderModal = true;
     }
 
+    /**
+     * При смене выбранной техники отсеиваем из newOrderSets позиции
+     * другого типа: комплектация экскаваторов и автомобилей раздельная,
+     * чекбоксы другого типа просто не отображаются, но уже отмеченные id
+     * могли остаться в состоянии компонента.
+     */
+    public function updatedNewOrderMashineId(): void
+    {
+        $mashine = $this->newOrderMashineId
+            ? \App\Models\Mashine::find($this->newOrderMashineId)
+            : null;
+
+        if (!$mashine) {
+            return;
+        }
+
+        $allowedIds = \App\Models\Set::ofType($mashine->type)->pluck('id')->all();
+        $this->newOrderSets = array_values(array_intersect($this->newOrderSets ?? [], $allowedIds));
+    }
+
     public function saveOrder(): void
     {
         if ($this->editingOrderId) {
@@ -180,9 +200,11 @@ trait WithRequests
             $order->update(['image' => $imagePath]);
         }
 
-        // Обновляем комплектацию
+        // Обновляем комплектацию — только позиции типа выбранной техники
+        // (раздельные каталоги для экскаваторов и автомобилей).
+        $allowedSetIds = \App\Models\Set::ofType($order->mashine->type ?? 'excavator')->pluck('id')->all();
         \App\Models\MashineSet::where('mashine_id', '=', $order->mashine->id)->delete();
-        foreach ($this->newOrderSets as $setId) {
+        foreach (array_intersect($this->newOrderSets ?? [], $allowedSetIds) as $setId) {
             \App\Models\MashineSet::firstOrCreate([
                 'mashine_id' => $this->newOrderMashineId,
                 'set_id'     => $setId,
@@ -230,8 +252,10 @@ trait WithRequests
             'mashine_id' => $order->mashine_id,
         ]);
 
-        // Сохраняем выбранные расходники в mashine_sets
-        foreach ($this->newOrderSets as $setId) {
+        // Сохраняем выбранные расходники в mashine_sets — только позиции
+        // того же типа техники (раздельная комплектация).
+        $allowedSetIds = \App\Models\Set::ofType($order->mashine->type ?? 'excavator')->pluck('id')->all();
+        foreach (array_intersect($this->newOrderSets ?? [], $allowedSetIds) as $setId) {
             \App\Models\MashineSet::firstOrCreate([
                 'mashine_id' => $this->newOrderMashineId,
                 'set_id'     => $setId,
@@ -360,6 +384,16 @@ trait WithRequests
 
     public function toggleSet(int $mashineId, int $setId): void
     {
+        $mashine = \App\Models\Mashine::find($mashineId);
+        $set = \App\Models\Set::find($setId);
+
+        // Кросс-типовая защита: позиция другого типа техники (например,
+        // экскаваторная позиция на автомобиле) не привязывается.
+        if (!$mashine || !$set || $set->type !== $mashine->type) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Позиция не подходит для этого типа техники']);
+            return;
+        }
+
         $existing = \App\Models\MashineSet::where('mashine_id', $mashineId)
             ->where('set_id', $setId)
             ->first();

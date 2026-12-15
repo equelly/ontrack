@@ -751,7 +751,7 @@
                             
                             <!-- Левая часть: Заявки -->
                             <div class="flex-1 p-4 border-b sm:border-b-0 sm:border-r">
-                                <h5 class="font-bold text-gray-800 mb-3">ЭКГ №{{ $mashine->number }}</h5>
+                                <h5 class="font-bold text-gray-800 mb-3">{{ $mashine->label() }}</h5>
                                 <div class="space-y-3">
                                     @foreach($mashine->orders as $order)
                                         <div class="bg-slate-50 p-3 rounded-md border border-slate-200">
@@ -1104,7 +1104,12 @@
                 </div>
             </div>
             <form wire:submit.prevent="createOrder" class="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                @php $allSets = \App\Models\Set::all(); @endphp
+                {{-- Комплектация раздельная: водитель самосвала видит только
+                     автомобильные позиции, без каталога экскаваторщика. --}}
+                @php
+                    $panelMashine = $truck?->mashine;
+                    $allSets = \App\Models\Set::ofType($panelMashine?->type ?: \App\Models\Mashine::TYPE_AUTOMOBILE)->orderBy('name')->get();
+                @endphp
                 @if($allSets->isNotEmpty())
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Комплектация (расходники)</label>
@@ -1201,7 +1206,13 @@
                         @endif
                     </div>
                 </div>
-                @php $allSets = \App\Models\Set::all(); @endphp
+                {{-- Позиции только типа техники этой заявки: у автомобиля —
+                     автомобильный каталог, у экскаватора — экскаваторный. --}}
+                @php
+                    $allSets = $viewingOrder->mashine?->type
+                        ? \App\Models\Set::ofType($viewingOrder->mashine->type)->orderBy('name')->get()
+                        : collect();
+                @endphp
                 @if($allSets->isNotEmpty())
                 <div>
                     <p class="text-xs text-gray-500 uppercase font-semibold mb-2">Комплектация</p>

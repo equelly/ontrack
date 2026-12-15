@@ -265,12 +265,24 @@ class DemoSeeder
 
     private function seedMashines($trucks, $miners): void
     {
+        // Тип задаём явно: в mashines лежат ОБА вида техники, и без типа
+        // автомобили получали бы экскаваторную комплектацию в заявках.
+        // Карточку сразу привязываем к самосвалу/забою: иначе панели при
+        // первой заявке создавали бы дубликат («Самосвал А001АА» рядом с А001АА).
         foreach ($trucks as $truck) {
-            Mashine::firstOrCreate(['number' => $truck->number]);
+            $mashine = Mashine::firstOrCreate(
+                ['number' => $truck->number],
+                ['type' => Mashine::TYPE_AUTOMOBILE],
+            );
+            $truck->update(['mashine_id' => $mashine->id]);
         }
 
         foreach ($miners as $miner) {
-            Mashine::firstOrCreate(['number' => $miner->name_miner]);
+            $mashine = Mashine::firstOrCreate(
+                ['number' => $miner->name_miner],
+                ['type' => Mashine::TYPE_EXCAVATOR],
+            );
+            $miner->update(['mashine_id' => $mashine->id]);
         }
     }
 

@@ -1622,8 +1622,11 @@ class DriverPanel extends Component
             // У самосвала нет карточки оборудования — создаём и привязываем
             // (по образцу ExcavatorPanel::createOrder для экскаваторов),
             // иначе заявкам водителя не к чему прикрепиться.
+            // Тип задаём сразу: самосвал = автомобиль, иначе карточка без
+            // типа получит экскаваторную комплектацию в формах.
             $mashine = \App\Models\Mashine::create([
                 'number' => 'Самосвал ' . $truck->number,
+                'type'   => \App\Models\Mashine::TYPE_AUTOMOBILE,
             ]);
             $truck->update(['mashine_id' => $mashine->id]);
             $mashineId = $mashine->id;
@@ -1657,7 +1660,12 @@ class DriverPanel extends Component
         ]);
         \App\Models\Order::logEvent($order, 'created', null, \App\Models\Order::STATUS_NEW, ['mashine_id' => $mashineId]);
 
-        foreach ($this->newOrderSets as $setId) {
+        // Комплектация раздельная: сохраняем только позиции автомобильного
+        // каталога, даже если в запросе подсунули экскаваторные.
+        $allowedSetIds = \App\Models\Set::ofType(
+            \App\Models\Mashine::where('id', $mashineId)->value('type') ?: \App\Models\Mashine::TYPE_AUTOMOBILE
+        )->pluck('id')->all();
+        foreach (array_intersect($this->newOrderSets ?? [], $allowedSetIds) as $setId) {
             \App\Models\MashineSet::firstOrCreate([
                 'mashine_id' => $mashineId,
                 'set_id'     => $setId,
@@ -1745,6 +1753,16 @@ class DriverPanel extends Component
 
     public function toggleSet(int $mashineId, int $setId): void
     {
+        $mashine = \App\Models\Mashine::find($mashineId);
+        $set = \App\Models\Set::find($setId);
+
+        // Кросс-типовая защита (как в панели мастера): позиция другого
+        // типа техники — например, экскаваторная на автомобиле — не вешается.
+        if (!$mashine || !$set || $set->type !== $mashine->type) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Позиция не подходит для этого типа техники']);
+            return;
+        }
+
         $existing = \App\Models\MashineSet::where('mashine_id', $mashineId)
             ->where('set_id', $setId)
             ->first();

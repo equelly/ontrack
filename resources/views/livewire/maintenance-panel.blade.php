@@ -101,7 +101,7 @@
             <select wire:model.live="filterMashineId" class="text-xs border-gray-300 rounded-md py-1.5 px-2">
                 <option value="">Всё оборудование</option>
                 @foreach ($mashines as $m)
-                    <option value="{{ $m->id }}">{{ $m->number }}</option>
+                    <option value="{{ $m->id }}">{{ $m->label() }}</option>
                 @endforeach
             </select>
 
@@ -207,7 +207,7 @@
                                 <div class="flex flex-wrap items-center gap-3 text-xs text-gray-500">
                                     @if($order->mashine)
                                         <span class="font-mono font-bold text-slate-700">
-                                            <i class="fas fa-truck-loading mr-1"></i> {{ $order->mashine->number }}
+                                            <i class="fas fa-truck-loading mr-1"></i> {{ $order->mashine->label() }}
                                         </span>
                                     @endif
                                     <span><i class="fas fa-user mr-1"></i> Автор: {{ $order->user?->name ?? '—' }}</span>
@@ -298,7 +298,7 @@
                     <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                         <div class="p-3 bg-slate-50 border-b flex items-center gap-2">
                             <i class="fas fa-truck-loading text-slate-600"></i>
-                            <span class="font-mono font-bold text-slate-800">{{ $kit['mashine_number'] }}</span>
+                            <span class="font-mono font-bold text-slate-800">{{ $kit["mashine_label"] }}</span>
                             <span class="text-xs text-gray-500">— {{ $kit['sets_count'] }} поз.</span>
                         </div>
                         <div class="p-3 space-y-1.5">
@@ -340,7 +340,7 @@
                         <select wire:model="newOrderMashineId" class="w-full border-gray-300 rounded-md py-2 text-sm">
                             <option value="">Выберите оборудование</option>
                             @foreach ($mashines as $m)
-                                <option value="{{ $m->id }}" wire:key="opt-{{ $m->id }}">{{ $m->number }}</option>
+                                <option value="{{ $m->id }}" wire:key="opt-{{ $m->id }}">{{ $m->label() }}</option>
                             @endforeach
                         </select>
                         @error('newOrderMashineId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror

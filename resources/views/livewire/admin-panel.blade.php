@@ -615,19 +615,31 @@
                     </table>
                 </section>
 
-                {{-- Расходники / комплектация (CRUD sets) --}}
+                {{-- Расходники / комплектация (CRUD sets).
+                     Каталоги РАЗДЕЛЬНЫЕ: вкладки «Экскаваторы» и «Автомобили»
+                     переключают тип позиции (set.type) для добавления,
+                     редактирования и удаления. --}}
                 <section class="bg-white rounded-xl border shadow-sm overflow-hidden">
                     <div class="px-5 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
                         <h3 class="font-semibold text-gray-800">Расходники / комплектация <span class="text-xs font-normal text-gray-500">· {{ $refCounts['sets'] ?? 0 }}</span></h3>
                         <div class="flex items-center gap-2">
-                            <input type="text" wire:model="newSetName" placeholder="Новый расходник" class="border-gray-300 rounded-md shadow-sm py-1.5 text-sm w-48 @error('newSetName') border-red-500 @enderror">
+                            <input type="text" wire:model="newSetName" placeholder="Новая позиция ({{ \App\Models\Set::TYPE_LABELS[$newSetType] ?? '' }})" class="border-gray-300 rounded-md shadow-sm py-1.5 text-sm w-56 @error('newSetName') border-red-500 @enderror">
                             <button wire:click="addSet" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold uppercase">Добавить</button>
                         </div>
                     </div>
                     @error('newSetName') <p class="px-5 py-1 text-red-500 text-xs">{{ $message }}</p> @enderror
+                    {{-- Вкладки типа: список и новая позиция относятся к выбранному типу --}}
+                    <div class="flex gap-1 px-5 pt-3">
+                        @foreach([\App\Models\Set::TYPE_EXCAVATOR => 'Экскаваторы', \App\Models\Set::TYPE_AUTOMOBILE => 'Автомобили'] as $setTypeKey => $setTypeTitle)
+                            <button wire:click="setSetType('{{ $setTypeKey }}')"
+                                class="px-4 py-1.5 rounded-t-md text-xs font-semibold uppercase transition {{ $newSetType === $setTypeKey ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-gray-600 hover:bg-slate-200' }}">
+                                {{ $setTypeTitle }}
+                            </button>
+                        @endforeach
+                    </div>
                     <table class="w-full text-sm">
                         <thead class="bg-slate-100 text-gray-600 text-left">
-                            <tr><th class="px-5 py-2 w-20">ID</th><th class="px-5 py-2">Наименование</th><th class="px-5 py-2 w-24 text-center">Действия</th></tr>
+                            <tr><th class="px-5 py-2 w-20">ID</th><th class="px-5 py-2">Наименование ({{ \App\Models\Set::TYPE_LABELS[$newSetType] ?? '' }})</th><th class="px-5 py-2 w-24 text-center">Действия</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @forelse($sets as $set)
@@ -639,7 +651,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет записей</td></tr>
+                                <tr><td colspan="3" class="px-5 py-6 text-center text-gray-400">Нет позиций комплектации для «{{ \App\Models\Set::TYPE_LABELS[$newSetType] ?? '' }}» — добавьте первую выше</td></tr>
                             @endforelse
                         </tbody>
                     </table>

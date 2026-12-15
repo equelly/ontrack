@@ -61,6 +61,7 @@ class Miner extends Model
         'last_updated_at',
         'last_updated_by',
         'quality_params',
+        'mashine_id',  // карточка оборудования (заявки машиниста прикрепляются к ней)
     ];
 
     protected $casts = [

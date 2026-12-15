@@ -183,6 +183,13 @@ class AdminPanel extends Component
     public string $newCategoryTitle = '';
     public string $newSetName = '';
 
+    /**
+     * Тип позиций комплектации, с которым работает раздел «Расходники»:
+     * каталог экскаватора и автомобиля РАЗДЕЛЬНЫЕ. Переключается
+     * вкладками в карточке раздела.
+     */
+    public string $newSetType = Set::TYPE_EXCAVATOR;
+
     // --- Породы ---
 
     public function addRock(): void
@@ -559,17 +566,32 @@ class AdminPanel extends Component
     }
 
     // --- Расходники / комплектация (CRUD sets) ---
+    // У экскаваторов и автомобилей каталоги позиций РАЗДЕЛЬНЫЕ: каждый
+    // расходник принадлежит одному типу (set.type), раздел показывает
+    // позиции только активного типа (newSetType).
+
+    public function setSetType(string $type): void
+    {
+        $this->newSetType = in_array($type, [Set::TYPE_EXCAVATOR, Set::TYPE_AUTOMOBILE], true)
+            ? $type
+            : Set::TYPE_EXCAVATOR;
+        $this->reset('newSetName');
+    }
 
     public function addSet(): void
     {
         $this->validate(['newSetName' => 'required|string|max:100']);
         $name = trim($this->newSetName);
-        // firstOrCreate — уникальность по имени (как в старом Admin\Set\StoreController).
-        $set = Set::firstOrCreate(['name' => $name]);
+        // Уникальность по имени ВНУТРИ типа (первый уникальный ключ —
+        // имя+тип): одна и та же деталь может значиться и в комплектации
+        // экскаватора, и в комплектации автомобиля.
+        $set = Set::firstOrCreate(
+            ['name' => $name, 'type' => $this->newSetType],
+        );
         $this->reset('newSetName');
         $this->dispatch('notify', $set->wasRecentlyCreated
-            ? ['type' => 'success', 'message' => 'Расходник добавлен']
-            : ['type' => 'info', 'message' => 'Такой расходник уже существует']);
+            ? ['type' => 'success', 'message' => 'Расходник добавлен (' . (Set::TYPE_LABELS[$this->newSetType] ?? '') . ')']
+            : ['type' => 'info', 'message' => 'Такой расходник уже существует в этом списке']);
     }
 
     public function updateSet(int $id, string $value): void
@@ -960,7 +982,7 @@ class AdminPanel extends Component
                 // Обзор справочников: сводные счётчики + таблицы каталогов.
                 $data['rocks'] = Rock::orderBy('name_rock')->limit(50)->get();
                 $data['categories'] = Category::orderBy('title')->limit(50)->get();
-                $data['sets'] = Set::orderBy('name')->limit(50)->get();
+                $data['sets'] = Set::ofType($this->newSetType)->orderBy('name')->limit(50)->get();
                 $data['dumps'] = Dump::orderBy('name_dump')->limit(50)->get();
                 // Цепочки fallback пород — полный CRUD (как статусы забоя).
                 // Устойчиво: если таблицы ещё нет — показываем дефолты + баннер «выполните migrate».
