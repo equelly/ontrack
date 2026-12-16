@@ -7,16 +7,18 @@ use App\Models\Truck;
 
 /**
  * AI-алерты водителя — «Аномалии рейса» (truck_anomaly) и «Риск поломки»
- * (maintenance_predict) для самосвалов, на которых ездит данный водитель.
+ * (maintenance_predict) для ТЕКУЩЕГО самосвала водителя.
  *
  * Диспетчер и мастер эти алерты НЕ видят (исключены AiAlert::DRIVER_ONLY_TYPES
  * в их трейтах App\Livewire\Traits\Dispatcher\WithAlerts и .../Master\WithAlerts)
  * — уведомление направляется напрямую водителю, к которому относится алерт.
  *
  * Привязка алерт→водитель: ai_alerts.entity_type='truck' + entity_id=truck_id,
- * а Truck.driver_id → User.id. Берём все самосвалы водителя (driver_id = auth id,
- * плюс текущий выбранный в панели и сохранённый в session) — чтобы увидеть
- * алерты и по технике, на которой водитель ездил ранее.
+ * а Truck.driver_id → User.id. Адресно = только текущая привязка: selectTruck()
+ * отпускает прежние самосвалы, поэтому колокол показывает алерты только той
+ * машины, на которой водитель ездит сейчас. История «когда-либо ездил»
+ * (прежние driver_id + session) убрана — она собирала в колоколе алерты
+ * чужих машин («всё для всех»). Нет текущей машины — нет алертов.
  *
  * Без миграций: колонки получателя в ai_alerts нет, маршрутизация выводится из
  * entity_id → Truck.driver_id. Надёжно для текущего водителя самосвала.
@@ -24,34 +26,24 @@ use App\Models\Truck;
 trait WithAlerts
 {
     /**
-     * ID самосвалов водителя (driver_id = auth id + truck_id + session selected).
-     * Мемо на один цикл рендера — counts/recent зовут оба.
+     * ID текущих самосвалов водителя (driver_id = auth id). selectTruck()
+     * держит не больше одного — инвариант «один водитель, одна машина».
+     *
+     * Без мемо: запрос дешёвый, а кеш (статический или на инстансе)
+     * переживал бы переключение машины в том же цикле — колокол показывал
+     * алерты прежнего самосвала до полной перезагрузки страницы.
      */
     protected function driverTruckIds(): array
     {
-        // Мемо (Livewire переинициализирует компонент на запрос — кеш живёт до конца рендера).
-        static $cache = null;
-        if ($cache !== null) {
-            return $cache;
-        }
-
         $user = auth()->user();
         if (!$user) {
-            return $cache = [];
+            return [];
         }
 
-        $ids = Truck::where('driver_id', $user->id)->pluck('id')->all();
-
-        if (!empty($user->truck_id) && !in_array((int) $user->truck_id, $ids, true)) {
-            $ids[] = (int) $user->truck_id;
-        }
-
-        $saved = session('selected_truck_id');
-        if ($saved && !in_array((int) $saved, $ids, true)) {
-            $ids[] = (int) $saved;
-        }
-
-        return $cache = array_map('intval', $ids);
+        return Truck::where('driver_id', $user->id)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**

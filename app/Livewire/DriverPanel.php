@@ -159,7 +159,16 @@ class DriverPanel extends Component
         $this->truck = Truck::find($this->selectedTruckId);
         $this->newLoadCapacity = $this->truck->load_capacity;
         if ($this->truck) {
-            // Привязываем грузовик к водителю если нужно
+            // Адресность AI-алертов: у водителя один ТЕКУЩИЙ самосвал.
+            // Прежние привязки (trucks.driver_id) отпускаем — иначе в колоколе
+            // накапливались алерты всех самосвалов, которые водитель когда-либо
+            // брал в селекторе («всё для всех»). Алерт привязан к машине:
+            // его видит только текущий водитель этой машины.
+            Truck::where('driver_id', auth()->id())
+                ->where('id', '!=', $this->truck->id)
+                ->update(['driver_id' => null]);
+
+            // Привязываем выбранный грузовик к водителю, если он чужой/свободный
             if ($this->truck->driver_id !== auth()->id()) {
                 $this->truck->update(['driver_id' => auth()->id()]);
             }
