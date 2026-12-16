@@ -615,6 +615,7 @@ form-check-label {
     .sq-icon.green { color:#14996e; background:#e8f7f0; }
     .sq-icon.amber { color:#bd8121; background:#fff5df; }
     .sq-icon.violet { color:#6758c8; background:#f0edff; }
+    .sq-icon.red{color:#d64545;background:#fdeef0}
     .sq-card h3 { margin:0 0 10px; font-size:1.06rem; line-height:1.4; font-weight:800; }
     .sq-card p { margin:0; color:var(--sq-muted); font-size:.91rem; line-height:1.7; }
     .sq-purpose-copy { max-width:940px; color:#526176; font-size:1.02rem; line-height:1.85; }
