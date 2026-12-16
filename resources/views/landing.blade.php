@@ -513,18 +513,21 @@
                     </p>
                 </div>
                 <div class="col-lg-6 offset-lg-1">
-                    <h3>Правообладатель и контакты</h3>
+                    <h3>По вопросам сотрудничества обращаться</h3>
                     <ul class="list-unstyled mb-0">
-                        <li class="mb-2"><i class="fas fa-user me-2"></i> Пустоселов Андрей Павлович</li>
-                        <li class="mb-2"><i class="fas fa-map-marker-alt me-2"></i> г. Губкин, Белгородская область, РФ</li>
-                        <li class="mb-2"><i class="fas fa-phone me-2"></i> <a href="tel:+79045368036">+7 (904) 536-80-36</a></li>
-                        <li class="mb-2"><i class="fas fa-envelope me-2"></i> <a href="info@simqa.ru">info@simqa.ru</a></li>
-                    </ul>
+                        <li class="mb-2">
+                            <i class="fas fa-envelope me-2"></i> 
+                            <a href="mailto:info@simqa.ru">info@simqa.ru</a>
+                        </li>
+                        <li class="text-muted small">
+                            Запрос демонстрации стенда, коммерческого предложения и пилотного внедрения (ответ в течение 1 рабочего дня).
+                        </li>
+                    </ul>                    
                 </div>
             </div>
             <div class="sq-footer-bottom d-flex flex-wrap justify-content-between gap-2">
-                <p class="mb-0">© {{ date('Y') }} Пустоселов Андрей Павлович. Все права защищены.</p>
-                <p class="mb-0">Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (Роспатент).</p>
+                <p class="mb-0">© {{ date('Y') }} SiMqa. Свидетельство о государственной регистрации программы для ЭВМ № 2026692706 (Роспатент).</p>
+                <p class="mb-0">Все права защищены.</p>
             </div>
         </div>
     </footer>
