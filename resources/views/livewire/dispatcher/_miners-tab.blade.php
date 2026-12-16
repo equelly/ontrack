@@ -53,6 +53,13 @@
                                     // Рекомендации по производительности
                                     $recommendations = $miner->getRecommendedTruckCount();
 
+                                    // Готовность зон под текущую породу забоя:
+                                    // no_zones — породу не принимает ни одна зона,
+                                    // unprepared — зоны есть, но не подготовлены (delivery=false).
+                                    // См. WithMiners::getMinerZoneReadinessProperty()
+                                    $zoneReadiness = $minerZoneReadiness[$miner->id]
+                                        ?? ['status' => 'no_rock', 'rock' => null, 'names' => []];
+
                                     // Маппинг цветов Bootstrap на Tailwind
                                     $bsToTailwind = [
                                         'success' => 'emerald',
@@ -128,9 +135,9 @@
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif
-                                        {{-- 2-я линия «В работе» (ожидание разгрузки) — резервируем
-                                            место ПОСТОЯННО (min-height), чтобы высота ряда не прыгала
-                                            при появлении/исчезновении ожидающих самосвалов. --}}
+                                        {{-- 2-я линия «В работе» (ожидание разгрузки / нет зоны под
+                                            породу) — резервируем место ПОСТОЯННО (min-height), чтобы
+                                            высота ряда не прыгала при появлении/исчезновении бейджей. --}}
                                         <div class="mt-1" style="min-height:20px">
                                             @if($trucksWaitingUnloading->count() > 0)
                                                 <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-red-100 text-red-700 inline-block">
@@ -140,6 +147,12 @@
                                                 <small class="text-gray-500 ml-1">
                                                     {{ $trucksWaitingUnloading->map(fn($t) => $t->number)->join(', ') }}
                                                 </small>
+                                            @endif
+                                            @if($zoneReadiness['status'] === 'no_zones')
+                                                <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-red-100 text-red-700 inline-block"
+                                                      title="Порода «{{ $zoneReadiness['rock'] }}» не принимается ни одной зоной — разгружать некуда">
+                                                    <i class="fas fa-exclamation-circle mr-1"></i>нет зоны
+                                                </span>
                                             @endif
                                         </div>
                                     </td>
@@ -166,6 +179,20 @@
                                             </small>
                                         @else
                                             <span class="text-gray-400 text-xs">Данных нет</span>
+                                        @endif
+                                        {{-- Готовность зон под породу забоя: нет зон вовсе или
+                                             зоны есть, но не подготовлены (delivery=false). --}}
+                                        @if(in_array($zoneReadiness['status'], ['no_zones', 'unprepared']))
+                                            @php $isNoZone = $zoneReadiness['status'] === 'no_zones'; @endphp
+                                            <span class="px-2 py-0.5 text-xs font-medium rounded-md inline-block mt-1 {{ $isNoZone ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}"
+                                                  style="white-space:normal"
+                                                  title="{{ $isNoZone
+                                                      ? 'Порода «' . $zoneReadiness['rock'] . '» не соответствует породе ни одной зоны — нужна подготовленная зона под неё'
+                                                      : 'Зоны с породой «' . $zoneReadiness['rock'] . '» есть, но не подготовлены (delivery=false)' }}">
+                                                <i class="fas fa-tools mr-1"></i>{{ $isNoZone
+                                                    ? 'подготовить зону'
+                                                    : 'подготовить: ' . implode(', ', $zoneReadiness['names']) }}
+                                            </span>
                                         @endif
                                     </td>
                                     <td class="p-3">

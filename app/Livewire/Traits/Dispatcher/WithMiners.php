@@ -21,6 +21,60 @@ trait WithMiners
         return Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
     }
 
+    /**
+     * Готовность зон к приёму ТЕКУЩЕЙ породы каждого забоя (вкладка «Забои»).
+     *
+     * Сопоставляем породу забоя (current_rock_id) с породами зон (rock_zone):
+     *  • no_zones   — ни одна зона породу не принимает → в «В работе» бейдж
+     *                 «нет зоны», в «Рекомендации» — «подготовить зону»;
+     *  • unprepared — зоны с породой есть, но ВСЕ не подготовлены (delivery=false)
+     *                 → в «Рекомендации» — «подготовить: <названия зон>»;
+     *  • ready      — есть подготовленная (delivery=true) зона с этой породой;
+     *  • no_rock    — у забоя не выбрана текущая порода — логика не применяется.
+     *
+     * Зоны берём из существующего геттера $this->zones (Zone::with('rocks')),
+     * отдельного SQL нет. Объём зон не учитываем — только приём породы и delivery.
+     */
+    public function getMinerZoneReadinessProperty(): array
+    {
+        $zones = $this->zones;
+
+        $readiness = [];
+        foreach ($this->miners as $miner) {
+            $rockId = $miner->current_rock_id;
+
+            if (!$rockId) {
+                $readiness[$miner->id] = ['status' => 'no_rock', 'rock' => null, 'names' => []];
+                continue;
+            }
+
+            // Зоны, принимающие текущую породу забоя
+            $matching = $zones->filter(fn ($zone) => $zone->rocks->contains('id', $rockId));
+
+            if ($matching->isEmpty()) {
+                $readiness[$miner->id] = [
+                    'status' => 'no_zones',
+                    'rock'   => $miner->currentRock?->name_rock,
+                    'names'  => [],
+                ];
+            } elseif ($matching->every(fn ($zone) => !$zone->delivery)) {
+                $readiness[$miner->id] = [
+                    'status' => 'unprepared',
+                    'rock'   => $miner->currentRock?->name_rock,
+                    'names'  => $matching->pluck('name_zone')->values()->all(),
+                ];
+            } else {
+                $readiness[$miner->id] = [
+                    'status' => 'ready',
+                    'rock'   => $miner->currentRock?->name_rock,
+                    'names'  => [],
+                ];
+            }
+        }
+
+        return $readiness;
+    }
+
     public function getActiveMinersCountProperty(): int
     {
         return $this->miners->where('status', 'active')->count();

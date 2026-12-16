@@ -775,6 +775,7 @@ class MainDispatcherPanel extends Component
         $data = [
             'trucks'      => $this->trucks,
             'miners'      => $this->miners,
+            'minerZoneReadiness' => $this->minerZoneReadiness,
             'dumps'       => $this->dumps,
             'zones'       => $this->zones,
             'rocks'       => $this->rocks,
