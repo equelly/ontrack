@@ -47,10 +47,31 @@ trait WithZones
     /**
      * Зоны с отвалами и породами.
      * Ленивый getter — вычисляется при первом обращении $this->zones.
+     *
+     * orderBy('id') — детерминированный порядок. Без ORDER BY СУБД вправе
+     * вернуть строки в любом порядке, и после каждого UPDATE volume (отработка
+     * разгрузки) фактический порядок строк меняется → карточки зон «перескакивали»
+     * при каждом realtime-обновлении. Теперь у зоны всегда одно место в списке.
      */
     public function getZonesProperty()
     {
-        return Zone::with(['dump', 'rocks'])->get();
+        return Zone::with(['dump', 'rocks'])->orderBy('id')->get();
+    }
+
+    /**
+     * Зоны, сгруппированные по перегрузкам — для вкладки «Зоны разгрузки».
+     *
+     * Порядок детерминированный и НЕ зависит от объёмов/статусов:
+     * перегрузки — по названию, зоны внутри перегрузки — по id. Поэтому при
+     * отработке разгрузок (меняется volume) карточки остаются на своих местах —
+     * вкладка не пересортировывается и не «дёргается».
+     */
+    public function getZonesByDumpProperty()
+    {
+        return $this->zones
+            ->groupBy('dump_id')
+            ->sortBy(fn ($dumpZones) => $dumpZones->first()?->dump?->name_dump ?? '')
+            ->map(fn ($dumpZones) => $dumpZones->sortBy('id')->values());
     }
 
     /**
