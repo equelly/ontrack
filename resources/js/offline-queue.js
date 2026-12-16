@@ -17,6 +17,16 @@
  *
  * Идемпотентность: каждое действие имеет UUID. Если flush() упал на середине,
  * повторный flush() не отправит уже отправленные (по status: 'sent').
+ *
+ * АДРЕСНОСТЬ: IndexedDB одна на браузер (origin), а панели (водитель /
+ * мастер / диспетчер / экскаваторщик) открываются во вкладках одного
+ * браузера. Действие привязано к панели — имени Livewire-компонента
+ * вкладки, где был клик (action.panel). flush()/count() обрабатывают
+ * только СВОИ действия; чужие молча пропускаются — их применит своя
+ * вкладка. Без этого чужая вкладка применяла действие к «единственному
+ * компоненту страницы» (водительские методы на панели мастера!),
+ * показывала чужие тосты «✗ …» / «Применено действий: N» и своими
+ * попытками убивала действие (3 неудачи → drop, см. ownsAction()).
  */
 
 class OfflineQueue {
@@ -65,9 +75,12 @@ class OfflineQueue {
      * @param {string} method  — имя Livewire-метода (например 'confirmArrivalAtMiner')
      * @param {array}  args    — аргументы метода (например [truckId])
      * @param {string} label   — человекочитаемое описание (для UI)
+     * @param {?string} panel  — имя Livewire-компонента-панели, которой
+     *                           принадлежит действие (вкладка клика). null →
+     *                           legacy-запись (водительская панель).
      * @returns {Promise<string>} UUID добавленного action
      */
-    async enqueue(method, args = [], label = '') {
+    async enqueue(method, args = [], label = '', panel = null) {
         await this.init();
 
         const action = {
@@ -75,6 +88,7 @@ class OfflineQueue {
             method,
             args,
             label: label || method,
+            panel, // адресность: применит только вкладка с этим компонентом
             timestamp: Date.now(),
             status: 'pending', // pending | sending | sent | failed
             attempts: 0,
@@ -94,6 +108,38 @@ class OfflineQueue {
 
             request.onerror = () => reject(request.error);
         });
+    }
+
+    /**
+     * Действие принадлежит ЭТОЙ вкладке?
+     *
+     * Панель = имя Livewire-компонента, живущего во вкладке (driver-panel /
+     * master-panel / main-dispatcher-panel / excavator-panel…). Записи без
+     * panel (очередь до адресности) — водительские: применяет только вкладка
+     * с водительской панелью. Возврат false НЕ ошибка — действие просто
+     * ждёт свою вкладку (flush молча пропускает, count не считает).
+     */
+    ownsAction(action) {
+        if (action.panel) {
+            return this.hasComponent(action.panel);
+        }
+        return this.hasComponent('driver-panel')
+            || this.hasComponent('driverPanel')
+            || this.hasComponent('DriverPanel');
+    }
+
+    /**
+     * Есть ли в ЭТОЙ вкладке Livewire-компонент с таким именем?
+     */
+    hasComponent(name) {
+        try {
+            if (!window.Livewire || typeof window.Livewire.all !== 'function') {
+                return false;
+            }
+            return window.Livewire.all().some(c => c && c.name === name);
+        } catch (e) {
+            return false;
+        }
     }
 
     /**
@@ -163,11 +209,18 @@ class OfflineQueue {
         const failedActions = []; // для итогового toast
 
         for (const action of pending) {
+            // Чужая панель — молча пропускаем: применит вкладка, чей это
+            // компонент. Не markFailed, не тосты, не attempts (иначе три
+            // чужие попытки убивали действие до того, как его применит
+            // своя вкладка).
+            if (!this.ownsAction(action)) {
+                continue;
+            }
             try {
                 await this.markStatus(action.id, 'sending');
 
                 // Вызываем Livewire-метод
-                const success = await this.callLivewireMethod(action.method, action.args);
+                const success = await this.callLivewireMethod(action.method, action.args, action.panel);
 
                 if (success) {
                     await this.remove(action.id);
@@ -252,58 +305,38 @@ class OfflineQueue {
     }
 
     /**
-     * Вызвать Livewire-метод.
+     * Вызвать Livewire-метод в ЭТОЙ вкладке.
      * Возвращает Promise<boolean> — true если успешно.
+     *
+     * Компонент ищется по имени панели действия — flush() уже отфильтровал
+     * чужие (ownsAction), значит компонент панели присутствует в этой
+     * вкладке. Fallback «единственный компонент страницы» УДАЛЁН: он
+     * применял водительские действия к чужим панелям (мастера/диспетчера).
      *
      * В Livewire 3:
      *   - window.Livewire.all() → array of components
-     *   - window.Livewire.first() → first component
-     *   - window.Livewire.find(id) → component by id
      *   - component.$wire.call(method, ...args) → Promise
-     *
-     * НЕ существует: window.Livewire.getByName(), window.Livewire.components
      */
-    async callLivewireMethod(method, args) {
+    async callLivewireMethod(method, args, panel = null) {
         if (!window.Livewire) {
             throw new Error('Livewire not loaded');
         }
 
-        // Ищем Livewire-компонент DriverPanel
-        let component = null;
-
-        // Вариант 1: через all() + filter по имени
-        if (typeof window.Livewire.all === 'function') {
-            const components = window.Livewire.all();
-            // Ищем по имени (driver-panel или DriverPanel)
-            component = components.find(c =>
-                c.name === 'driver-panel' ||
-                c.name === 'driverPanel' ||
-                c.name === 'DriverPanel'
-            );
-            // Если не нашли по имени — и компонент всего один, берём его
-            if (!component && components.length === 1) {
-                component = components[0];
-            }
+        if (typeof window.Livewire.all !== 'function') {
+            throw new Error('Livewire.all() not available');
         }
 
-        // Вариант 2: через first() (если на странице всего один компонент)
-        if (!component && typeof window.Livewire.first === 'function') {
-            component = window.Livewire.first();
-        }
+        const components = window.Livewire.all();
 
-        // Вариант 3: fallback — найти DOM-элемент с wire:id и взять его компонент
-        if (!component) {
-            const wireEl = document.querySelector('[wire\\:id]');
-            if (wireEl && wireEl.getAttribute('wire:id')) {
-                const wireId = wireEl.getAttribute('wire:id');
-                if (typeof window.Livewire.find === 'function') {
-                    component = window.Livewire.find(wireId);
-                }
-            }
-        }
+        // Панель действия (или legacy-имена водительской панели для
+        // записей, сделанных до адресности).
+        const targetNames = panel
+            ? [panel]
+            : ['driver-panel', 'driverPanel', 'DriverPanel'];
+        const component = components.find(c => c && targetNames.includes(c.name));
 
         if (!component) {
-            throw new Error('Livewire component not found');
+            throw new Error(`Livewire component not found for panel '${panel || 'driver-panel'}'`);
         }
 
         // Получаем $wire (proxy с PHP-методами)
@@ -433,11 +466,13 @@ class OfflineQueue {
     }
 
     /**
-     * Количество pending действий.
+     * Количество pending действий ЭТОЙ панели.
+     * Бейдж «В очереди: N» не показывает действия других панелей
+     * этого же браузера (общая IndexedDB).
      */
     async count() {
         const pending = await this.getPending();
-        return pending.length;
+        return pending.filter(a => this.ownsAction(a)).length;
     }
 
     /**
@@ -543,8 +578,8 @@ document.addEventListener('click', (e) => {
                   button.textContent.trim().slice(0, 30) ||
                   parsed.method;
 
-    // Добавляем в очередь
-    window.OfflineQueue.enqueue(parsed.method, parsed.args, label).then(() => {
+    // Добавляем в очередь (с адресом панели — вкладкой, где был клик)
+    window.OfflineQueue.enqueue(parsed.method, parsed.args, label, resolveClickPanel(button)).then(() => {
         // Toast для пользователя
         if (window.Livewire) {
             Livewire.dispatch('notify', [{
@@ -554,6 +589,36 @@ document.addEventListener('click', (e) => {
         }
     });
 }, true); // ← capture phase
+
+/**
+ * Панель клика — имя Livewire-компонента, владеющего кнопкой.
+ * Записывается в действие (action.panel) и определяет, какая вкладка
+ * имеет право его применить. Кнопка с wire:click всегда живёт внутри
+ * корневого элемента компонента — ищем его по wire:id / c.el.
+ */
+function resolveClickPanel(button) {
+    try {
+        if (window.Livewire && typeof window.Livewire.all === 'function') {
+            const components = window.Livewire.all();
+
+            // 1) Компонент, чей корень содержит кнопку
+            const owner = components.find(c => c && c.el && c.el.contains(button));
+            if (owner && owner.name) return owner.name;
+
+            // 2) Корневой [wire:id] кнопки → компонент с этим id
+            const root = button.closest('[wire\\:id]');
+            if (root) {
+                const wireId = root.getAttribute('wire:id');
+                const byId = components.find(c => c && c.id === wireId);
+                if (byId && byId.name) return byId.name;
+            }
+        }
+    } catch (e) {
+        // Livewire не готов: действие пометится null (legacy — водительская
+        // панель), чужие вкладки его не тронут.
+    }
+    return null;
+}
 
 /**
  * Парсим значение wire:click.
