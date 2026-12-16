@@ -1747,7 +1747,7 @@ class DriverPanel extends Component
     public function viewOrder(int $orderId): void
     {
         $this->viewingOrderId = $orderId;
-        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
             ->find($orderId);
         $this->showOrderDetailsModal = true;
     }
@@ -1810,7 +1810,7 @@ class DriverPanel extends Component
 
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Заявка отмечена как выполненная']);
         if ($this->viewingOrderId === $orderId) {
-            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
                 ->find($orderId);
         }
     }
@@ -1841,7 +1841,7 @@ class DriverPanel extends Component
         }
 
         if ($this->viewingOrderId) {
-            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
                 ->find($this->viewingOrderId);
         }
     }

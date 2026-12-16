@@ -63,6 +63,34 @@
                                                 {{ $order->created_at->translatedFormat('d F Y') }} ({{ $order->created_at->diffForHumans() }})
                                             </small>
                                             <p class="text-sm text-gray-700">{{ $order->content }}</p>
+                                            {{-- Осмотр и оценка: критичность, кто осмотрел,
+                                                 время восстановления, исполнитель --}}
+                                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs">
+                                                <span class="px-1.5 py-0.5 font-semibold rounded bg-{{ $order->priorityColor() }}-100 text-{{ $order->priorityColor() }}-700"
+                                                      title="Критичность">
+                                                    <i class="fas fa-exclamation-circle"></i> {{ $order->priorityLabel() }}
+                                                </span>
+                                                @if($order->isInspected())
+                                                    <span class="text-gray-500"
+                                                          title="Осмотрел {{ $order->inspected_at->translatedFormat('d F Y, H:i') }}">
+                                                        <i class="fas fa-user-check text-emerald-500"></i> {{ $order->inspector?->name ?? '—' }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-gray-400" title="Сервисная служба ещё не осматривала">
+                                                        <i class="fas fa-user-clock"></i> не осмотрена
+                                                    </span>
+                                                @endif
+                                                @if($order->estimated_minutes)
+                                                    <span class="text-gray-500" title="Оценка времени восстановления">
+                                                        <i class="fas fa-clock"></i> ~{{ $order->estimatedTimeFormatted() }}
+                                                    </span>
+                                                @endif
+                                                @if($order->user_exec)
+                                                    <span class="text-emerald-600" title="{{ $order->completed_at?->translatedFormat('d F Y, H:i') }}">
+                                                        <i class="fas fa-check-circle"></i> {{ $order->userExec?->name ?? '—' }}
+                                                    </span>
+                                                @endif
+                                            </div>
                                             <button wire:click="viewOrder({{ $order->id }})" class="text-xs text-emerald-600 hover:text-emerald-800 mt-2 inline-block font-semibold">
                                                 Смотреть подробнее <i class="fas fa-arrow-right ml-1"></i>
                                             </button>

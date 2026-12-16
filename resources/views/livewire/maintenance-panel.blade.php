@@ -182,9 +182,9 @@
                                         $estMins = $order->estimated_minutes ? $order->estimated_minutes % 60 : 0;
                                     @endphp
                                     <div class="flex items-center gap-1" x-data="{ hours: {{ $estHours }}, mins: {{ $estMins }} }">
-                                        <input type="number" min="0" max="8" x-model="hours"
-                                               class="w-12 text-xs border border-gray-300 rounded px-1 py-0.5 text-center"
-                                               placeholder="ч">
+                                        <input type="number" min="0" max="144" x-model="hours"
+                                               class="w-14 text-xs border border-gray-300 rounded px-1 py-0.5 text-center"
+                                               placeholder="ч" title="Часы: 0–144 (до 6 суток)">
                                         <span class="text-gray-400">ч</span>
                                         <input type="number" min="0" max="59" x-model="mins"
                                                class="w-12 text-xs border border-gray-300 rounded px-1 py-0.5 text-center"

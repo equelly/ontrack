@@ -168,6 +168,37 @@
                             <p class="text-sm text-gray-400">Не назначен</p>
                         @endif
                     </div>
+                    {{-- Осмотр сервисной службой: критичность, кто/когда
+                         осмотрел, оценка времени восстановления, выполнение --}}
+                    <div>
+                        <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Критичность</p>
+                        <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded bg-{{ $viewingOrder->priorityColor() }}-100 text-{{ $viewingOrder->priorityColor() }}-700">
+                            {{ $viewingOrder->priorityLabel() }}
+                        </span>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Осмотрел</p>
+                        @if($viewingOrder->isInspected())
+                            <p class="text-sm font-medium text-gray-800">
+                                {{ $viewingOrder->inspector?->name ?? '—' }}
+                                <span class="text-xs text-gray-400">({{ $viewingOrder->inspected_at->translatedFormat('d F Y, H:i') }})</span>
+                            </p>
+                        @else
+                            <p class="text-sm text-gray-400">Не осмотрена</p>
+                        @endif
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Время восстановления</p>
+                        <p class="text-sm font-medium text-gray-800">{{ $viewingOrder->estimatedTimeFormatted() }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500 uppercase font-semibold mb-1">Выполнена</p>
+                        @if($viewingOrder->completed_at)
+                            <p class="text-sm font-medium text-emerald-600">{{ $viewingOrder->completed_at->translatedFormat('d F Y, H:i') }}</p>
+                        @else
+                            <p class="text-sm text-gray-400">—</p>
+                        @endif
+                    </div>
                 </div>
 
                 {{-- Комплектация (расходники оборудования) — с чекбоксами.
@@ -261,7 +292,7 @@
                         </button>
                     @else
                         <div class="flex-1 px-4 py-2 bg-emerald-50 text-emerald-700 rounded-md font-medium text-sm text-center">
-                            <i class="fas fa-check-circle mr-1"></i> Выполнена: {{ $viewingOrder->userExec?->name ?? '—' }}
+                            <i class="fas fa-check-circle mr-1"></i> Выполнена: {{ $viewingOrder->userExec?->name ?? '—' }}{{ $viewingOrder->completed_at ? ' (' . $viewingOrder->completed_at->translatedFormat('d.m.Y H:i') . ')' : '' }}
                         </div>
                     @endif
                     {{-- Редактировать — только автору --}}

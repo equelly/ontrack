@@ -66,6 +66,15 @@ class Order extends Model
         'pause_reason',
     ];
 
+    // Даты жизненного цикла — Carbon для translatedFormat()/diffForHumans()
+    // в карточках и модалке заявки (created_at/updated_at кастует сам фреймворк).
+    protected $casts = [
+        'inspected_at' => 'datetime',
+        'started_at'   => 'datetime',
+        'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
+    ];
+
     // ==========================================
     // СТАТУСЫ
     // ==========================================

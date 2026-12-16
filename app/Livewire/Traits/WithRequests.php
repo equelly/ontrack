@@ -40,7 +40,10 @@ trait WithRequests
     public function getMashinesProperty()
     {
         return Mashine::with(['orders' => function ($q) {
-            $q->where('content', '!=', '')
+            // user/inspector/userExec — карточка вкладки показывает осмотр
+            // (кто/когда), критичность, оценку времени и исполнителя.
+            $q->with('user', 'inspector', 'userExec')
+              ->where('content', '!=', '')
               ->when($this->contentSearch, function ($q) {
                   $q->where('content', 'like', '%' . $this->contentSearch . '%');
               })
@@ -273,7 +276,7 @@ trait WithRequests
     public function viewOrder(int $orderId): void
     {
         $this->viewingOrderId = $orderId;
-        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
             ->find($orderId);
         $this->editOrderCategoryId = $this->viewingOrder?->category_id;
         $this->showOrderDetailsModal = true;
@@ -351,7 +354,7 @@ trait WithRequests
         ]);
 
         if ($this->viewingOrderId === $orderId) {
-            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
                 ->find($orderId);
         }
     }
@@ -378,7 +381,7 @@ trait WithRequests
         ]);
 
         // Обновляем viewingOrder
-        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+        $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
             ->find($orderId);
     }
 
@@ -412,7 +415,7 @@ trait WithRequests
         // Обновляем viewingOrder, чтобы чекбоксы перерисовались
         // Визуальное переключение (зелёный ↔ серый) — это и есть обратная связь
         if ($this->viewingOrderId) {
-            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec'])
+            $this->viewingOrder = \App\Models\Order::with(['category', 'mashine.sets', 'user', 'userExec', 'inspector'])
                 ->find($this->viewingOrderId);
         }
     }

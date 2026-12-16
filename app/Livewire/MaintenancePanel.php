@@ -98,7 +98,7 @@ class MaintenancePanel extends Component
     protected function buildOrdersQuery()
     {
         // eager-load mashine + mashine.sets (для фильтра комплектации и отображения)
-        $q = Order::with(['mashine.sets', 'user', 'userExec', 'category'])
+        $q = Order::with(['mashine.sets', 'user', 'userExec', 'category', 'inspector'])
             ->withTrashed()
             ->whereNull('deleted_at');
 
@@ -637,9 +637,11 @@ class MaintenancePanel extends Component
             return;
         }
 
+        // До 144 часов (6 суток): плановое устранение отклонения может
+        // требовать ожидания запчастей/окна в графике — не только смены.
         $totalMinutes = ($hours * 60) + $minutes;
-        if ($totalMinutes < 0 || $totalMinutes > 8 * 60) {
-            $this->dispatch('notify', ['type' => 'error', 'message' => 'Время должно быть от 0 до 8 часов']);
+        if ($totalMinutes < 0 || $totalMinutes > 144 * 60) {
+            $this->dispatch('notify', ['type' => 'error', 'message' => 'Время должно быть от 0 до 144 часов']);
             return;
         }
 
