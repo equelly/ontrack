@@ -57,8 +57,40 @@ trait WithTrucks
 
     public function getWorkingTrucksCountProperty(): int
     {
-        // В работе = все кроме free, completed, breakdown
-        return $this->trucks->whereNotIn('status', [TruckStatus::Free, TruckStatus::Completed, TruckStatus::Breakdown])->count();
+        // В работе = весь парк, ГОТОВЫЙ к работе: не в ремонте (breakdown)
+        // и не в обслуживании (maintenance). Свободные (В отстое) и ожидающие
+        // назначения (completed) — это работоспособный парк, считаются;
+        // в рейсе/задержки/заправка — тоже.
+        return $this->trucks->whereNotIn('status', [TruckStatus::Breakdown, TruckStatus::Maintenance])->count();
+    }
+
+    /**
+     * Единая карта человекочитаемых подписей статусов самосвала для
+     * панели диспетчера (таблица + модалка смены статуса + офлайн-модалка).
+     *
+     * ДО: таблица и модалка держали СВОИ неполные копии — в модалке не было
+     * completed/maintenance/fueling/service, и «Оставить "..."» показывало
+     * сырой ключ из БД (например «Оставить "completed"» вместо
+     * «Оставить "Ожидает назначения"»). Теперь карта одна — на все 13
+     * статусов enum; тест проверяет полноту против TruckStatus::values().
+     */
+    public function getStatusLabelsProperty(): array
+    {
+        return [
+            'free'              => ['label' => 'В отстое',             'color' => 'slate',   'icon' => 'fa-parking'],
+            'completed'         => ['label' => 'Ожидает назначения',   'color' => 'emerald', 'icon' => 'fa-check-circle'],
+            'to_miner'          => ['label' => 'К забою',               'color' => 'cyan',    'icon' => 'fa-arrow-right'],
+            'loading'           => ['label' => 'Погрузка',             'color' => 'amber',   'icon' => 'fa-truck-loading'],
+            'transporting'      => ['label' => 'Перевозка',            'color' => 'blue',    'icon' => 'fa-truck'],
+            'unloading'         => ['label' => 'Разгрузка',            'color' => 'slate',   'icon' => 'fa-truck-unload'],
+            'breakdown'         => ['label' => 'Поломка',               'color' => 'red',    'icon' => 'fa-wrench'],
+            'delayed'           => ['label' => 'Задержка',             'color' => 'amber',   'icon' => 'fa-clock'],
+            'waiting_loading'   => ['label' => 'Ожидает погрузки',     'color' => 'amber',   'icon' => 'fa-hourglass-half'],
+            'waiting_unloading' => ['label' => 'Ожидает разгрузки',    'color' => 'red',     'icon' => 'fa-exclamation-triangle'],
+            'maintenance'       => ['label' => 'Обслуживание',         'color' => 'purple',  'icon' => 'fa-tools'],
+            'fueling'           => ['label' => 'Заправка',             'color' => 'cyan',    'icon' => 'fa-gas-pump'],
+            'service'           => ['label' => 'Сервис',                'color' => 'purple',  'icon' => 'fa-cog'],
+        ];
     }
 
     /**

@@ -2,15 +2,11 @@
     @if($forceStatusTruckId)
         @php
             $truckToEdit = \App\Models\Truck::find($forceStatusTruckId);
-            $statusLabels = [
-                'free' => ['label' => 'Свободен', 'color' => 'emerald'],
-                'to_miner' => ['label' => 'К забою', 'color' => 'cyan'],
-                'loading' => ['label' => 'Погрузка', 'color' => 'amber'],
-                'transporting' => ['label' => 'Перевозка', 'color' => 'blue'],
-                'unloading' => ['label' => 'Разгрузка', 'color' => 'slate'],
-                'breakdown' => ['label' => 'Поломка', 'color' => 'red'],
-                'delayed' => ['label' => 'Задержка', 'color' => 'amber'],
-            ];
+            // Единая карта панели (WithTrucks::status_labels) — та же, что в
+            // таблице самосвалов. Была своя неполная копия без
+            // completed/maintenance/fueling/service → «Оставить "completed"»
+            // показывало сырой ключ из БД вместо «Ожидает назначения».
+            $statusLabels = $this->status_labels;
             $currentStatusValue = $truckToEdit?->status;
             $currentStatusValue = $currentStatusValue instanceof \App\Enums\Truck\TruckStatus ? $currentStatusValue->value : $currentStatusValue;
             $currentStatus = $truckToEdit ? ($statusLabels[$currentStatusValue] ?? ['label' => $currentStatusValue ?? '', 'color' => 'slate']) : null;
