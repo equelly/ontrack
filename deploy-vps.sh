@@ -215,6 +215,18 @@ if ! git checkout -f -B "$BRANCH" "origin/$BRANCH" 2>/dev/null; then
 fi
 ok "Рабочая копия = origin/$BRANCH ($(git rev-parse --short HEAD))"
 
+# ---------- 3.5 очистка устаревшего кэша bootstrap/cache на хосте ----------
+# bootstrap/cache примонтирован в контейнер (bind-mount) и переживает пересоздание.
+# В нём мог остаться packages.php от удалённого пакета (напр. mailersend/laravel-driver),
+# чей ServiceProvider кэширован, но класса уже нет в vendor => при бутстрапе Laravel падает
+# "Class ...ServiceProvider not found" => config:cache крашится => контейнер не поднимается => 502.
+# Контейнерный entrypoint тоже чистит (см. deploy/docker-entrypoint.sh), но почистим и на хосте —
+# чтобы старт прошёл без багажа.
+say "Очистка устаревшего bootstrap/cache на хосте..."
+rm -f "$PROJECT_DIR"/bootstrap/cache/{config,packages,routes,events,compiled}.php \
+      "$PROJECT_DIR"/bootstrap/cache/services.json 2>/dev/null || true
+ok "bootstrap/cache на хосте очищен (будет регенерирован entrypoint-контейнера)"
+
 # ---------- 4. пересборка образа и пересоздание контейнеров ----------
 # КРИТИЧЕСКИЙ шаг: в этой схеме деплоя код PHP берётся из ОБРАЗА
 # (Dockerfile: COPY . + composer install), а НЕ из каталога на VPS.
@@ -248,7 +260,17 @@ say "Миграции и кэши ..."
 
 # ---------- 6. перезапуск nginx и supervisor ----------
 say "Перезапуск nginx и supervisor ..."
-"${DC[@]}" restart nginx supervisor
+# Валидируем конфиг nginx (bind-mounted с хоста: deploy/nginx/default.conf) ПЕРЕД рестартом.
+# Если конфиг сломан — рестарт перечитает битый файл и nginx упадёт → 502.
+# Поэтому при ошибке НЕ рестартим: работающий nginx держит прошлый in-memory конфиг.
+if "${DC[@]}" exec -T nginx nginx -t >/dev/null 2>&1; then
+    "${DC[@]}" exec -T nginx nginx -t 2>&1 | sed 's/^/[nginx-t] /'
+    "${DC[@]}" restart nginx
+else
+    "${DC[@]}" exec -T nginx nginx -t 2>&1 | sed 's/^/[nginx-t] /'
+    warn "nginx -t НЕ прошёл — рестарт nginx пропущен, чтобы не сломать работающий сервер. Проверьте deploy/nginx/default.conf."
+fi
+"${DC[@]}" restart supervisor
 
 # ---------- 7. проверка результата ----------
 echo
