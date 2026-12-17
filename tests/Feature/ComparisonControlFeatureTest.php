@@ -95,16 +95,16 @@ class ComparisonControlFeatureTest extends TestCase
         // вызываем методы геттеров напрямую.
         $list = $panel->getComparisonDatasetsProperty();
 
-        $this->assertArrayHasKey('2026-10-15-sinteticheskaya', $list);
-        $this->assertSame('synthetic', $list['2026-10-15-sinteticheskaya']['origin']);
-        $this->assertStringContainsString('синтетический', $list['2026-10-15-sinteticheskaya']['label']);
+        $this->assertArrayHasKey('0000-10-15', $list);
+        $this->assertSame('synthetic', $list['0000-10-15']['origin']);
+        $this->assertStringContainsString('синтетический', $list['0000-10-15']['label']);
     }
 
     public function test_run_comparison_executes_and_writes_result(): void
     {
         $this->admin();
         $panel = $this->panel();
-        $panel->comparisonDataset = '2026-10-15-sinteticheskaya';
+        $panel->comparisonDataset = '0000-10-15';
 
         $panel->runComparison();
 
@@ -140,7 +140,7 @@ class ComparisonControlFeatureTest extends TestCase
         // проверяем синхронно в том же процессе/соединении.
         $exit = \Illuminate\Support\Facades\Artisan::call(
             'simulation:compare',
-            ['dataset' => '2026-10-15-sinteticheskaya']
+            ['dataset' => '0000-10-15']
         );
         $this->assertSame(0, $exit, 'simulation:compare должен проходить по датасету: '
             . \Illuminate\Support\Facades\Artisan::output());
@@ -187,7 +187,7 @@ class ComparisonControlFeatureTest extends TestCase
         config(['app.demo_mode' => false]);
         $this->admin();
         $panel = $this->panel();
-        $panel->comparisonDataset = '2026-10-15-sinteticheskaya';
+        $panel->comparisonDataset = '0000-10-15';
 
         $panel->runComparison();
 

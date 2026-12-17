@@ -25,7 +25,7 @@ class ShiftDatasetTest extends TestCase
     {
         parent::setUp();
         // Абсолютный путь — работает и в Laravel, и в чистом PHPUnit.
-        $this->path = __DIR__ . '/../../database/seeders/data/shifts/2026-10-15-sinteticheskaya.json';
+        $this->path = __DIR__ . '/../../database/seeders/data/shifts/0000-10-15.json';
     }
 
     public function test_synthetic_dataset_loads_and_validates(): void
@@ -132,9 +132,9 @@ class ShiftDatasetTest extends TestCase
     public function test_list_sees_dataset_and_marks_synthetic(): void
     {
         $list = ShiftDataset::list();
-        $this->assertArrayHasKey('2026-10-15-sinteticheskaya', $list);
-        $this->assertSame('synthetic', $list['2026-10-15-sinteticheskaya']['origin']);
-        $this->assertStringContainsString('синтетический', $list['2026-10-15-sinteticheskaya']['label']);
+        $this->assertArrayHasKey('0000-10-15', $list);
+        $this->assertSame('synthetic', $list['0000-10-15']['origin']);
+        $this->assertStringContainsString('синтетический', $list['0000-10-15']['label']);
     }
 
     private function writeTmp(array $json): string

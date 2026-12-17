@@ -15,84 +15,6 @@ use Illuminate\Support\Facades\Log;
 class DriverController extends Controller
 {
     /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        //
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        //
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Truck $truck)
-    {
-        if (! $truck->driver_id) {
-            abort(404, 'У грузовика нет водителя');
-        }
-
-        // Текущий маршрут (если есть)
-        $currentTrip = \App\Models\TruckTrip::where('truck_id', $truck->id)
-            ->whereNull('completed_at')
-            ->with(['miner', 'dump', 'miningOrder'])
-            ->latest()
-            ->first();
-
-        // Статистика водителя
-        $stats = [
-            'total_trips' => \App\Models\TruckTrip::where('truck_id', $truck->id)
-                ->whereNotNull('completed_at')
-                ->count(),
-            'today_trips' => \App\Models\TruckTrip::where('truck_id', $truck->id)
-                ->whereNotNull('completed_at')
-                ->whereDate('completed_at', today())
-                ->count(),
-            'total_volume' => \App\Models\TruckTrip::sumVolumeM3(
-                \App\Models\TruckTrip::where('truck_id', $truck->id)
-                    ->whereNotNull('completed_at')
-            ),
-            'total_distance' => \App\Models\TruckTrip::where('truck_id', $truck->id)
-                ->whereNotNull('completed_at')
-                ->join('miner_dump_distances', function($join) {
-                    $join->on('truck_trips.miner_id', '=', 'miner_dump_distances.miner_id')
-                        ->on('truck_trips.dump_id', '=', 'miner_dump_distances.dump_id');
-                })
-                ->sum('miner_dump_distances.distance_km'),
-        ];
-
-        return view('drivers.show', [
-            'truck' => $truck,
-            'currentTrip' => $currentTrip,
-            'stats' => $stats,
-        ]);
-    }
-
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
-    {
-        //
-    }
-
-    /**
      * Update the specified resource in storage.
      */
     public function updateStatus(Request $request, TruckStatusService $service)
@@ -129,19 +51,9 @@ class DriverController extends Controller
         ]);
     }
 
-
-
-
     /**
-     * Remove the specified resource from storage.
+     * Назначить маршрут грузовику (по запросу водителя)
      */
-    public function destroy(string $id)
-    {
-        //
-    }
-    /**
- * Назначить маршрут грузовику (по запросу водителя)
- */
     public function assignForTruck(Request $request, RouteAssignmentService $service)
     {
         $request->validate([

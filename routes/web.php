@@ -3,12 +3,7 @@
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\User\Dumps\DistributionController;
 use App\Livewire\DriverPanel;
-use App\Livewire\TestComponent;
-use App\Events\TestBroadcast;
-use App\Events\DispatcherNotification;
-use App\Events\DriverRouteUpdated;
 use App\Http\Controllers\DriverController;
 use App\Http\Controllers\DriverRouteController;
 use App\Http\Controllers\DispatcherController;
@@ -36,8 +31,6 @@ Route::get('/master', \App\Livewire\MasterPanel::class)->name('master.panel')->m
 // Панель администратора (Livewire)
 Route::get('/admin-panel', \App\Livewire\AdminPanel::class)->name('admin.panel')->middleware(['auth', 'roles:admin']);
 
-
-Route::resource('drivers', DriverController::class)->parameters(['drivers' => 'truck']);
 /*
 |--------------------------------------------------------------------------
 | Панель машиниста экскаватора (Livewire)
@@ -62,72 +55,29 @@ Route::prefix('excavator')->name('excavator.')->middleware(['auth', 'roles:excav
 
 
 //Route::get('/dispatcher', DispatcherPanel::class)->name('dispatcher');
-Route::get('/test', TestComponent::class)->name('test'); 
-
-
-// базовый в приложении не применяю
-Route::get('/dump/distribution', [DistributionController::class, 'index']);
-
 
 /*
 |--------------------------------------------------------------------------
 | Web Routes
 |--------------------------------------------------------------------------
 |
-| Here is where you can register web routes for your application. These
+| Here is where you can register web routes for your application. All
 | routes are loaded by the RouteServiceProvider and all of them will
 | be assigned to the "web" middleware group. Make something great!
 |
 */
 
-Route::get('/main', function () {
-    return view('main');
-});
+// LEGACY-панель /test (TestComponent) удалена: публичный маршрут с write-действиями
+// (saveMiningOrders, emergencyBreakdown, setTruckStatus и т.п.) — недопустимо
+// для промышленной эксплуатации.
+// LEGACY /dump/distribution и /main удалены: не использовались (view main
+// отсутствовал, distribution — дубль закрытой /user-версии).
 
-
-Route::group(['namespace'=>'App\Http\Controllers\User', 'prefix'=>'user', 'middleware'=>'auth'], function (){
-    // ЛЕГАСИ-CRUD заявок (/user/orders) удалён: заявки работают через
-    // Livewire-панели (WithRequests, MaintenancePanel, DriverPanel, ExcavatorPanel).
-    Route::group(['namespace'=>'Dump'], function(){
-        Route::get('/dump', 'IndexController')->name('dump.index');
-         Route::get('/dump/create', 'CreateController')->name('dump.create');
-         Route::post('/dump', 'StoreController')->name('dump.store');
-         Route::get('/dump/{dump}', 'ShowController')->name('dump.show');
-         Route::get('/dump/{dump}/edit', 'EditController')->name('dump.edit');
-         // Маршрут для обновления зоны ДОЛЖЕН БЫТЬ ПЕРЕД /dump/{dump}
-         Route::put('/dump/zone/{zone}', 'UpdateController@zone')->name('dump.zone.update');
-         Route::put('/dump/{dump}', 'UpdateController')->name('dump.update');
-         Route::delete('/dump/{dump}', 'DestroyController')->name('dump.delete');
-    });
-    Route::group(['namespace'=>'Dumps'], function(){
-        Route::get('/dumps', 'IndexController')->name('dumps.index');
-         Route::get('/dumps/create', 'CreateController')->name('dumps.create');
-         Route::post('/dumps', 'StoreController')->name('dumps.store');
-         Route::get('/dumps/{dump}', 'ShowController')->name('dumps.show');
-         Route::get('/dumps/{dump}/edit', 'EditController')->name('dumps.edit');
-         Route::put('/dumps/{dump}', 'UpdateController')->name('dumps.update');
-         Route::delete('/dumps/{dump}', 'DestroyController')->name('dumps.delete');
-    });
-
-    Route::group(['namespace' => 'Miner'], function () {
-        Route::resource('miners', 'MinersController');   // Создает: miners.index, miners.create, miners.store и т.д.
-
-        });    
-        // Маршруты для управления породами
-    Route::group(['namespace' => 'Rock'], function () {
-        Route::get('/rocks', 'IndexController')->name('rocks.index');
-        Route::get('/rocks/create', 'CreateController')->name('rocks.create');
-        Route::post('/rocks', 'StoreController')->name('rocks.store');
-        Route::patch('/rocks/{rock}', 'UpdateController')->name('rocks.update');
-        Route::delete('/rocks/{rock}', 'DestroyController')->name('rocks.destroy');
-    });
-        // РОУТЫ ДЛЯ РАСПРЕДЕЛЕНИЯ
-    Route::get('/distribution-status', [DistributionController::class, 'status']);
-    Route::get('/distribute', [DistributionController::class, 'distribute']);
-    Route::post('/distribute', [DistributionController::class, 'distribute']);  // ← Для AJAX
-    Route::get('/test-optimal-zone/{minerId}', [DistributionController::class, 'testOptimalZone']);
-    Route::get('/distribution', [DistributionController::class, 'index'])->name('distribution.index');
-});
+// LEGACY-CRUD /user/* (dumps/dumps/miners/rocks + distribute) удалён:
+// всё управление зонами/забоями/породами реализовано в Livewire-панелях
+// (MasterPanel, AdminPanel, MainDispatcherPanel).
+// LEGACY drivers resource удалён: водительская логика — в защищённой
+// группе /driver/* (auth + roles:driver) и Livewire DriverPanel.
 // LEGACY admin-панель удалена — заменена на livewire AdminPanel (/admin-panel).
 // ЛЕГАСИ-CRUD заявок (OrderController + User\Order\*) удалён — заявки целиком
 // в Livewire-панелях; mashine/set CRUD пока не перенесён (модели читаются в livewire-панелях).

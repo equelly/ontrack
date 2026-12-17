@@ -85,7 +85,7 @@ class SimulationCompareFeatureTest extends TestCase
 
     public function test_engine_reports_all_rock_volumes_in_m3(): void
     {
-        $dataset = ShiftDataset::load('2026-10-15-sinteticheskaya');
+        $dataset = ShiftDataset::load('0000-10-15');
         $result = (new SimulationEngine($this->buildConfigFromDataset($dataset)))->run();
 
         // Все 4 породы мира возятся (квоты round-robin, не только руда).
@@ -110,7 +110,7 @@ class SimulationCompareFeatureTest extends TestCase
 
     public function test_engine_reports_org_downtime_waits(): void
     {
-        $dataset = ShiftDataset::load('2026-10-15-sinteticheskaya');
+        $dataset = ShiftDataset::load('0000-10-15');
         $result = (new SimulationEngine($this->buildConfigFromDataset($dataset)))->run();
 
         $this->assertArrayHasKey('wait_loading_min', $result);
@@ -128,7 +128,7 @@ class SimulationCompareFeatureTest extends TestCase
         // в простое всю смену → ни одного рейса, объём 0.
         // (Тонкая проверка через miner_kio некорректна: квоты round-robin
         // компенсируют занятость рабочих забоев — KIO может даже вырасти.)
-        $dataset = ShiftDataset::load('2026-10-15-sinteticheskaya');
+        $dataset = ShiftDataset::load('0000-10-15');
         $raw = $dataset->raw();
 
         // События «весь карьер стоит» — в формате конфига (entity_id, не ref).
@@ -153,7 +153,7 @@ class SimulationCompareFeatureTest extends TestCase
     public function test_guard_blocks_compare_in_production(): void
     {
         config(['app.demo_mode' => false]);
-        $this->artisan('simulation:compare', ['dataset' => '2026-10-15-sinteticheskaya'])
+        $this->artisan('simulation:compare', ['dataset' => '0000-10-15'])
             ->expectsOutputToContain('Демо-режим отключён')
             ->assertExitCode(1);
     }

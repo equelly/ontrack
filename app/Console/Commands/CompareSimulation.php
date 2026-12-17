@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
  *
  * Запуск: php artisan simulation:compare {dataset}
  *   dataset — путь к JSON (absolute/relative) или имя из database/seeders/data/shifts/
- *   (например: 2026-10-15-sinteticheskaya).
+ *   (например: 0000-10-15).
  *
  * Формат датасета v1 — см. ShiftDataset. Ключевое:
  *   - origin=synthetic — пометка «синтетический» (цифр нет, не выдаём за историю);
