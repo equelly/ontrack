@@ -127,15 +127,88 @@ if [ "$(stat -c '%u' postgres-data 2>/dev/null || echo 0)" != "$PG_UID" ]; then
     chmod 700 postgres-data 2>/dev/null || sudo chmod 700 postgres-data
 fi
 
+# ---------- 2.5 очистка устаревшего кэша bootstrap/cache на хосте ----------
+# Каталог примонтирован в app/supervisor (bind-mount) и ПЕРЕЖИВАЕТ пересоздание
+# контейнеров. Устаревший packages.php (например, от удалённого mailersend/laravel-driver,
+# чей ServiceProvider всё ещё кэширован, а класса уже нет в vendor) крашит бутстрап
+# Laravel => config:cache падает => 502. Entrypoint контейнера чистит кэш при старте
+# (он работает от root), здесь чистим на хосте заранее — дублирующая защита.
+if ! rm -f bootstrap/cache/config.php \
+         bootstrap/cache/packages.php \
+         bootstrap/cache/routes.php \
+         bootstrap/cache/events.php \
+         bootstrap/cache/services.json \
+         bootstrap/cache/compiled.php 2>/dev/null; then
+    warn "Не хватило прав удалить bootstrap/cache на хосте — entrypoint контейнера почистит при старте."
+fi
+say "bootstrap/cache на хосте очищен (entrypoint регенерирует при старте)."
+
 # ---------- 3. Сборка единого образа Astra Linux и запуск стека ----------
 say "Сборка образа $APP_IMAGE из $DOCKERFILE ..."
 docker build $NO_CACHE -f "$DOCKERFILE" -t "$APP_IMAGE" .
 
-say "Пересоздание и запуск контейнеров Astra Linux ..."
-"${DC[@]}" up -d --force-recreate --remove-orphans
+# Валидируем конфиг nginx ДО пересоздания контейнеров.
+# Конфиг bind-mounted с хоста (deploy/nginx/default.conf) — nginx при рестарте
+# перечитает его. Если конфиг битый, force-recreate уронит ontrack-nginx в
+# crash-loop => сайт целиком уйдёт в 502. Поэтому при ошибке пересоздаём всё,
+# КРОМЕ nginx: старый контейнер остаётся работать со старым in-memory конфигом.
+NGINX_CONF_OK="no"
+if docker exec ontrack-nginx nginx -t >/dev/null 2>&1; then
+    # Работающий контейнер уже видит новый bind-mounted конфиг — валидируем в нём.
+    NGINX_CONF_OK="yes"
+    ok "nginx -t: конфиг валиден (resolver + переменные в fastcgi_pass/proxy_pass)."
+elif docker run --rm -v "$PWD/deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+        registry.astralinux.ru/library/astra/ubi18-nginx:latest nginx -t >/dev/null 2>&1; then
+    # Контейнер ещё не поднят (первый деплой) — валидируем отдельным контейнером.
+    NGINX_CONF_OK="yes"
+    ok "nginx -t: конфиг валиден (resolver + переменные в fastcgi_pass/proxy_pass)."
+else
+    warn "nginx -t НЕ прошёл — ontrack-nginx НЕ будет пересоздан (работает старый конфиг)."
+    warn "Проверьте deploy/nginx/default.conf и перезапустите деплой после исправления."
+    docker exec ontrack-nginx nginx -t 2>&1 | sed 's/^/[nginx-t] /' || true
+    docker run --rm -v "$PWD/deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+        registry.astralinux.ru/library/astra/ubi18-nginx:latest nginx -t 2>&1 | sed 's/^/[nginx-t] /' || true
+fi
 
-# Обновляем том с фронтендом на случай изменения JS/CSS
+say "Пересоздание и запуск контейнеров Astra Linux ..."
+if [ "$NGINX_CONF_OK" = "yes" ]; then
+    "${DC[@]}" up -d --force-recreate --remove-orphans
+else
+    # nginx пропускаем: старый контейнер продолжает работать со старым конфигом.
+    "${DC[@]}" up -d --force-recreate --remove-orphans app supervisor postgres redis
+fi
+
+# Обновляем том public-build фронтендом на случай изменения JS/CSS
 docker cp ontrack-app:/var/www/html/public/build/. public/build/ 2>/dev/null || true
 
+# ---------- 4. проверка результата ----------
+say "=== ПРОВЕРКА ==="
+if "${DC[@]}" ps nginx 2>/dev/null | grep -qiE 'Up|running'; then
+    ok "ontrack-nginx работает."
+else
+    warn "ontrack-nginx не поднялся — смотрите: docker logs ontrack-nginx"
+fi
+# Ждём готовности app: entrypoint контейнера перед стартом php-fpm делает
+# migrate + config:cache — в это время nginx честно отдаёт 502. Проверяем
+# HTTP с retry до ~40 сек, чтобы не ловить 502 в момент старта.
+if command -v curl >/dev/null 2>&1; then
+    HTTP_CODE="000"; HTTP_TRIES=0
+    until echo "$HTTP_CODE" | grep -qE '^[23]'; do
+        HTTP_TRIES=$((HTTP_TRIES + 1))
+        [ "$HTTP_TRIES" -gt 20 ] && break
+        HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8080/ 2>/dev/null || echo '000')"
+        # Пауза на любой неуспешный код: 000 = nginx не отвечает, 502 = app ещё
+        # мигрирует/кэширует — без паузы цикл закрутится без ожидания.
+        sleep 2
+    done
+    if echo "$HTTP_CODE" | grep -qE '^[23]'; then
+        ok "HTTP от nginx: $HTTP_CODE."
+    else
+        warn "HTTP-код от nginx: $HTTP_CODE после ${HTTP_TRIES} попыток."
+        warn "502 — смотрите docker logs ontrack-app; 404 на / без домена — норм (server_name localhost)."
+    fi
+else
+    warn "curl не установлен — проверьте вручную: curl -sI http://127.0.0.1:8080/"
+fi
 ok "Деплой на Astra Linux 18 завершён!"
 "${DC[@]}" ps
