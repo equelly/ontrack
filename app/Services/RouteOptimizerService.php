@@ -7,6 +7,7 @@ use App\Models\Zone;
 use App\Models\MiningOrder;
 use App\Models\MinerDumpDistance;
 use App\Models\SystemSetting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Collection;
 
@@ -60,6 +61,18 @@ class RouteOptimizerService
 
     /**
      * Главная функция - оптимизировать маршруты (только в автоматическом режиме)
+     *
+     * Атомарность (аудит пром-безопасности): раньше деактивация всех
+     * маршрутов выполнялась ВНЕ транзакции, затем шёл расчёт и поочерёдная
+     * активация. Любое исключение между этими шагами оставляло ВСЕ маршруты
+     * выключенными — самосвалы без назначений, остановка производства.
+     * Параллельные вызовы optimize() могли перехлёстываться: один вызов
+     * уже деактивировал всё, другой — активирует по своей картине мира.
+     *
+     * Теперь: расчёт (чистые чтения) — ДО транзакции, затем атомарный
+     * свап внутри DB::transaction() под lockForUpdate по mining_orders
+     * (сериализация конкурирующих вызовов; ORDER BY id — детерминированный
+     * порядок блокировки, защита от deadlock).
      */
     public function optimize(): array
     {
@@ -71,9 +84,9 @@ class RouteOptimizerService
                 'mode' => 'manual',
             ];
         }
-        
+
         Log::info('=== RouteOptimizerService::optimize START ===');
-        
+
         $result = [
             'rounds' => [],
             'activated' => [],
@@ -81,83 +94,92 @@ class RouteOptimizerService
             'stats' => [],
             'mode' => 'auto',
         ];
-        
-        // 1. Деактивировать все маршруты
-        MiningOrder::query()->update(['active' => false]);
-        Log::info('Все маршруты деактивированы');
-        
-        // 2. Сбросить WRR-курсоры (новая оптимизация = новая смена)
-        MiningOrder::query()->update(['wrr_cursor' => 0, 'last_assigned_at' => null]);
-        Log::info('WRR-курсоры сброшены');
-        
-        // 3. Получить все работающие забои
-        // ВАЖНО: фильтруем только по status=active.
-        // Раньше было ещё `where('active', true)` — но поле active (булево)
-        // убрано как наследие. Теперь status — единственный источник истины.
+
+        // 1) РАСЧЁТ ДО транзакции: только чтения (забои, зоны, дистанции).
+        //    Тяжёлая часть оптимизации проходит без блокировок БД и не
+        //    оставляет «полу-применённого» состояния, если упадёт.
         $activeMiners = Miner::where('status', Miner::STATUS_ACTIVE)
             ->with('currentRock')
             ->get();
         Log::info("Работающих забоев: {$activeMiners->count()}");
-        
-        if ($activeMiners->isEmpty()) {
-            return $result;
-        }
-        
-        // 4. Получить все маршруты с рассчитанным score
-        $routes = $this->getAllRoutesWithScore($activeMiners);
-        Log::info("Маршрутов с score: {$routes->count()}");
-        
-        if ($routes->isEmpty()) {
-            return $result;
-        }
-        
-        // 5. Распределить по раундам (динамическое количество, макс. 5)
-        $assignments = $this->assignByRounds($routes, $activeMiners);
-        
-        // 6. Активировать выбранные маршруты
-        foreach ($assignments as $round => $roundAssignments) {
-            $result['rounds'][$round] = count($roundAssignments);
-            
-            foreach ($roundAssignments as $assignment) {
-                // Активируем маршрут И фиксируем выбранную зону.
-                // После этого MiningOrder «знает» свою зону — самосвалам
-                // не нужно искать зону в момент назначения, они сразу
-                // едут на нужную (RouteAssignmentService использует
-                // $order->zone_id если он задан).
-                //
-                // Если назначенная зона позже станет недоступна
-                // (заполнится/закроется) — RouteAssignmentService
-                // автоматически найдёт другую через selectZoneForRock()
-                // и обновит zone_id в этой MiningOrder.
-                MiningOrder::where('miner_id', $assignment['miner_id'])
-                    ->where('dump_id', $assignment['dump_id'])
-                    ->update([
-                        'active'  => true,
-                        'zone_id' => $assignment['assigned_zone_id'],
-                    ]);
 
-                $result['activated'][] = [
-                    'miner_id'   => $assignment['miner_id'],
-                    'dump_id'    => $assignment['dump_id'],
-                    'zone_id'    => $assignment['assigned_zone_id'],
-                    'zone_name'  => $assignment['assigned_zone_name'] ?? null,
-                    'round'      => $round,
-                    'score'      => $assignment['score'],
-                ];
-            }
+        $routes = collect();
+        if ($activeMiners->isNotEmpty()) {
+            $routes = $this->getAllRoutesWithScore($activeMiners);
         }
-        
-        // 7. Статистика
-        $result['stats'] = [
-            'total_miners' => $activeMiners->count(),
-            'total_routes' => MiningOrder::count(),
-            'active_routes' => MiningOrder::where('active', true)->count(),
-            'rounds_count' => count($assignments),
-        ];
-        
-        Log::info('=== RouteOptimizerService::optimize END ===', $result['stats']);
-        
-        return $result;
+        Log::info("Маршрутов с score: {$routes->count()}");
+
+        $assignments = [];
+        if ($routes->isNotEmpty()) {
+            $assignments = $this->assignByRounds($routes, $activeMiners);
+        }
+
+        // 2) АТОМАРНЫЙ СВАП: деактивация всех + сброс WRR-курсоров +
+        //    активация выбранных — одной транзакцией (всё или ничего).
+        return DB::transaction(function () use ($result, $activeMiners, $routes, $assignments) {
+            // Сериализация параллельных optimize()/activateRoute():
+            // блокируем строки маршрутов до любых записей по ним.
+            MiningOrder::query()->orderBy('id')->lockForUpdate()->get();
+
+            // Деактивировать все маршруты
+            MiningOrder::query()->update(['active' => false]);
+            Log::info('Все маршруты деактивированы');
+
+            // Сбросить WRR-курсоры (новая оптимизация = новая смена)
+            MiningOrder::query()->update(['wrr_cursor' => 0, 'last_assigned_at' => null]);
+            Log::info('WRR-курсоры сброшены');
+
+            // Нет активных забоев или маршрутов — как и раньше,
+            // ограничиваемся деактивацией и сбросом курсоров.
+            if ($routes->isEmpty()) {
+                return $result;
+            }
+
+            // Активировать выбранные маршруты
+            foreach ($assignments as $round => $roundAssignments) {
+                $result['rounds'][$round] = count($roundAssignments);
+
+                foreach ($roundAssignments as $assignment) {
+                    // Активируем маршрут И фиксируем выбранную зону.
+                    // После этого MiningOrder «знает» свою зону — самосвалам
+                    // не нужно искать зону в момент назначения, они сразу
+                    // едут на нужную (RouteAssignmentService использует
+                    // $order->zone_id если он задан).
+                    //
+                    // Если назначенная зона позже станет недоступна
+                    // (заполнится/закроется) — RouteAssignmentService
+                    // автоматически найдёт другую через selectZoneForRock()
+                    // и обновит zone_id в этой MiningOrder.
+                    MiningOrder::where('miner_id', $assignment['miner_id'])
+                        ->where('dump_id', $assignment['dump_id'])
+                        ->update([
+                            'active'  => true,
+                            'zone_id' => $assignment['assigned_zone_id'],
+                        ]);
+
+                    $result['activated'][] = [
+                        'miner_id'   => $assignment['miner_id'],
+                        'dump_id'    => $assignment['dump_id'],
+                        'zone_id'    => $assignment['assigned_zone_id'],
+                        'zone_name'  => $assignment['assigned_zone_name'] ?? null,
+                        'round'      => $round,
+                        'score'      => $assignment['score'],
+                    ];
+                }
+            }
+
+            // Статистика
+            $result['stats'] = [
+                'total_miners' => $activeMiners->count(),
+                'total_routes' => MiningOrder::count(),
+                'active_routes' => MiningOrder::where('active', true)->count(),
+                'rounds_count' => count($assignments),
+            ];
+
+            Log::info('=== RouteOptimizerService::optimize END ===', $result['stats']);
+
+            return $result;
+        });
     }
     
     /**
