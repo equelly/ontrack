@@ -259,7 +259,7 @@
                         </tr>
                         <tr>
                             <td><i class="fab fa-linux"></i> Операционная система сервера</td>
-                            <td><strong>Astra Linux, Ubuntu Server / Debian</strong> — опробовано и поддерживается. РЕД ОС, Alt Linux — в перспективе.</td>
+                            <td>Серверная часть поставляется в виде готового контейнера на базе <strong>Astra Linux Special Edition 1.8</strong> штатно разворачивается на серверах под упралением Astra Linux SE, РЕД ОС, Альт Сервер и других современных дистрибутивов Linux.Клиентские АРМ работают на любой ОС</td>
                         </tr>
                     </tbody>
                 </table>

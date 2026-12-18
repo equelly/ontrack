@@ -381,6 +381,18 @@ class ShiftSimulator
                     // loaded_at = load_start + длительность погрузки (ставит машинист
                     // экскаватора в реале; в симуляции эмулируем тут).
                     $this->stampTripTimes($truck, 'transporting', $sim);
+                    // Снапшот качества забоя на момент погрузки (F_c) — тот же шаг,
+                    // что панель экскаваторщика (confirmLoading): без него демо-рейсы
+                    // завершаются без качества, зоны не накапливают усреднение и K_q
+                    // всегда вырождается в базовый WRR. Источник — селективная выемка
+                    // (miner_rock_quality по породе рейса), кэш miners.quality_params —
+                    // fallback (как в Miner::getQualityParamsForRock).
+                    $trip = $this->activeTripFor($truck);
+                    $miner = $trip?->miner;
+                    $quality = $trip && $trip->rock_id
+                        ? $miner?->getQualityParamsForRock((int) $trip->rock_id)
+                        : null;
+                    $trip?->update(['quality_snapshot' => $quality ?? $miner?->quality_params]);
                     $svc->changeStatus($truck, 'transporting');
                     $minerId = $this->tripMinerId($truck);
                     if ($minerId) {

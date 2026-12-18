@@ -1,49 +1,56 @@
 SiMqa (ontrack) — архив для переноса и запуска
 ================================================
 
-Дата сборки архива: 2026-12-17
-Версия проекта:    master @ 26cdb9e (+ правка лендинга: 6-е направление
-                   «Уровень безопасности (контроль обваловки рабочих зон)»
-                   + фикс повторного деплоя, см. CHANGELOG ниже)
+Дата сборки архива: 2026-12-18
+Версия проекта:    master @ f1bfd68 (+ три патча поверх: 0031 — демо-снапшот
+                   качества при погрузке, 0032 — этот манифест, 0033 — биты
+                   исполнения деплой-скриптов; см. раздел 0)
 
-АРХИВ: ontrack-deploy-2026-12-17.tar.gz
+АРХИВ: ontrack-deploy-2026-12-18.tar.gz
 
 ------------------------------------------------------------------------
-0. ЧТО ИЗМЕНИЛОСЬ С ПРЕДЫДУЩЕГО АРХИВА (2026-12-16)
+0. ЧТО ИЗМЕНИЛОСЬ С ПРЕДЫДУЩЕГО АРХИВА (2026-12-17)
 ------------------------------------------------------------------------
-Исправлена проблема 502 Bad Gateway при ПОВТОРНЫХ деплоях/обновлениях
-(первое развёртывание всегда проходило без проблем):
+База: master @ f1bfd68 — на 5 коммитов впереди базы предыдущего архива
+(26cdb9e). Все фиксы предыдущего архива (nginx-resolver 10с, чистка
+bootstrap/cache при старте, nginx -t до пересоздания, HTTP-проверка с
+retry, пересборка фронта) уже в истории репозитория (785b5e1, a856b47) —
+этот архив их включает.
 
-  1. nginx кэшировал IP контейнера app при старте. После пересоздания
-     контейнера (docker compose up --force-recreate / деплой) app получал
-     новый IP, nginx продолжал стучаться по старому => 502.
-     ФИКС: deploy/nginx/default.conf — resolver 127.0.0.11 valid=10s
-     + переменные в fastcgi_pass/proxy_pass. nginx теперь сам
-     перерезолвляет имена app/supervisor каждые 10 секунд, рестарт не нужен.
+  1. 28af1ac — файлы автодеплоя (README-DEPLOY.txt, install.sh,
+     update-offline.sh) закоммичены в репозиторий (ранее шли только
+     с архивом).
+  2. 66b83a7 — удалены legacy-незащищённые API и тестовые маршруты
+     (Dump/Rock-контроллеры, test-broadcast, test-dashboard,
+     driver-test), переименован датасет сравнительного теста.
+  3. a4c34fb — оптимизатор маршрутов: атомарный свап внутри
+     DB::transaction + lockForUpdate (расчёт до транзакции, запись под
+     блокировкой).
+  4. 046d4a3 — завершение рейса: убран дубль списания топлива (панель и
+     сервис списывали дважды); списание одно, атомарное, внутри
+     транзакции завершения вместе с completed_at и счётчиками зоны/дампа.
+  5. f1bfd68 — тесты ядра распределения (выбор зоны, fallback пород,
+     WRR): полный сьют 163 теста / 2649 assertions, зелёный.
 
-  2. Устаревший packages.php в bind-mounted bootstrap/cache (провайдер
-     удалённого пакета mailersend/laravel-driver «призраком» оставался
-     в кэше, класса уже нет в vendor) крашил бутстрап Laravel => все
-     artisan-команды падали => контейнер не поднимался => 502.
-     ФИКС: deploy/docker-entrypoint.sh чистит bootstrap/cache и
-     регенерирует package-манифест при каждом старте контейнера;
-     deploy-astra.sh / deploy-vps.sh / update-offline.sh чистят кэш
-     на хосте ДО пересоздания контейнеров (дублирующая защита).
+Проверки сборки (чистый clone f1bfd68): полный phpunit — 163/2649 OK;
+E2E demo:prepare -> demo:run-shift 12 ч — 151-152 рейса, ~6,1 тыс. т,
+потери ~520 мин, отчёт смены записан; bash -n всех деплой-скриптов — OK.
 
-  3. Битый nginx-конфиг мог уронить сайт целиком: force-recreate
-     перечитывал конфиг, и ontrack-nginx уходил в crash-loop.
-     ФИКС: nginx -t валидирует конфиг ДО пересоздания; при ошибке
-     nginx НЕ пересоздаётся (старый продолжает работать со старым
-     in-memory конфигом), остальные сервисы поднимаются.
-
-  4. Короткое 502 в момент старта (entrypoint мигрирует БД до старта
-     php-fpm) ошибочно считалось провалом. ФИКС: HTTP-проверка с retry
-     до ~60 сек в конце деплоя.
-
-  Обновлённые файлы: deploy/nginx/default.conf, deploy/docker-entrypoint.sh,
-  deploy-astra.sh, deploy-vps.sh, install.sh, update-offline.sh (НОВЫЙ),
-  README-DEPLOY.txt (этот файл), resources/views/landing.blade.php,
-  resources/css/app.css, public/build/* (пересборка фронта).
+ПОВЕРХ БАЗЫ — три патча (входят в этот архив; примените их на GitHub,
+чтобы репозиторий совпал с архивом бит-в-бит):
+  0031-demo-shift-quality-snapshot.patch — демо-смена снимает
+     quality_snapshot при погрузке (тот же шаг, что панель
+     экскаваторщика): до этого демо-прогоны шли без качества — зоны не
+     накапливали усреднение, K_q вырождался в базовый WRR. Проверено:
+     85/151 рейсов со снапшотами, Зоны 1/4/7 накапливают Fe/S,
+     Зона 5 — CaO/MgO.
+  0032-readme-deploy-2026-12-18.patch — этот манифест.
+  0033-exec-bits-deploy-scripts.patch — бит исполнения (+x) для
+     install.sh, update-offline.sh, deploy-astra.sh, deploy-vps.sh,
+     deploy/docker-entrypoint.sh: в репозитории они были 100644, а
+     запуск по руководству — sudo ./install.sh (без +x — Permission
+     denied; в предыдущем архиве бит жил только на диске сборщика,
+     в git не был закоммичен).
 
 ------------------------------------------------------------------------
 1. ЧТО ВНУТРИ АРХИВА
@@ -93,7 +100,7 @@ SiMqa (ontrack) — архив для переноса и запуска
 
   # 1. Распаковать архив на целевой сервер:
   mkdir -p /opt/simqa
-  tar -xzf ontrack-deploy-2026-12-17.tar.gz -C /opt/simqa --strip-components=1
+  tar -xzf ontrack-deploy-2026-12-18.tar.gz -C /opt/simqa --strip-components=1
   cd /opt/simqa
 
   # 2. Запустить установщик (он соберёт/загрузит образ, создаст .env,
@@ -126,7 +133,7 @@ SiMqa (ontrack) — архив для переноса и запуска
 
   ЭТАП A — на локальном компьютере (нужен интернет + Docker):
   1. Распакуйте поставленный архив и перейдите в каталог:
-       tar -xzf ontrack-deploy-2026-12-17.tar.gz && cd ontrack
+       tar -xzf ontrack-deploy-2026-12-18.tar.gz && cd ontrack
      (архив содержит свежие исходники и все скрипты, но НЕ содержит
       docker-образа — образ собирается на вашем компьютере, шаг 2)
   2. Соберите образ (интернет нужен ТУТ и ТОЛЬКО тут: базовые образы
@@ -135,12 +142,12 @@ SiMqa (ontrack) — архив для переноса и запуска
   3. Запечатайте образ в файл (docker save — интернета уже не требует):
        docker save -o ontrack-app-astra-1.0.tar ontrack-app:astra-1.0
      Получите ДВА файла для переноса:
-       ontrack-deploy-2026-12-17.tar.gz   — исходники + конфиги + скрипты
+       ontrack-deploy-2026-12-18.tar.gz   — исходники + конфиги + скрипты
        ontrack-app-astra-1.0.tar          — собранный образ (~700 МБ)
 
   ЭТАП B — перенос (флешка / внешний диск / SCP по локальной сети):
   Перенесите ОБА файла на целевой сервер, например:
-       scp ontrack-deploy-2026-12-17.tar.gz ontrack-app-astra-1.0.tar \
+       scp ontrack-deploy-2026-12-18.tar.gz ontrack-app-astra-1.0.tar \
            user@<server>:/tmp/
      (или через флешку, если контур полностью закрытый)
 
@@ -148,7 +155,7 @@ SiMqa (ontrack) — архив для переноса и запуска
   1. Распаковать ПОВЕРХ старой установки с заменой (файлы обновятся,
      .env / postgres-data / storage сохранятся — их в архиве нет):
        cd /opt/simqa
-       tar -xzf /tmp/ontrack-deploy-2026-12-17.tar.gz --strip-components=1
+       tar -xzf /tmp/ontrack-deploy-2026-12-18.tar.gz --strip-components=1
   2. Запустить обновление (автоматически: docker load образа, чистка
      bootstrap/cache, nginx -t, force-recreate, HTTP-проверка с retry):
        sudo ./update-offline.sh
@@ -207,7 +214,7 @@ gd, zip, mbstring, xml, bcmath, curl, pcntl) + PostgreSQL/Postgres Pro + Redis
 и интернету (для composer/npm), затем перенесите на целевой сервер.
 
   # на машине-сборщике (с Docker и интернетом):
-  tar -xzf ontrack-deploy-2026-12-17.tar.gz -C /tmp/simqa-build --strip-components=1
+  tar -xzf ontrack-deploy-2026-12-18.tar.gz -C /tmp/simqa-build --strip-components=1
   cd /tmp/simqa-build
   docker build -f Dockerfile.astra -t ontrack-app:astra-1.0 .
   docker save -o ontrack-app-astra-1.0.tar ontrack-app:astra-1.0
@@ -242,8 +249,8 @@ gd, zip, mbstring, xml, bcmath, curl, pcntl) + PostgreSQL/Postgres Pro + Redis
 ------------------------------------------------------------------------
 5. ПРОВЕРКА АРХИВА (целостность)
 ------------------------------------------------------------------------
-  tar -tzf ontrack-deploy-2026-12-17.tar.gz | head           # состав
-  tar -tzf ontrack-deploy-2026-12-17.tar.gz | wc -l          # число записей
+  tar -tzf ontrack-deploy-2026-12-18.tar.gz | head           # состав
+  tar -tzf ontrack-deploy-2026-12-18.tar.gz | wc -l          # число записей
   test -f install.sh && test -x install.sh && echo OK        # установщик на месте
   # после распаковки на сервере:
   bash -n install.sh update-offline.sh                        # синтаксис обоих скриптов
