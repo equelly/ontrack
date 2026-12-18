@@ -82,15 +82,50 @@ class TruckStatusService
         // AI/sync/berm/маршрутизация) — best-effort, вне транзакции (onCompletedNotify).
         if ($toValue === 'completed') {
             try {
-                DB::transaction(function () use ($truck, $to) {
+                $applied = DB::transaction(function () use ($truck, $to) {
+                    // Идемпотентность под конкурентным доступом: блокируем активный
+                    // рейс и проверяем, что он ещё не завершён. Параллельный вызов
+                    // (двойной клик водителя при плохой связи, обрыв и replay) мог
+                    // закрыть рейс между монтированием панели и этой транзакцией —
+                    // повторное завершение не должно ни менять статус, ни
+                    // дублировать счётчики/уведомления.
+                    $trip = TruckTrip::where('truck_id', $truck->id)
+                        ->whereNull('completed_at')
+                        ->latest()
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (!$trip) {
+                        // Рейса нет. Если статус в БД уже 'completed' — это
+                        // гонка: параллельный вызов завершил рейс целиком,
+                        // тихо выходим (no-op). Если же статус ещё 'unloading'
+                        // без активного рейса — данные рассинхронизированы:
+                        // завершаем хотя бы статус, чтобы самосвал не залип
+                        // в 'unloading' (как было до этого всегда).
+                        $dbStatus = $truck->fresh()->status;
+                        $dbStatusValue = $dbStatus instanceof \App\Enums\Truck\TruckStatus ? $dbStatus->value : $dbStatus;
+
+                        if ($dbStatusValue === 'completed') {
+                            Log::info("changeStatus→completed: idempotent no-op (truck {$truck->id}: активный рейс уже завершён параллельным вызовом)");
+                            return false;
+                        }
+
+                        $truck->update(['status' => $to]);
+                        return true;
+                    }
+
                     $truck->update(['status' => $to]);
                     $this->onCompleted($truck); // только данные
+                    return true;
                 });
             } catch (\Throwable $e) {
                 // Транзакция откатана: статус и completed_at остались прежними.
                 $truck->refresh();
                 Log::error("changeStatus→completed: data transaction failed (truck {$truck->id}), статус откатён к {$fromValue}: " . $e->getMessage());
                 throw $e;
+            }
+            if (!$applied) {
+                return;
             }
             // Хронометраж: смена статуса фиксируется ПОСЛЕ успешной транзакции —
             // событие отражает только реально применённые изменения.

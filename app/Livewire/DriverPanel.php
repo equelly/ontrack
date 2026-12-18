@@ -634,32 +634,28 @@ class DriverPanel extends Component
     public function completeTrip(): void
     {
         try {
-            // 1. РАСЧЕТ И СПИСАНИЕ ТОПЛИВА ЗА РЕЙС
-            if ($this->currentTrip && $this->truck && $this->truck->truckModel) {
-                // Получаем расстояние из заявки (маршрута)
-                $distance = (float) ($this->currentTrip->miningOrder->distance_km ?? 0);
-                
-                // Учитываем холостой пробег (коэф 0.5, итого 1.5)
-                $totalDistance = $distance * 1.5;
-                
-                // Получаем расход топлива на 100 км (из модели грузовика)
-                $fuelConsumption = (float) ($this->truck->truckModel->fuel_consumption ?? 0);
-                
-                if ($totalDistance > 0 && $fuelConsumption > 0) {
-                    // Считаем израсходованные литры
-                    $fuelUsed = ($totalDistance / 100) * $fuelConsumption;
-                    
-                    // Вычитаем из текущего уровня, не опускаемся ниже нуля
-                    $this->truck->fuel_level = max(0, $this->truck->fuel_level - $fuelUsed);
-                    $this->truck->save();
-                }
+            // Идемпотентность двойного клика / replay: активного рейса уже
+            // нет и самосвал уже не «на выгрузке» — первый клик завершил
+            // рейс. Тихо выходим, ничего не списываем и не дублируем.
+            if ($this->truck && !$this->currentTrip && $this->truck->status !== TruckStatusEnum::Unloading) {
+                $this->loadData();
+                $this->dispatch('notify', [
+                    'type'    => 'info',
+                    'message' => 'Рейс уже завершён.',
+                ]);
+                return;
             }
 
-            // 2. СМЕНА СТАТУСА (Завершение рейса)
+            // Топливо за рейс списывается атомарно внутри
+            // TruckStatusService::onCompleted (deductFuelForTrip) — вместе с
+            // completed_at и счётчиками зоны/дампа. Раньше здесь был ДУБЛЬ
+            // этого расчёта: топливо списывалось дважды за рейс (панель +
+            // сервис), причём ДО смены статуса — при сбое перехода
+            // списание оставалось «повисшим».
             $statusService = app(TruckStatusService::class);
             $statusService->changeStatus($this->truck, 'completed');
             
-            // 3. ОБНОВЛЕНИЕ ДАННЫХ ПАНЕЛИ
+            // ОБНОВЛЕНИЕ ДАННЫХ ПАНЕЛИ
             $this->loadData();
 
             // Проверяем, есть ли запланированные задачи обслуживания
