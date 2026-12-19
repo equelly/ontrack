@@ -5,11 +5,25 @@ namespace App\Events;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class DispatcherNotification implements ShouldBroadcast
+/**
+ * Универсальное real-time событие статусов самосвалов: вещается как
+ * '.truck-updated' на каналы dispatcher / master / truck.{id} / miner.{id} —
+ * через него панели диспетчера, мастера, экскаваторщика и водителя получают
+ * live-обновления, в т.ч. на каждом тике демо-прогона (144 тика подряд).
+ *
+ * ВАЖНО: implements ShouldBroadcastNow (не ShouldBroadcast) — отправляет в
+ * Reverb СИНХРОННО, без queue. ShouldBroadcast через queue НЕ работает без
+ * запущенного queue:work (BroadcastEvent jobs не обрабатываются) → панели
+ * замирают: прогон в БД идёт, а UI обновляется только по клику «обновить»/
+ * «планировать смену». См. LoadingCompleted / ExcavatorNotification — та же
+ * схема для тех же причин. Вызовы notifyDispatcher() в TruckStatusService
+ * обёрнуты в try/catch — недоступный Reverb не ломает смену статуса.
+ */
+class DispatcherNotification implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

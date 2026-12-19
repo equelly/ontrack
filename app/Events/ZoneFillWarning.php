@@ -5,7 +5,7 @@ namespace App\Events;
 use App\Models\Zone;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -20,8 +20,14 @@ use Illuminate\Queue\SerializesModels;
  *  - 'master'     — мастер видит уведомление в Панели Мастера
  *  - 'dispatcher' — диспетчер видит уведомление в Панели Диспетчера
  *  - 'zones'      — публичный канал для всех, кто слушает изменения зон
+ *
+ * ВАЖНО: ShouldBroadcastNow (не ShouldBroadcast) — broadcast синхронно,
+ * без queue. Queue-воркер в среде не гарантирован (BroadcastEvent jobs
+ * не обрабатываются) → предупреждающий аларм приходит с неопределённой
+ * задержкой или не приходит вовсе, что для превентивного оповещения
+ * недопустимо. См. DispatcherNotification / LoadingCompleted — та же схема.
  */
-class ZoneFillWarning implements ShouldBroadcast
+class ZoneFillWarning implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

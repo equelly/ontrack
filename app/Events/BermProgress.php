@@ -6,7 +6,7 @@ use App\Enums\Berm\BermRequestStatus;
 use App\Models\BermRequest;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -24,8 +24,13 @@ use Illuminate\Queue\SerializesModels;
  *  - progress_percent
  *  - status: pending / in_progress / completed / cancelled
  *  - message: готовое сообщение для UI
+ *
+ * ВАЖНО: ShouldBroadcastNow (не ShouldBroadcast) — broadcast синхронно,
+ * без queue. Queue-воркер в среде не гарантирован (BroadcastEvent jobs
+ * не обрабатываются) → прогресс обваловки замирает у мастера и диспетчера.
+ * См. DispatcherNotification / LoadingCompleted — та же схема.
  */
-class BermProgress implements ShouldBroadcast
+class BermProgress implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

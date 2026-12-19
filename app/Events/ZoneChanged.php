@@ -5,11 +5,20 @@ namespace App\Events;
 use App\Models\Truck;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class ZoneChanged implements ShouldBroadcast
+/**
+ * Смена зоны разгрузки самосвала: '.zone.changed' на канал truck.{id} —
+ * панель водителя перерисовывает маршрут/место разгрузки.
+ *
+ * ВАЖНО: ShouldBroadcastNow (не ShouldBroadcast) — broadcast синхронно,
+ * без queue. Queue-воркер в среде не гарантирован (BroadcastEvent jobs
+ * не обрабатываются) → водитель узнаёт о смене зоны только вручную.
+ * См. DispatcherNotification / LoadingCompleted — та же схема.
+ */
+class ZoneChanged implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

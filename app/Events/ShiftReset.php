@@ -4,7 +4,7 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -25,8 +25,13 @@ use Illuminate\Queue\SerializesModels;
  * пустым (рейсов нет) → #analytics-data JSON морфится в пустой → morph-хук в
  * _analytics-tab.blade.php переинитит Chart.js по пустым данным → графики сброшены
  * без перезагрузки страницы.
+ *
+ * ВАЖНО: ShouldBroadcastNow (не ShouldBroadcast) — broadcast синхронно, без
+ * queue: demo:reset идёт в фоновом artisan-процессе, queue-воркер в среде
+ * может не работать → «данные очищены», а панели не узнают и держат старые
+ * графики. Same reasons as DispatcherNotification / LoadingCompleted.
  */
-class ShiftReset implements ShouldBroadcast
+class ShiftReset implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

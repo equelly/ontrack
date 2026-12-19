@@ -11,6 +11,10 @@
         по датасету смены (database/seeders/data/shifts/*.json, формат v1:
         synthetic/historical, факт в «чёрном ящике» actual_results).
         «Результат сравнения» открывает модалку с таблицей факт vs система.
+      • Fallback-опрос: пока идёт прогон, панель каждые 5с делает onRefreshData
+        (wire:poll) — страховка от недоступного Reverb/очереди (инцидент
+        2026-12-18: тики шли в БД, панели замирали до ручного клика). Primary
+        канал live-обновлений остаётся WebSocket (.truck-updated).
 
     В production (APP_DEMO_MODE=false) блок скрыт целиком — обе кнопки недоступны.
 --}}
@@ -26,7 +30,11 @@
             <div class="font-semibold text-indigo-900">Демо-режим</div>
             <div class="text-xs text-indigo-700">
                 @if($demoRunning)
-                    <span class="inline-flex items-center gap-1">
+                    {{-- Fallback-опрос на время прогона: onRefreshData — тот же
+                         обработчик, что у Echo-.truck-updated (см. MainDispatcherPanel).
+                         Элемент существует только пока $demoRunning → опрос сам
+                         останавливается по завершении прогона. --}}
+                    <span class="inline-flex items-center gap-1" wire:poll.5s="onRefreshData">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         Прогон идёт {{ $this->demoShiftStartedMinutesAgo() }} мин / ~12 мин
                     </span>

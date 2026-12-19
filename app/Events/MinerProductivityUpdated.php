@@ -4,11 +4,20 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class MinerProductivityUpdated implements ShouldBroadcast
+/**
+ * Обновление продуктивности забоя: '.miner-productivity-updated' на канал
+ * 'dispatcher' — вкладка аналитики диспетчера перерисовывает KPI забоя.
+ *
+ * ВАЖНО: ShouldBroadcastNow (не ShouldBroadcast) — broadcast синхронно,
+ * без queue. Queue-воркер в среде не гарантирован (BroadcastEvent jobs
+ * не обрабатываются) → аналитика замирает до ручного обновления.
+ * См. DispatcherNotification / LoadingCompleted — та же схема.
+ */
+class MinerProductivityUpdated implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
