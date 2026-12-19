@@ -62,6 +62,23 @@
     <!-- Стили (локально — закрытый контур / Минцифры) -->
     <link rel="stylesheet" href="{{ asset('plugins/fontawesome-free/css/all.min.css') }}">
     <link rel="stylesheet" href="{{ asset('fonts/roboto/roboto.css') }}">
+    {{-- Runtime-конфиг Reverb для браузера: рендерится из .env сервера на
+         каждый ответ, а НЕ запекается в бандл при сборке. Фикс инцидента
+         2026-12-19: бандл собирали без VITE_REVERB_APP_KEY → Echo не
+         создавался → на VPS панели не получали live-обновления (локально
+         работало через npm run dev, где env берётся на лету). Имена
+         переменных — те же VITE_*, что документированы в .env.example и
+         deploy/README.md. Пустые значения → bootstrap.js берёт fallback:
+         host/протокол текущей страницы (на VPS — домен, wss на https). --}}
+    @php
+        $reverbRuntime = [
+            'key'    => (string) config('broadcasting.connections.reverb.key'),
+            'host'   => (string) env('VITE_REVERB_HOST', ''),
+            'port'   => (int) env('VITE_REVERB_PORT', 0) ?: null,
+            'scheme' => (string) env('VITE_REVERB_SCHEME', ''),
+        ];
+    @endphp
+    <script>window.REVERB_CONFIG = @js($reverbRuntime);</script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     {{-- Chart.js v4.4.0 для графиков в Аналитике (локально, plugins/chart.js; подключаем в layout, чтобы не реинжектить при Livewire-обновлениях) --}}

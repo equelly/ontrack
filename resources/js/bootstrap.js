@@ -39,24 +39,43 @@ import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 window.Pusher = Pusher;
 
-// Defensive: если VITE_REVERB_APP_KEY не задан в .env — НЕ инстанциируем Echo.
-// Иначе new Echo({key: undefined}) → new Pusher(undefined,…) бросает
-// "You must pass your app key when you instantiate Pusher" (uncaught) и
-// ломает загрузку остальных модулей бандла. Realtime-обновления отключаются,
-// но Livewire-формы (включая смену статуса) работают штатно.
-// Для realtime: добавь REVERB_APP_KEY + VITE_REVERB_* в .env (см. .env.example)
-// и запусти `php artisan reverb:start`.
-const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
+// Runtime-конфиг Reverb: приоритет у window.REVERB_CONFIG, который сервер
+// рендерит в layout (components/layouts/app.blade.php) из .env на каждый
+// ответ. Бандл больше не зависит от VITE_* в момент сборки — один и тот же
+// бандл работает и локально (artisan serve + reverb:start), и на VPS за
+// nginx (wss://домен/app/{key} → supervisor:8081).
+//
+// История: инцидент 2026-12-19 — бандл собирали без VITE_REVERB_APP_KEY,
+// import.meta.env запёкся пустым {} → Echo не создавался → на VPS панели
+// не получали ни одного live-события (демо-прогон шёл в БД, а UI замирал
+// до ручного «обновить»; локально работало, т.к. там Vite берёт env из
+// .env на лету). Даже с заданным ключом старый конфиг был нерабочим вне
+// localhost: wsHost fallback 'localhost' + forceTLS:false (ws) — на https-
+// странице браузер блокирует mixed content.
+//
+// Fallback-цепочка host: window.REVERB_CONFIG.host → VITE_REVERB_HOST
+// (запечённый) → window.location.hostname (host текущей страницы —
+// правильный и локально, и на VPS). TLS: scheme из конфига, иначе по
+// протоколу страницы (https → wss, http → ws). Порт: из конфига,
+// иначе запечённый VITE_REVERB_PORT, иначе 443/80 (через nginx).
+// Defensive по ключу остаётся: без ключа Echo НЕ создаём — иначе
+// new Pusher(undefined) бросает uncaught и ломает остальной бандл.
+const runtimeCfg = (typeof window !== 'undefined' && window.REVERB_CONFIG) || {};
+const reverbKey = runtimeCfg.key || import.meta.env.VITE_REVERB_APP_KEY;
 if (reverbKey) {
+    const pageHttps = window.location.protocol === 'https:';
+    const useTls = runtimeCfg.scheme ? runtimeCfg.scheme === 'https' : pageHttps;
+    const wsHost = runtimeCfg.host || import.meta.env.VITE_REVERB_HOST || window.location.hostname;
+    const wsPort = runtimeCfg.port || import.meta.env.VITE_REVERB_PORT || (useTls ? 443 : 80);
     window.Echo = new Echo({
         broadcaster: 'reverb',
         key: reverbKey,
-        wsHost: import.meta.env.VITE_REVERB_HOST || 'localhost',
-        wsPort: import.meta.env.VITE_REVERB_PORT || 8080,
-        wssPort: import.meta.env.VITE_REVERB_PORT || 8080,
-        forceTLS: false,
+        wsHost: wsHost,
+        wsPort: wsPort,
+        wssPort: wsPort,
+        forceTLS: useTls,
         disableStats: true,
-        encrypted: false,
+        encrypted: useTls,
         enabledTransports: ['ws', 'wss'],
 
         // ---------------------------
@@ -70,9 +89,9 @@ if (reverbKey) {
             withCredentials: true, // чтобы куки отправлялись
         },
     });
-    console.log('✅ Echo + Reverb инициализирован');
+    console.log('✅ Echo + Reverb инициализирован (' + (useTls ? 'wss' : 'ws') + '://' + wsHost + ':' + wsPort + ')');
 } else {
-    console.warn('⚠️ VITE_REVERB_APP_KEY не задан в .env — Echo/Reverb отключен (realtime недоступен, Livewire-формы работают). Скопируй REVERB_APP_KEY + VITE_REVERB_* из .env.example.');
+    console.warn('⚠️ Ключ Reverb не задан — Echo/Reverb отключен (realtime недоступен, Livewire-формы работают). Ключ берётся из .env сервера (REVERB_APP_KEY) через window.REVERB_CONFIG в layout, либо задай VITE_REVERB_APP_KEY в .env и пересобери бандл (npm run build).');
 }
 
 // ---------------------------
