@@ -4,6 +4,7 @@ namespace App\Livewire\Traits\Dispatcher;
 
 
 use App\Models\Miner;
+use App\Models\MinerDumpDistance;
 use App\Services\MinerStatusService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -19,6 +20,18 @@ trait WithMiners
     {
         // orderBy('id') — детерминированный порядок: строки не «прыгают» при realtime-обновлениях
         return Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
+    }
+
+    /**
+     * ID забоев с хотя бы одной записью расстояния до отвала
+     * (miner_dump_distances). У остальных маршрут «забой→отвал»
+     * рассчитать невозможно: система распределения блокирует такие
+     * пары (RouteAssignmentService: NO_DISTANCE_DATA), а вкладка
+     * «Забои» помечает их красным бейджем «нет расстояний».
+     */
+    public function getMinersWithDistancesProperty()
+    {
+        return MinerDumpDistance::distinct()->pluck('miner_id');
     }
 
     /**

@@ -109,7 +109,33 @@ class DemoSeeder
             'dumps' => $counts['dumps'],
             'zones' => $counts['zones'],
             'trucks' => $counts['trucks'],
+            'miners_without_distance' => $this->minersWithoutDistance()->all(),
         ];
+    }
+
+    /**
+     * Забои без записи расстояний до отвалов (miner_dump_distances).
+     *
+     * Маршрут «забой→отвал» без расстояния рассчитать нельзя: сервис
+     * распределения блокирует такие пары (RouteAssignmentService:
+     * NO_DISTANCE_DATA), а вкладка «Забои» панели диспетчера помечает
+     * их красным бейджем «нет расстояний». После чистого пересева списка
+     * быть не должно; непустой — сигнал о неполном quarry.json либо
+     * оборудовании, добавленном вручную без расстояний.
+     *
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    public function minersWithoutDistance()
+    {
+        $names = Miner::whereNotIn('id', MinerDumpDistance::select('miner_id'))
+            ->orderBy('id')
+            ->pluck('name_miner');
+
+        if ($names->isNotEmpty()) {
+            Log::warning('Забои без расстояний до отвалов — исключены из распределения: ' . $names->implode(', '));
+        }
+
+        return $names;
     }
 
     public function resetOperational(): void

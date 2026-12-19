@@ -31,6 +31,11 @@ class DemoPrepare extends Command
         $this->info('▶ Засев демо-карьера...');
         $summary = $seeder->prepare();
 
+        if (!empty($summary['miners_without_distance'])) {
+            $this->warn('⚠ Забои без расстояний до отвалов — исключены из распределения: '
+                . implode(', ', $summary['miners_without_distance']));
+        }
+
         $this->info("✓ Готово:");
         $this->table(['Сущность', 'Кол-во'], [
             ['Породы', $summary['rocks']],

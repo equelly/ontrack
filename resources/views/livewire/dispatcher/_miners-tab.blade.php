@@ -1,4 +1,11 @@
-        <div x-show="tab === 'minersTab'" x-cloak class="mt-4" id="minersTab">
+                    <div x-show="tab === 'minersTab'" x-cloak class="mt-4" id="minersTab">
+                        @php
+                            // ID забоёв с хотя бы одной записью расстояния до отвала
+                            // (miner_dump_distances). Компонент (WithMiners::getMinersWithDistancesProperty)
+                            // передаёт их для красного бейджа «нет расстояний»; при standalone-рендере
+                            // партиала (тесты/мастер-панель) вычисляем сами — один дешёвый DISTINCT.
+                            $minersWithDistances = $minersWithDistances ?? \App\Models\MinerDumpDistance::distinct()->pluck('miner_id');
+                        @endphp
             <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     {{-- table-fixed + colgroup: ширины колонок фиксируются по <col>, а не по
@@ -82,6 +89,12 @@
                                         <br><small class="text-gray-500">
                                             {{ $statusLabel }}: <span class="miner-status-timer" data-status-changed-at="{{ $miner->status_changed_at->toIso8601String() }}">{{ $miner->status_changed_at->locale('ru')->diffForHumans(null, true) }}</span>
                                         </small>
+                                    @endif
+                                    @if(!$minersWithDistances->contains($miner->id))
+                                        <br><span class="px-2 py-0.5 text-xs font-medium rounded-md bg-red-100 text-red-700 inline-block"
+                                                  title="Нет записи расстояний ни до одного отвала (miner_dump_distances) — маршрут «забой→отвал» не рассчитать. Забой исключён из системы распределения: задайте расстояния на вкладке «Маршруты».">
+                                            <i class="fas fa-exclamation-triangle mr-1"></i>нет расстояний
+                                        </span>
                                     @endif
                                     </td>
                                     <td class="p-3">

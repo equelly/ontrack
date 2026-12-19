@@ -215,6 +215,7 @@ class MainDispatcherPanel extends Component
         // Core-данные (trucks/zones-tab)
         unset($this->trucks);
         unset($this->miners);
+        unset($this->minersWithDistances);
         unset($this->dumps);
         unset($this->zones);
         unset($this->rocks);

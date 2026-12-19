@@ -366,6 +366,15 @@ class ShiftSimulator
                     $minerId = $this->tripMinerId($truck);
                     if ($minerId && $this->minerLoadingBusy($minerId, $truck->id)) {
                         $svc->changeStatus($truck, 'waiting_loading');
+                        // Постановка в очередь на погрузку: фиксируем wait_start —
+                        // на ней считается колонка «Ожидание» забоя
+                        // (Miner::getAvgWaitTime = wait_start→load_start).
+                        // Раньше в демо wait_start не ставился никогда →
+                        // колонка всегда «—». Только первая постановка.
+                        $queued = $this->activeTripFor($truck);
+                        if ($queued && $queued->wait_start === null) {
+                            $queued->update(['wait_start' => $this->simTime($sim)]);
+                        }
                         $this->waitingSince[$truck->id] = $sim;
                         unset($this->phaseStart[$truck->id]); // waiting — не таймер
                     } else {
