@@ -1,121 +1,105 @@
 SiMqa (ontrack) — архив для переноса и запуска
 ================================================
 
-Дата сборки архива: 2026-12-19 (ревизия realtime: runtime-конфиг Echo)
-Версия проекта:    master @ 597424e (+ патчи поверх: 0037 — события live-
-                   обновлений через ShouldBroadcastNow + poll-fallback
-                   демо-прогона, 0039 — runtime-конфиг Reverb для браузера
-                   + пересборка бандла, 0040 — этот манифест)
+Дата сборки архива: 2026-12-19 (лёгкий архив без git-истории; факт/сброс/расстояния)
+Версия проекта:    master @ d628cd2 (= 597424e + влитые патчи 0037/0039/0040 —
+                   коммиты 07190f5 «демо исправление трансляции»,
+                   e545de9 «runtime-echo config», d628cd2 «исправил
+                   README-DEPLOY») + патчи поверх: 0041 — факт/ожидание
+                   демо + полный сброс demo:reset --fresh + обязательность
+                   расстояний забой→отвал, 0042 — этот манифест
 
-АРХИВ: ontrack-deploy-2026-12-18.tar.gz
+АРХИВ: ontrack-deploy-2026-12-19.tar.gz (лёгкий, ~26 МБ, без .git)
 
 ------------------------------------------------------------------------
-0. ЧТО ИЗМЕНИЛОСЬ С ПРЕДЫДУЩЕЙ СБОРКИ (2026-12-18, база 15ec6f5 + 0034/0035)
+0. ЧТО ИЗМЕНИЛОСЬ С ПРЕДЫДУЩЕЙ СБОРКИ (2026-12-19, база d628cd2 = 597424e + 0037/0039/0040)
 ------------------------------------------------------------------------
-Патчи 0034/0035 влиты в master (597424e «исправил печатки»); манифест
-пересобран. Главное в этой ревизии — диагностика и исправление дефекта
-live-обновлений панелей, проявлявшегося в демонстрации: «запустить
-демо-смену» отрабатывает, тики пишутся в БД, но панели не обновляются
-(таймер 0 мин, самосвалы «в отстое»), живая картина появляется только
-после ручного «обновить»/«планировать смену». Дефект двусоставный.
+Три правки по итогам эксплуатации демо на VPS (патч 0041) и новый состав
+архива (этот манифест, 0042).
 
-ЧАСТЬ 1 — браузер (главная: объясняет «на VPS не работает, локально
-работает»). Production-бандл в репозитории собирали без VITE_REVERB_*
-переменных: import.meta.env запёкся пустым объектом, защитная проверка
-ключа не проходила, и Echo (WebSocket-клиент) вообще не создавался —
-все подписки панелей на события не регистрировались. Локально среда
-разработки отдаёт скрипты через Vite, который берёт переменные из .env
-на лету, поэтому локально realtime работал. Диагностика в консоли
-браузера (F12): предупреждение «Ключ Reverb не задан» и отсутствие
-строки «Echo + Reverb инициализирован».
+1) «Забои: цель/факт» — факт (время погрузки) не выводился. Причина —
+накопленные в БД старые/мусорные записи без полных таймстампов рейсов:
+факт колонки считается как load_start→loaded_at последних 5 завершённых
+рейсов забоя, а часть накопленных рейсов этих полей не имела. Решение —
+новый флаг полного сброса:
+    php artisan demo:reset --fresh
+стирает ВСЁ (справочники, «лишнее» оборудование без расстояний,
+пользователей, рейсы) и пересевает демо-мир с нуля (эквивалент
+demo:prepare). После пересева факт выводится у всех забоёв
+(контрольный прогон: 154 рейса, load_start/loaded_at у 153, цель/факт
+300с/300с по всем четырём забоям). demo:reset без флага — прежний
+быстрый сброс операционных данных между прогонами.
 
-Исправление (0039):
-  • window.REVERB_CONFIG рендерится сервером в layout из .env на каждый
-    ответ (ключ REVERB_APP_KEY + VITE_REVERB_HOST/PORT/SCHEME);
-  • bootstrap.js берёт конфиг из window.REVERB_CONFIG, fallback —
-    import.meta.env (npm run dev) и host/протокол текущей страницы
-    (на VPS — домен, на https — wss). Один бандл работает и локально,
-    и на VPS, пересборка ассетов на VPS не нужна;
-  • бандл пересобран нейтрально (не содержит значений среды сборки);
-  • guard-тест EchoRuntimeConfigTest: layout инжектит конфиг, bootstrap
-    имеет fallback на host страницы, СОБРАННЫЙ бандл содержит runtime-
-    путь (защита от регрессии «поправили исходники — забыли npm run
-    build» — именно так бандл остался сломанным).
+2) Колонка «Ожидание» в демо всегда была пустой: симулятор не ставил
+wait_start при постановке самосвала в очередь на погрузку (в реале его
+ставит машинист экскаватора). Исправлено; контрольный прогон — 9 рейсов
+с ожиданием погрузки.
 
-ЧАСТЬ 2 — сервер. События-обновляторы панелей вещали через очередь
-(ShouldBroadcast), а задания BroadcastEvent обрабатываются только
-запущенным queue:work — воркер в среде не гарантирован (в Docker он
-есть — сервис supervisor; вне Docker при QUEUE_CONNECTION != sync
-события молчали бы). Исправление (0037):
-  • шесть событий переведены на ShouldBroadcastNow (синхронно, без
-    зависимости от воркера): DispatcherNotification ('.truck-updated' —
-    все 4 панели, каждый тик прогона), ShiftReset, ZoneChanged,
-    MinerProductivityUpdated, ZoneFillWarning, BermProgress. Вызовы
-    notifyDispatcher() обёрнуты в try/catch — недоступный Reverb не
-    ломает смену статуса;
-  • fallback в демо-блоке диспетчера: пока идёт прогон, панель каждые
-    5с опрашивает сервер обычным HTTP (wire:poll, тот же onRefreshData,
-    что у Echo-события) — таймер и данные живы даже при полностью
-    недоступном Reverb; по завершении прогона опрос останавливается сам;
-  • guard-тест RealtimeBroadcastEventsTest: события live-обновлений
-    обязаны быть ShouldBroadcastNow, broadcastAs DispatcherNotification
-    — строго 'truck-updated' (контракт фронта).
+3) Расстояние «забой→отвал» — обязательное условие маршрута:
+   • вкладка «Забои» панели диспетчера помечает красным бейджем
+     «нет расстояний» забои без записей в miner_dump_distances;
+   • demo:prepare и demo:reset --fresh предупреждают о них в консоли;
+   • система распределения такие пары не использует (фильтр
+     NO_DISTANCE_DATA в RouteAssignmentService; guard-тест
+     RouteDistanceGuardTest: битый маршрут не выбирается даже с весом
+     100000 против 1 у рабочего).
 
-Проверки сборки (597424e + 0037 + 0039 + 0040): phpunit — 174 теста /
-2673 assertions OK (оба guard-теста включены); смок demo:reset +
-demo:run-shift --no-wait — смена завершена, вещания идут (990
-truck-updated и др. в логе); npm run build без .env — бандл нейтральный
-(не содержит значений среды сборки); контрольная распаковка + bash -n
-(раздел 5) — OK.
+4) НОВЫЙ СОСТАВ АРХИВА — лёгкий, без git-истории: из 147 МБ удалено
+121 МБ каталога .git (полная история — 322 коммита — остаётся на
+GitHub) и dev-файлы: scripts/ (инструменты разработки), отладочные
+check-blade-balance.php и test-db.php, .clineignore, .gitattributes.
+Ни один из них не используется ни установщиком, ни рантаймом
+(проверено: install.sh и update-offline.sh работают без git и scripts/).
+Итог — ~26 МБ. Патчи 0037/0039/0040/0041/0042 остаются средством
+синхронизации GitHub-репозитория с архивом.
 
-Примечание для VPS-развёртывания (docker-compose + deploy/nginx):
-nginx уже проксирует WebSocket (location /app → supervisor:8081,
-Upgrade-заголовки на месте). В .env на VPS достаточно REVERB_APP_KEY —
-тот же ключ сервер отдаёт браузеру через window.REVERB_CONFIG;
-VITE_REVERB_HOST/PORT/SCHEME можно не задавать — host, протокол и порт
-берутся из адреса страницы. Пересборка ассетов на VPS НЕ нужна — бандл
-в архиве уже исправлен. Диагностика realtime: F12 → Console, строка
-«Echo + Reverb инициализирован (wss://домен:443)» означает живую
-подписку; её отсутствие — WebSocket не подключился.
+Проверки сборки (597424e + все патчи): phpunit — 192 теста / 2679
+assertions OK (guard-тесты расстояний включены); смок полного цикла
+demo:reset --fresh + demo:run-shift --no-wait — смена завершена
+(154 рейса, потери 522 мин), факт 300с/300с у всех забоёв, ожидание
+у 9 рейсов, забоёв без расстояний — 0.
 
-Размещение: github.com/equelly/ontrack (основной); зеркало на GitFlic
-(gitflic.ru) переносится по требованию Минцифры — адрес будет добавлен
-в следующую ревизию манифеста.
+Размещение: github.com/equelly/ontrack (основной + история разработки);
+зеркало на GitFlic (gitflic.ru) переносится по требованию Минцифры.
 
-Состав архива: полная история git (322 коммита, каталог .git ~120 МБ)
-включена сознательно — она подтверждает авторство и непрерывность
-разработки продукта с января 2026; рабочий код — 21 МБ в сжатом виде.
-Каталог .git нужен регламенту (раздел 1) для деплой-скриптов и обновлений.
-
-Поверх базы — три патча: 0037 (события + poll-fallback), 0039 (runtime-
-конфиг Echo + пересобранный бандл), 0040 (этот манифест). Примените их
-на GitHub, чтобы репозиторий совпал с архивом бит-в-бит.
+Поверх базы — ДВА патча: 0041 (факт/ожидание демо, полный сброс --fresh,
+гвард расстояний) и 0042 (этот манифест). Примените их на GitHub по
+порядку, чтобы репозиторий совпал с архивом. Патчи 0037/0039/0040 уже
+влиты в master владельцем (коммиты 07190f5, e545de9, d628cd2).
 1. ЧТО ВНУТРИ АРХИВА
 ------------------------------------------------------------------------
-Полный исходный код проекта ontrack (Laravel 10 + Livewire + Reverb),
-готовый к развёртыванию. Включает:
+ЛЁГКИЙ рабочий архив (без git-истории). Полный исходный код ontrack
+(Laravel 10 + Livewire + Reverb), готовый к развёртыванию. Включает:
 
   • исходники приложения          app/, resources/, routes/, database/...
   • собранный фронтенд            public/build/   (Vite, готов к раздаче nginx)
-  • Dockerfile.astra              многоэтапная сборка образа на базе Astra Linux 1.8
-  • docker-compose.astra.yml      стек app + nginx + postgres + redis + supervisor
-  • install.sh                    скрипт автономной установки (метод 3.1 руководства)
-  • update-offline.sh             (НОВЫЙ) обновление на сервере БЕЗ GitHub и интернета
-  • deploy-astra.sh               деплой-скрипт сборки-на-целевом-сервере (через git)
-  • deploy-vps.sh                 деплой-скрипт синхронизации VPS с GitHub
-  • deploy/                       конфиги nginx, supervisor, docker-entrypoint.sh
-  • .env.example                  шаблон конфигурации (единственный)
+  • Dockerfile.astra               многоэтапная сборка образа на базе Astra Linux 1.8
+  • docker-compose.astra.yml       стек app + nginx + postgres + redis + supervisor
+  • install.sh                     скрипт автономной установки (метод 3.1 руководства)
+  • update-offline.sh              обновление на сервере БЕЗ GitHub и интернета
+  • deploy-astra.sh                деплой-скрипт сборки-на-целевом-сервере (через git)
+  • deploy-vps.sh                  деплой-скрипт синхронизации VPS с GitHub
+  • deploy/                        конфиги nginx, supervisor, docker-entrypoint.sh
+  • .env.example                   шаблон конфигурации (единственный)
   • composer.json / composer.lock, package.json / package-lock.json
-  • public/docs/                  руководства: admin-manual.pdf, user-manual.pdf,
-                                  functional-description.pdf, инструкция импорта шаблона
-  • README.md, deploy/README.md   документация проекта
-  • .git/                         история репозитория (для обновлений и deploy-astra.sh)
+  • public/docs/                   руководства: admin-manual.pdf, user-manual.pdf,
+                                   functional-description.pdf, инструкция импорта
+  • README.md, deploy/README.md    документация проекта
+  • tests/ + phpunit.xml           192 тестов (в т.ч. guard-тесты инцидентов)
 
-ИСКЛЮЧЕНО из архива (регенерируется сборкой / это runtime-данные):
-  • node_modules/   — ставится внутри образа (Dockerfile.astra, этап 1: npm ci)
-  • vendor/         — ставится внутри образа (Dockerfile.astra, этап 2: composer install)
-  • .env            — создаётся install.sh из .env.example
-  • postgres-data/, storage/logs, storage/*.key  — runtime-данные БД и логов
+ИСКЛЮЧЕНО из архива:
+  • .git/                          git-история (121 МБ) — остаётся на GitHub;
+                                   архиву git не нужен: install.sh и
+                                   update-offline.sh работают без него
+  • scripts/                       инструменты разработки (анализаторы blade,
+                                   сплиттеры панелей, генераторы иконок/PDF)
+  • check-blade-balance.php, test-db.php, .clineignore, .gitattributes
+                                   отладочные скрипты и IDE-мусор
+  • node_modules/                  ставится внутри образа (Dockerfile.astra, npm ci)
+  • vendor/                        ставится внутри образа (composer install)
+  • .env                           создаётся install.sh из .env.example
+  • postgres-data/, storage/logs, storage/*.key
+                                   runtime-данные БД и логи
 
 ------------------------------------------------------------------------
 2. КАК ЗАПУСТИТЬ (по руководству администратора, раздел 3)
@@ -137,7 +121,7 @@ VITE_REVERB_HOST/PORT/SCHEME можно не задавать — host, прот
 
   # 1. Распаковать архив на целевой сервер:
   mkdir -p /opt/simqa
-  tar -xzf ontrack-deploy-2026-12-18.tar.gz -C /opt/simqa --strip-components=1
+  tar -xzf ontrack-deploy-2026-12-19.tar.gz -C /opt/simqa --strip-components=1
   cd /opt/simqa
 
   # 2. Запустить установщик (он соберёт/загрузит образ, создаст .env,
@@ -170,7 +154,7 @@ VITE_REVERB_HOST/PORT/SCHEME можно не задавать — host, прот
 
   ЭТАП A — на локальном компьютере (нужен интернет + Docker):
   1. Распакуйте поставленный архив и перейдите в каталог:
-       tar -xzf ontrack-deploy-2026-12-18.tar.gz && cd ontrack
+       tar -xzf ontrack-deploy-2026-12-19.tar.gz && cd ontrack
      (архив содержит свежие исходники и все скрипты, но НЕ содержит
       docker-образа — образ собирается на вашем компьютере, шаг 2)
   2. Соберите образ (интернет нужен ТУТ и ТОЛЬКО тут: базовые образы
@@ -179,12 +163,12 @@ VITE_REVERB_HOST/PORT/SCHEME можно не задавать — host, прот
   3. Запечатайте образ в файл (docker save — интернета уже не требует):
        docker save -o ontrack-app-astra-1.0.tar ontrack-app:astra-1.0
      Получите ДВА файла для переноса:
-       ontrack-deploy-2026-12-18.tar.gz   — исходники + конфиги + скрипты
+       ontrack-deploy-2026-12-19.tar.gz   — исходники + конфиги + скрипты
        ontrack-app-astra-1.0.tar          — собранный образ (~700 МБ)
 
   ЭТАП B — перенос (флешка / внешний диск / SCP по локальной сети):
   Перенесите ОБА файла на целевой сервер, например:
-       scp ontrack-deploy-2026-12-18.tar.gz ontrack-app-astra-1.0.tar \
+       scp ontrack-deploy-2026-12-19.tar.gz ontrack-app-astra-1.0.tar \
            user@<server>:/tmp/
      (или через флешку, если контур полностью закрытый)
 
@@ -192,7 +176,7 @@ VITE_REVERB_HOST/PORT/SCHEME можно не задавать — host, прот
   1. Распаковать ПОВЕРХ старой установки с заменой (файлы обновятся,
      .env / postgres-data / storage сохранятся — их в архиве нет):
        cd /opt/simqa
-       tar -xzf /tmp/ontrack-deploy-2026-12-18.tar.gz --strip-components=1
+       tar -xzf /tmp/ontrack-deploy-2026-12-19.tar.gz --strip-components=1
   2. Запустить обновление (автоматически: docker load образа, чистка
      bootstrap/cache, nginx -t, force-recreate, HTTP-проверка с retry):
        sudo ./update-offline.sh
@@ -251,7 +235,7 @@ gd, zip, mbstring, xml, bcmath, curl, pcntl) + PostgreSQL/Postgres Pro + Redis
 и интернету (для composer/npm), затем перенесите на целевой сервер.
 
   # на машине-сборщике (с Docker и интернетом):
-  tar -xzf ontrack-deploy-2026-12-18.tar.gz -C /tmp/simqa-build --strip-components=1
+  tar -xzf ontrack-deploy-2026-12-19.tar.gz -C /tmp/simqa-build --strip-components=1
   cd /tmp/simqa-build
   docker build -f Dockerfile.astra -t ontrack-app:astra-1.0 .
   docker save -o ontrack-app-astra-1.0.tar ontrack-app:astra-1.0
@@ -286,8 +270,10 @@ gd, zip, mbstring, xml, bcmath, curl, pcntl) + PostgreSQL/Postgres Pro + Redis
 ------------------------------------------------------------------------
 5. ПРОВЕРКА АРХИВА (целостность)
 ------------------------------------------------------------------------
-  tar -tzf ontrack-deploy-2026-12-18.tar.gz | head           # состав
-  tar -tzf ontrack-deploy-2026-12-18.tar.gz | wc -l          # число записей
+  tar -tzf ontrack-deploy-2026-12-19.tar.gz | head           # состав
+  tar -tzf ontrack-deploy-2026-12-19.tar.gz | wc -l          # число записей
   test -f install.sh && test -x install.sh && echo OK        # установщик на месте
   # после распаковки на сервере:
   bash -n install.sh update-offline.sh                        # синтаксис обоих скриптов
+  test ! -d .git && echo OK                                 # лёгкий архив: без git-истории
+  test ! -d scripts && echo OK                              # dev-инструменты исключены
