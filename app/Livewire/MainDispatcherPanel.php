@@ -77,6 +77,22 @@ class MainDispatcherPanel extends Component
     public ?int $selectedMinerId = null;
     public ?int $selectedOrderId = null;
     public ?int $selectedZoneId = null;
+    // Диспетчер взаимодействует со списками вкладки «Назначить» (фокус на <select>).
+    // На это время фоновые обновления (poll + broadcasting) откладываются:
+    // ре-рендер закрывает открытый <select> и сбрасывает выбор — выхватить
+    // грузовик вручную невозможно. После blur данные догоняют при ближайшем
+    // poll/событии, а selection проверяется на актуальность (см. pruneAssignSelection).
+    public bool $assignSelectActive = false;
+
+    // Флаг «выбранный самосвал уже загружен» для СТРУКТУРЫ вкладки «Назначить».
+    // НЕ читать из blade живой isSelectedTruckLoaded(): это метод со свежим
+    // DB-запросом на каждом рендере (включая «пустые» охраняемые) — как только
+    // сим меняет статус выбранного самосвала (загрузился/поехал), рендер
+    // перестраивает грид (селекты забоя/маршрута ↔ карточка «уже загружен»)
+    // и морф сносит открытый <select>. Флаг фиксируется в момент выбора
+    // (updatedSelectedTruckId), пересчитывается только на НЕохраняемых
+    // фоновых обновлениях — после blur (см. refreshBackgroundData).
+    public bool $selectedTruckIsLoaded = false;
     public $availableOrders = [];
     public $availableZones = [];
     public ?int $editOrderId = null;
@@ -221,6 +237,14 @@ class MainDispatcherPanel extends Component
         unset($this->rocks);
         unset($this->orders);
         unset($this->bermZoneIds);
+
+        // Вкладка «Назначить»: free_trucks (список самосвалов со СТАРЫМИ
+        // статусами в option-метках — свежевысвободившийся самосвал не
+        // появлялся в списке до F5) и loaded_truck_info (карточка «Грузовик
+        // уже загружен»). Зависят от trucks, но кэшируются в снапшоте
+        // ОТДЕЛЬНО — unset($this->trucks) их не сбрасывает.
+        unset($this->free_trucks);
+        unset($this->loaded_truck_info);
 
         // Вкладка «Маршруты»: ordersGroupedByMiner строится ПОВЕРХ
         // ordersForManagement — оба кэшируются в снапшоте отдельно от
@@ -540,10 +564,17 @@ class MainDispatcherPanel extends Component
         $this->loadedTruckRockId = null;
 
         if (!$value) {
+            $this->selectedTruckIsLoaded = false;
             return;
         }
 
         $truck = $this->trucks->firstWhere('id', $value);
+
+        // Флаг «уже загружен» фиксируется В МОМЕНТ ВЫБОРА — из той же
+        // коллекции trucks, что и автозаполнение ниже. Пока диспетчер
+        // держит фокус на списках вкладки, флаг не меняется — структура
+        // вкладки стабильна и открытый <select> не сносится морфом.
+        $this->selectedTruckIsLoaded = $truck && in_array($truck->status, $this->getLoadedTruckStatuses());
 
         // Если грузовик уже загружен - автозаполняем данные из текущего рейса
         if ($truck && in_array($truck->status, $this->getLoadedTruckStatuses())) {
@@ -594,13 +625,64 @@ class MainDispatcherPanel extends Component
     #[On('truck-status-changed')]
     public function onTruckStatusChanged(array $data): void
     {
-        $this->loadData();
+        $this->refreshBackgroundData();
     }
 
     #[On('refresh-dispatcher-data')]
     public function onRefreshData(): void
     {
+        $this->refreshBackgroundData();
+    }
+
+    /**
+     * Фоновое обновление панели: wire:poll (страховка от недоступного
+     * Reverb/очереди) и broadcasting-события (truck-status-changed,
+     * refresh-dispatcher-data).
+     *
+     * Во время выбора самосвала на вкладке «Назначить» (assignSelectActive)
+     * обновление ОТКЛАДЫВАЕТСЯ: re-render морфит <select> — браузер закрывает
+     * открытый список и сбрасывает выбор, вручную выхватить грузовик
+     * невозможно. В демо-смене статусы меняются каждые несколько секунд,
+     * поэтому без этой защиты выбор срывался почти гарантированно.
+     * После blur ближайший poll/событие догоняет данные.
+     */
+    protected function refreshBackgroundData(): void
+    {
+        if ($this->assignSelectActive) {
+            return;
+        }
+
         $this->loadData();
+        $this->pruneAssignSelection();
+
+        // Пересчёт замороженного флага «уже загружен» — только вне выбора
+        // (после blur): самосвал мог загрузиться/выгрузиться, пока диспетчер
+        // не взаимодействовал со списками.
+        if ($this->selectedTruckId) {
+            $this->selectedTruckIsLoaded = $this->isSelectedTruckLoaded();
+        }
+    }
+
+    /**
+     * Выбранный самосвал стал недоступен для назначения (ушёл в поломку
+     * или удалён) — сбрасываем выбор. Иначе <select> показывает «Выберите»,
+     * а модель держит висячий selectedTruckId: кнопка «Назначить» активна,
+     * но валидация отвергнет запрос только после отправки.
+     */
+    protected function pruneAssignSelection(): void
+    {
+        if (!$this->selectedTruckId) {
+            return;
+        }
+
+        // free_trucks = все кроме поломки: загруженный (waiting_unloading/
+        // transporting) самосвал остаётся в списке — работает сценарий
+        // «только зона разгрузки». Выбор сбрасываем только на поломку/удаление.
+        if (!$this->free_trucks->contains('id', $this->selectedTruckId)) {
+            $this->reset(['selectedTruckId', 'selectedMinerId', 'selectedOrderId', 'selectedZoneId', 'loadedTruckRockId', 'selectedTruckIsLoaded']);
+            $this->availableOrders = [];
+            $this->availableZones = [];
+        }
     }
 
     // =========================================

@@ -216,7 +216,12 @@ trait WithTrucks
     #[On('echo:dispatcher,.truck-updated')]
     public function onTruckUpdated(): void
     {
-        $this->loadData();
+        // Главный broadcast-канал (Reverb): летит на КАЖДОЕ обновление
+        // самосвала — в смене это несколько событий в минуту. Без guard
+        // открытый <select> «Самосвал» на вкладке «Назначить» морфится
+        // и закрывается, выбор сбрасывается (см. MainDispatcherPanel::
+        // refreshBackgroundData / assignSelectActive).
+        $this->refreshBackgroundData();
     }
 
     /**

@@ -364,8 +364,10 @@ trait WithZones
             'message' => "Зона «{$zoneName}» ({$dumpName}) заполнена на {$fillPct}%. Уведомите мастера о необходимости обваловки.",
         ]);
 
-        // Перезагружаем данные — зоны могли измениться (delivery=false)
-        $this->loadData();
+        // Перезагружаем данные — зоны могли измениться (delivery=false).
+        // Фон-обновление через guard: не морфим панель, пока диспетчер
+        // выбирает самосвал на вкладке «Назначить» (см. MainDispatcherPanel).
+        $this->refreshBackgroundData();
     }
 
     /**
@@ -396,7 +398,8 @@ trait WithZones
             'message' => $message,
         ]);
 
-        // Перезагружаем данные — прогресс-бары зон могли обновиться
-        $this->loadData();
+        // Перезагружаем данные — прогресс-бары зон могли обновиться.
+        // Guard против сброса выбора самосвала (см. onZoneNeedsBerm).
+        $this->refreshBackgroundData();
     }
 }

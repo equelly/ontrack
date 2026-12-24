@@ -130,8 +130,13 @@ trait WithMiners
     #[On('miner-productivity-updated')]
     public function onMinerProductivityUpdated(array $data): void
     {
-        // Обновляем данные о забоях
-        $this->miners = Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
+        // Обновляем данные о забоях — только вне выбора самосвала: re-render
+        // со свежим списком морфит вкладку «Назначить» и сносит открытый
+        // <select>. Данные догонят на ближайшем poll/событии после blur
+        // (assignSelectActive — см. MainDispatcherPanel::refreshBackgroundData).
+        if (!$this->assignSelectActive) {
+            $this->miners = Miner::with(['rocks', 'currentRock'])->orderBy('id')->get();
+        }
 
         // Отправляем уведомление
         $minerName = $data['miner_name'] ?? "Забой #{$data['miner_id']}";

@@ -1,11 +1,15 @@
         <div x-show="tab === 'assignTab'" x-cloak class="mt-4" id="assignTab">
             <div class="bg-white rounded-xl border shadow-sm p-6">
                 @php
-                    $isSelectedTruckLoaded = $this->isSelectedTruckLoaded();
+                    // Замороженный флаг из компонента (см. selectedTruckIsLoaded):
+                    // НЕ вызывать живой isSelectedTruckLoaded() — свежий DB-запрос
+                    // на каждом рендере перестраивает грид во время выбора и морф
+                    // сносит открытый <select>.
+                    $selectedTruckIsLoaded = $this->selectedTruckIsLoaded;
                     $loadedTruckInfo = $this->loaded_truck_info;
                 @endphp
 
-                @if($isSelectedTruckLoaded && $loadedTruckInfo)
+                @if($selectedTruckIsLoaded && $loadedTruckInfo)
                     <div class="p-4 bg-amber-50 border-l-4 border-amber-500 text-amber-700 rounded mb-4 text-sm">
                         <i class="fas fa-info-circle mr-1"></i>
                         <strong>Грузовик уже загружен</strong> — выберите только зону разгрузки.
@@ -18,13 +22,17 @@
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
                     <div>
                         <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Самосвал</label>
-                        <select wire:model.live="selectedTruckId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
+                        {{-- x-on:focus/blur: пока диспетчер выбирает самосвал, фоновые
+                             обновления панели откладываются (assignSelectActive) —
+                             иначе re-render закрывает открытый список и сбрасывает выбор.
+                             wire:key на option — стабильный morph при смене статусов. --}}
+                        <select wire:model.live="selectedTruckId" x-on:focus="$wire.assignSelectActive = true" x-on:blur="$wire.assignSelectActive = false" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
                             <option value="">Выберите</option>
                             @foreach($this->free_trucks as $truck)
-                                <option value="{{ $truck->id }}">{{ $truck->number }} ({{ $truck->load_capacity }}т) — {{ $truck->getStatusLabel() }}</option>
+                                <option wire:key="truck-opt-{{ $truck->id }}" value="{{ $truck->id }}">{{ $truck->number }} ({{ $truck->load_capacity }}т) — {{ $truck->getStatusLabel() }}</option>
                             @endforeach
                         </select>
-                        @if($selectedTruckId && !$isSelectedTruckLoaded)
+                        @if($selectedTruckId && !$selectedTruckIsLoaded)
                             @php $selectedTruck = $this->free_trucks->firstWhere('id', $selectedTruckId); @endphp
                             @if($selectedTruck && !in_array($selectedTruck->status, ['free', 'completed']))
                                 <small class="text-amber-600 text-xs mt-1 block"><i class="fas fa-exclamation-triangle"></i> Переназначение (текущий будет отменён)</small>
@@ -32,23 +40,23 @@
                         @endif
                     </div>
 
-                    @if(!$isSelectedTruckLoaded)
+                    @if(!$selectedTruckIsLoaded)
                         <div>
                             <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Забой</label>
-                            <select wire:model.live="selectedMinerId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
+                            <select wire:model.live="selectedMinerId" x-on:focus="$wire.assignSelectActive = true" x-on:blur="$wire.assignSelectActive = false" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
                                 <option value="">Выберите</option>
                                 @foreach($this->active_miners_with_rock as $miner)
-                                    <option value="{{ $miner->id }}">{{ $miner->name_miner }} (@if($miner->currentRock){{ $miner->currentRock->name_rock }}@elseif($miner->rocks->first()){{ $miner->rocks->first()->name_rock }}@else—@endif)</option>
+                                    <option wire:key="miner-opt-{{ $miner->id }}" value="{{ $miner->id }}">{{ $miner->name_miner }} (@if($miner->currentRock){{ $miner->currentRock->name_rock }}@elseif($miner->rocks->first()){{ $miner->rocks->first()->name_rock }}@else—@endif)</option>
                                 @endforeach
                             </select>
                         </div>
 
                         <div>
                             <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Маршрут</label>
-                            <select wire:model.live="selectedOrderId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm" @if(!$selectedMinerId) disabled @endif>
+                            <select wire:model.live="selectedOrderId" x-on:focus="$wire.assignSelectActive = true" x-on:blur="$wire.assignSelectActive = false" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm" @if(!$selectedMinerId) disabled @endif>
                                 <option value="">Выберите забой сначала</option>
                                 @foreach($availableOrders as $order)
-                                    <option value="{{ $order['id'] }}">{{ $order['dump_name'] }} ({{ $order['distance'] }} км)</option>
+                                    <option wire:key="order-opt-{{ $order['id'] }}" value="{{ $order['id'] }}">{{ $order['dump_name'] }} ({{ $order['distance'] }} км)</option>
                                 @endforeach
                             </select>
                             @if($availableOrders && count($availableOrders) === 0 && $selectedMinerId)
@@ -62,10 +70,10 @@
                         </div>
                         <div>
                             <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Порода <span class="text-gray-400 normal-case">(можно изменить)</span></label>
-                            <select wire:model.live="loadedTruckRockId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
+                            <select wire:model.live="loadedTruckRockId" x-on:focus="$wire.assignSelectActive = true" x-on:blur="$wire.assignSelectActive = false" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm">
                                 <option value="">Выберите породу</option>
                                 @foreach($rocks as $rock)
-                                    <option value="{{ $rock->id }}">{{ $rock->name_rock }}</option>
+                                    <option wire:key="rock-opt-{{ $rock->id }}" value="{{ $rock->id }}">{{ $rock->name_rock }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -73,13 +81,13 @@
 
                     <div>
                         <label class="block text-xs uppercase font-semibold text-gray-500 mb-1">Зона разгрузки</label>
-                        <select wire:model.live="selectedZoneId" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm" @if(!$isSelectedTruckLoaded && !$selectedOrderId) disabled @endif>
+                        <select wire:model.live="selectedZoneId" x-on:focus="$wire.assignSelectActive = true" x-on:blur="$wire.assignSelectActive = false" class="w-full border-gray-300 rounded-md shadow-sm py-2 text-sm" @if(!$selectedTruckIsLoaded && !$selectedOrderId) disabled @endif>
                             <option value="">Автоматически (наименее заполненная)</option>
                             @foreach($availableZones as $zone)
-                                <option value="{{ $zone['id'] }}">{{ $zone['dump_name'] ?? '' }} - {{ $zone['name'] }} ({{ $zone['fill'] }}%)</option>
+                                <option wire:key="zone-opt-{{ $zone['id'] }}" value="{{ $zone['id'] }}">{{ $zone['dump_name'] ?? '' }} - {{ $zone['name'] }} ({{ $zone['fill'] }}%)</option>
                             @endforeach
                         </select>
-                        @if($isSelectedTruckLoaded && count($availableZones) === 0)
+                        @if($selectedTruckIsLoaded && count($availableZones) === 0)
                             <small class="text-red-600 text-xs mt-1 block"><i class="fas fa-exclamation-triangle"></i> Нет доступных зон для породы!</small>
                         @endif
                     </div>
