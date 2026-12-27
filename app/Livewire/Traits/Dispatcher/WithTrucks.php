@@ -172,14 +172,33 @@ trait WithTrucks
     }
 
     /**
-     * Получить данные загруженного грузовика для отображения
+     * Карточка загруженного грузовика для отображения.
+     * НЕ делает DB-запрос: геттер читается на КАЖДОМ рендере, и в
+     * демо-смене живой расчёт менял содержимое amber-блока под морф —
+     * вкладка «Назначить» перестраивалась и <select> «Самосвал»
+     * «пропадал» (дети карточки без wire:key морфились по позициям,
+     * lookahead в morph у Livewire выключен). Возвращает замороженную
+     * карточку; свежий расчёт — только в точках фиксации:
+     * updatedSelectedTruckId, refreshBackgroundData (после blur),
+     * pruneAssignSelection (см. MainDispatcherPanel::frozenLoadedTruckInfo).
      */
     public function getLoadedTruckInfoProperty(): ?array
+    {
+        return $this->frozenLoadedTruckInfo;
+    }
+
+    /**
+     * Свежий расчёт карточки (DB-запрос) — для точек фиксации заморозки.
+     * Возвращает только скаляры: модели truck/trip/rock не сериализуем
+     * в snapshot замороженного свойства (blade читает miner_name/load_volume).
+     */
+    public function computeLoadedTruckInfo(): ?array
     {
         if (!$this->selectedTruckId) {
             return null;
         }
 
+        // Загружаем грузовик заново с актуальными данными
         $truck = Truck::with(['trips' => function ($q) {
             $q->whereNull('completed_at')
                 ->with(['rock', 'miner.currentRock', 'dump'])
@@ -202,9 +221,6 @@ trait WithTrucks
         }
 
         return [
-            'truck' => $truck,
-            'trip' => $trip,
-            'rock' => $rock,
             'rock_id' => $rock?->id,
             'miner_name' => $trip->miner?->name_miner,
             'rock_name' => $rock?->name_rock,

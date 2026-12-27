@@ -93,6 +93,18 @@ class MainDispatcherPanel extends Component
     // (updatedSelectedTruckId), пересчитывается только на НЕохраняемых
     // фоновых обновлениях — после blur (см. refreshBackgroundData).
     public bool $selectedTruckIsLoaded = false;
+
+    // Замороженная карточка «Грузовик уже загружен» (loaded_truck_info).
+    // Геттер loaded_truck_info раньше делал СВЕЖИЙ DB-запрос на каждый
+    // рендер: в демо-смене сим менял статус/рейс выбранного самосвала,
+    // amber-блок над гридом появлялся/исчезал, а морф без wire:key
+    // сопоставлял одноимённые div по позициям (lookahead выключен) —
+    // грид с <select> «Самосвал» вытеснялся карточкой, селект «пропадал».
+    // Карточка фиксируется в тех же трёх точках, что и флаг
+    // selectedTruckIsLoaded: updatedSelectedTruckId, refreshBackgroundData
+    // (после blur), pruneAssignSelection (расчёт — WithTrucks::
+    // computeLoadedTruckInfo).
+    public ?array $frozenLoadedTruckInfo = null;
     public $availableOrders = [];
     public $availableZones = [];
     public ?int $editOrderId = null;
@@ -565,6 +577,7 @@ class MainDispatcherPanel extends Component
 
         if (!$value) {
             $this->selectedTruckIsLoaded = false;
+            $this->frozenLoadedTruckInfo = null;
             return;
         }
 
@@ -575,6 +588,10 @@ class MainDispatcherPanel extends Component
         // держит фокус на списках вкладки, флаг не меняется — структура
         // вкладки стабильна и открытый <select> не сносится морфом.
         $this->selectedTruckIsLoaded = $truck && in_array($truck->status, $this->getLoadedTruckStatuses());
+        // Карточка фиксируется В МОМЕНТ ВЫБОРА вместе с флагом — иначе в
+        // демо-смене живой расчёт на фоновых рендерах менял amber-блок
+        // под морф (см. frozenLoadedTruckInfo выше).
+        $this->frozenLoadedTruckInfo = $this->computeLoadedTruckInfo();
 
         // Если грузовик уже загружен - автозаполняем данные из текущего рейса
         if ($truck && in_array($truck->status, $this->getLoadedTruckStatuses())) {
@@ -660,6 +677,7 @@ class MainDispatcherPanel extends Component
         // не взаимодействовал со списками.
         if ($this->selectedTruckId) {
             $this->selectedTruckIsLoaded = $this->isSelectedTruckLoaded();
+            $this->frozenLoadedTruckInfo = $this->computeLoadedTruckInfo();
         }
     }
 
@@ -679,7 +697,7 @@ class MainDispatcherPanel extends Component
         // transporting) самосвал остаётся в списке — работает сценарий
         // «только зона разгрузки». Выбор сбрасываем только на поломку/удаление.
         if (!$this->free_trucks->contains('id', $this->selectedTruckId)) {
-            $this->reset(['selectedTruckId', 'selectedMinerId', 'selectedOrderId', 'selectedZoneId', 'loadedTruckRockId', 'selectedTruckIsLoaded']);
+            $this->reset(['selectedTruckId', 'selectedMinerId', 'selectedOrderId', 'selectedZoneId', 'loadedTruckRockId', 'selectedTruckIsLoaded', 'frozenLoadedTruckInfo']);
             $this->availableOrders = [];
             $this->availableZones = [];
         }
